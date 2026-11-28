@@ -1,1 +1,239 @@
-# employee-learning-platform
+# 企业员工学习平台
+
+基于 B/S 架构的企业员工学习平台，本科毕业设计项目。当前已完成需求/页面/API/数据库/部署设计、P0 核心业务实现与自动化验收，P0 全面复查问题已修复，P1-01～P1-07 已全部实现并进入候选验收。认证态浏览器、Edge、读屏和缩放验收仍未完成，未提交、未打标签或冻结。
+
+## 项目信息
+
+| 项目 | 内容 |
+|---|---|
+| 前端 | Vue 3 + TypeScript + Vite + Vue Router + Pinia + Element Plus + Axios |
+| 后端 | FastAPI + SQLAlchemy + Pydantic + Alembic + Uvicorn |
+| Python | 3.14，使用 uv 管理版本与依赖（`pyproject.toml` + `uv.lock`） |
+| 前端运行时 | Node.js 26 LTS，使用 npm 与 `package-lock.json` |
+| 数据库 | MariaDB 13.0.2 + InnoDB + `utf8mb4_0900_ai_ci` |
+| 对象存储 | MinIO 私有 Bucket，浏览器签名 POST 直传，视频经 API Range 流 |
+| 部署 | Nginx + Podman Compose |
+| 认证 | 服务端 Session + 全链路 CSRF，不使用 JWT 作为业务认证 |
+| 业务基线 | 26 张业务表、250 个字段、52 个命名触发器、6 个视图；`alembic_version` 为迁移元数据表，不计入业务数量 |
+
+## 当前实现范围
+
+已实现：
+
+- FastAPI 应用入口、统一成功/错误包络、`requestId` 中间件、结构化日志、CORS/TrustedHost 配置。
+- `/api/v1/health` 健康检查，分别检查 MariaDB 与 MinIO，失败返回 `503 SERVICE_UNAVAILABLE`。
+- SQLAlchemy 数据库会话、MinIO boto3 客户端、可运行 Worker 入口。
+- Alembic 首个基线：直接执行 `preparation/database/` 中的 canonical SQL，避免维护两套结构。
+- pytest、Ruff、mypy 与后端单元/接口/迁移解析测试。
+- Vue 3 基础布局、路由守卫、Pinia 内存会话、Axios 统一客户端、Element Plus 基础页面。
+- Vitest 前端路由、API 客户端与业务组件测试、类型检查与生产构建。
+
+已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、评价、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 453 项（含真实服务集成）、前端 304 项回归，仍受人工浏览器、Edge、读屏和缩放验收约束。
+
+## 目录结构
+
+```text
+employee-learning-platform/
+├── AGENTS.md
+├── README.md
+├── docs/
+│   ├── TASKS.md
+│   └── PROGRESS.md
+├── elp-api/
+│   ├── .python-version
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   ├── alembic.ini
+│   ├── alembic/
+│   │   ├── env.py
+│   │   ├── script.py.mako
+│   │   └── versions/
+│   │       ├── 0001_baseline.py
+│   │       ├── 0002_curriculum_freeze.py
+│   │       ├── 0003_media_job_terminal_slots.py
+│   │       └── __init__.py
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py
+│   │   ├── worker.py
+│   │   ├── api/
+│   │   │   ├── __init__.py
+│   │   │   └── v1/
+│   │   │       ├── __init__.py
+│   │   │       ├── health.py
+│   │   │       └── router.py
+│   │   ├── core/
+│   │   │   ├── __init__.py
+│   │   │   ├── config.py
+│   │   │   ├── dependencies.py
+│   │   │   ├── logging.py
+│   │   │   └── responses.py
+│   │   ├── db/
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── session.py
+│   │   │   └── sql_baseline.py
+│   │   ├── models/
+│   │   │   └── __init__.py
+│   │   ├── schemas/
+│   │   │   ├── __init__.py
+│   │   │   └── common.py
+│   │   └── services/
+│   │       └── __init__.py
+│   ├── tests/
+│   │   ├── __init__.py
+│   │   ├── conftest.py
+│   │   ├── test_baseline_sql.py
+│   │   ├── test_config.py
+│   │   ├── test_envelope.py
+│   │   ├── test_health.py
+│   │   └── test_worker.py
+│   └── .venv/                 # uv 生成，忽略
+├── elp-web/
+│   ├── .env.example
+│   ├── env.d.ts
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── tsconfig.json
+│   ├── tsconfig.app.json
+│   ├── tsconfig.node.json
+│   ├── vite.config.ts
+│   ├── src/
+│   │   ├── App.vue
+│   │   ├── main.ts
+│   │   ├── api/
+│   │   │   ├── client.ts
+│   │   │   ├── health.ts
+│   │   │   └── types.ts
+│   │   ├── pages/
+│   │   │   ├── ChangePasswordView.vue
+│   │   │   ├── DashboardView.vue
+│   │   │   ├── ForbiddenView.vue
+│   │   │   ├── LoginView.vue
+│   │   │   ├── NotFoundView.vue
+│   │   │   └── ScaffoldView.vue
+│   │   ├── router/
+│   │   │   └── index.ts
+│   │   ├── stores/
+│   │   │   └── user.ts
+│   │   └── styles/
+│   │       └── main.css
+│   ├── tests/
+│   │   └── unit/
+│   │       ├── client.spec.ts
+│   │       └── router.spec.ts
+│   ├── node_modules/          # npm 生成，忽略
+│   └── dist/                  # 构建产物，忽略
+├── preparation/
+│   ├── .env.example
+│   ├── podman-compose.yml
+│   ├── podman-compose.prod.yml
+│   ├── database/
+│   ├── deploy/
+│   └── 参考文献/
+└── LICENSE
+```
+
+## 后端开发
+
+要求 Python 3.14 与 uv；依赖默认使用阿里云 PyPI 镜像（`http://mirrors.aliyun.com/pypi/simple/`）。
+
+```bash
+cd elp-api
+uv sync --frozen
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+本地直跑时，在 `elp-api/.env` 配置 `DATABASE_URL`、MinIO 等变量（可从 `preparation/.env.example` 复制，不要提交），或直接导出环境变量；未配置依赖时应用仍可启动，但健康检查会返回 `DOWN`。
+
+本地语音转写（Apple Silicon）：
+
+```bash
+cd elp-api
+uv sync --extra local-asr
+ASR_ENABLED=true ASR_PROVIDER=local ASR_LANGUAGE=zh \
+  ASR_LOCAL_MODEL_DIR=/path/to/local/model \
+  uv run --extra local-asr python -m app.worker
+```
+
+需先配置可用的 `DATABASE_URL` 与 MinIO，并另行启动 API。Worker 在视频 `READY` 后异步执行 FFmpeg 16kHz 单声道 WAV 提取、ModelScope/MLX Whisper 识别和 `derived/` 文本写入。`ASR_LOCAL_MODEL_DIR` 为空时自动下载缓存模型，`ASR_LANGUAGE=auto` 自动识别语言。`local-asr` 是可选扩展，API/Worker 镜像默认不安装 MLX/ModelScope，避免拖入 PyTorch/CUDA；Linux/GPU 环境若需本地推理，建议后续接入 `faster-whisper` 或 `whisper.cpp`，当前本地 provider 仅支持 Apple Silicon。
+
+健康检查：
+
+```bash
+curl http://127.0.0.1:8000/api/v1/health
+```
+
+质量检查：
+
+```bash
+uv run pytest
+uv run ruff check .
+uv run mypy app
+```
+
+数据库迁移前先准备独立 MariaDB 13.0.2 测试库，并设置 `DATABASE_URL`：
+
+```bash
+DATABASE_URL='mariadb+pymysql://user:password@127.0.0.1:3306/elp?charset=utf8mb4' \
+  uv run alembic upgrade head
+```
+
+首个迁移会执行 `preparation/database/schema/`、视图与参考数据 SQL；`alembic_version` 只记录迁移版本，业务表/字段断言会显式排除它。MariaDB 开启 binlog 时通过 `log_bin_trust_function_creators=1` 允许应用 schema owner 创建触发器，不授予应用账号 `SUPER` 权限。
+
+## 前端开发
+
+要求 Node.js 26 LTS；依赖默认使用阿里云 npm 镜像（`http://registry.npmmirror.com`，见 `elp-web/.npmrc`）。
+
+```bash
+cd elp-web
+cp .env.example .env
+npm ci
+npm run dev
+```
+
+默认访问 `http://localhost:5173`，API 默认请求同源 `/api/v1`；本地直连 API 时可在 `.env` 设置 `VITE_API_BASE_URL`。
+
+质量检查与构建：
+
+```bash
+npm run type-check
+npm test
+npm run build
+```
+
+构建产物输出到 `elp-web/dist/`。
+
+## 容器运行
+
+```bash
+cp preparation/.env.example preparation/.env
+# 编辑 preparation/.env，替换全部 ChangeMe 值；不要提交真实密钥
+cd preparation
+podman-compose config
+podman-compose up -d --build
+podman-compose ps
+```
+
+默认地址：
+
+- Web：`http://localhost:8080`
+- API 健康检查：`http://localhost:8080/api/v1/health`
+- MinIO API：`http://localhost:9000`
+- MinIO 控制台：`http://localhost:9001`
+
+MariaDB、MinIO 控制台和 Worker 不直接暴露公网。本地开发可复用现有 `mariadb:latest`（已实测为 13.0.2）及其 `/Users/woo/container/mariadb` 数据目录，MinIO 使用 `docker.io/minio/minio:latest` 和 `/Users/woo/container/minio/data`；生产覆盖文件固定 `mariadb:13.0.2` 与 MinIO/mc 版本。同一目录不得同时被两个实例写入；`podman-compose down` 会保留两个宿主目录，`down -v` 只删除 Worker 临时命名卷，不会删除它们，仅在确认后使用。
+
+## 范围与文档
+
+- P0：十周核心闭环与学习辅助（元数据、自动封面、转音频、ASR、摘要、预置问答），当前处于 W2；认证后端与演示脚本已验收，登录/改密前端和权限/个人资料后端实施中。
+- P1：P0 验收后四周增强（实时 AI 问答、选做测验、用户与账号管理、统计明细）。
+- P2：不纳入当前开发范围。
+- 业务硬契约与工程规范见 [AGENTS.md](AGENTS.md)。
+- 任务范围与验收见 [docs/TASKS.md](docs/TASKS.md)。
+- 状态、证据、风险与决策见 [docs/PROGRESS.md](docs/PROGRESS.md)。
+
+## 许可
+
+[PolyForm Noncommercial 1.0.0](LICENSE)，仅限非商业用途。

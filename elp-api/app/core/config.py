@@ -1,0 +1,122 @@
+from functools import lru_cache
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_env: Literal["development", "test", "production"] = "development"
+    debug: bool = False
+    log_level: str = "INFO"
+    tz: str = "Asia/Shanghai"
+
+    database_url: str = "mariadb+pymysql://elp_app@localhost:3306/elp?charset=utf8mb4"
+    database_pool_size: int = Field(default=10, ge=1)
+    database_max_overflow: int = Field(default=20, ge=0)
+
+    session_cookie_secure: bool = False
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    session_ttl_seconds: int = Field(default=7200, ge=1)
+    learning_session_ttl_seconds: int = Field(default=1800, ge=1)
+    learning_completion_threshold_ratio: float = Field(default=0.90, gt=0, le=1)
+    csrf_enabled: bool = True
+
+    trusted_hosts: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["localhost", "127.0.0.1"]
+    )
+    cors_allowed_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://localhost:8080"]
+    )
+    trust_proxy_headers: bool = False
+    forwarded_allow_ips: str = ""
+
+    minio_internal_endpoint: str = "http://minio:9000"
+    minio_public_endpoint: str = "http://localhost:9000"
+    minio_bucket: str = "elp-media"
+    minio_access_key: str = ""
+    minio_secret_key: str = ""
+    minio_region: str = "us-east-1"
+    max_video_size_bytes: int = Field(default=2147483648, ge=1)
+    max_user_storage_bytes: int = Field(default=10737418240, ge=1)
+    presigned_upload_expires_seconds: int = Field(default=900, ge=1)
+
+    healthcheck_path: str = "/api/v1/health"
+    dependency_wait_timeout_seconds: int = Field(default=180, ge=1)
+    api_workers: int = Field(default=1, ge=1)
+    uvicorn_log_level: str = "info"
+
+    worker_poll_interval_seconds: int = Field(default=5, ge=1)
+    worker_uploading_retention_hours: int = Field(default=24, ge=1)
+    worker_max_retries: int = Field(default=3, ge=1)
+    worker_temp_dir: str = "/tmp/elp-worker"
+    media_job_lease_seconds: int = Field(default=300, ge=1)
+
+    ai_enabled: bool = False
+    ai_base_url: str = ""
+    ai_api_key: str = ""
+    ai_model: str = ""
+    ai_timeout_seconds: int = Field(default=60, ge=1)
+    asr_enabled: bool = False
+    asr_provider: Literal["remote", "local"] = "remote"
+    asr_base_url: str = ""
+    asr_api_key: str = ""
+    asr_model: str = ""
+    asr_timeout_seconds: int = Field(default=300, ge=1)
+    asr_local_model: str = "mlx-community/whisper-large-v3-turbo"
+    asr_local_model_dir: str = ""
+    asr_language: str | None = "zh"
+
+    @field_validator("trusted_hosts", "cors_allowed_origins", mode="before")
+    @classmethod
+    def split_comma_separated(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+    @field_validator("asr_language", mode="before")
+    @classmethod
+    def normalize_asr_language(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip()
+            return None if not normalized or normalized.casefold() == "auto" else normalized
+        return value
+
+    @field_validator("asr_local_model_dir", mode="before")
+    @classmethod
+    def normalize_asr_model_dir(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("asr_local_model")
+    @classmethod
+    def validate_local_model(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("ASR_LOCAL_MODEL must not be blank")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_security_boundaries(self) -> Self:
+        if "*" in self.trusted_hosts:
+            raise ValueError("TRUSTED_HOSTS must not contain *")
+        if "*" in self.cors_allowed_origins:
+            raise ValueError("CORS_ALLOWED_ORIGINS must not contain *")
+        if self.trust_proxy_headers and (
+            not self.forwarded_allow_ips.strip() or self.forwarded_allow_ips.strip() == "*"
+        ):
+            raise ValueError(
+                "FORWARDED_ALLOW_IPS must be an explicit CIDR when proxy headers are enabled"
+            )
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
