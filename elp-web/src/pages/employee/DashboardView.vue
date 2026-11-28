@@ -129,7 +129,7 @@ onMounted(() => {
 .page-stack {
   display: grid;
   gap: 18px;
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px 18px;
 }
@@ -139,6 +139,10 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.page-heading h1 {
+  font-size: 24px;
 }
 
 .heading-actions {
@@ -166,7 +170,16 @@ onMounted(() => {
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
+}
+
+.summary-grid :deep(.el-card) {
+  border-top: 3px solid #2563eb;
+  transition: box-shadow 0.2s ease;
+}
+
+.summary-grid :deep(.el-card:hover) {
+  box-shadow: 0 8px 20px rgb(15 23 42 / 10%);
 }
 
 .summary-grid :deep(.el-card__body) {
@@ -176,7 +189,8 @@ onMounted(() => {
 }
 
 .summary-grid strong {
-  font-size: 24px;
+  font-size: 28px;
+  color: #1d4ed8;
 }
 
 .summary-grid span {
@@ -186,6 +200,7 @@ onMounted(() => {
 
 .continue-card {
   min-width: 0;
+  border-left: 4px solid #2563eb;
 }
 
 .recent-list {

@@ -35,6 +35,9 @@ function formatDuration(seconds: number): string {
     <div class="cover" aria-label="课程封面">
       <img v-if="course.cover.url && !coverFailed" :src="course.cover.url" alt="" @error="coverFailed = true" />
       <span v-else>暂无封面</span>
+      <div class="cover-overlay" aria-hidden="true">
+        <span>查看课程</span>
+      </div>
     </div>
     <div class="course-copy">
       <div class="title-row">
@@ -62,15 +65,24 @@ function formatDuration(seconds: number): string {
 
 <style scoped>
 .course-card {
+  position: relative;
   display: flex;
   gap: 18px;
   padding: 18px;
   border: 1px solid #e5e7eb;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
+  transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.course-card:hover {
+  border-color: #bfdbfe;
+  box-shadow: 0 10px 24px rgb(15 23 42 / 10%);
+  transform: translateY(-2px);
 }
 
 .cover {
+  position: relative;
   display: grid;
   flex: 0 0 190px;
   height: 130px;
@@ -79,6 +91,24 @@ function formatDuration(seconds: number): string {
   border-radius: 8px;
   background: #f3f4f6;
   color: #9ca3af;
+}
+
+.cover-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(17 24 39 / 45%);
+  color: #fff;
+  font-size: 14px;
+  letter-spacing: 2px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.course-card:hover .cover-overlay,
+.course-card:focus-within .cover-overlay {
+  opacity: 1;
 }
 
 .cover img {

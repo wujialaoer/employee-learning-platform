@@ -168,6 +168,14 @@ def get_current_session(
         if not security.hmac_compare_digest(x_csrf_token, csrf_token):
             raise AuthError(403, "CSRF_TOKEN_INVALID", "X-CSRF-Token is invalid or expired")
 
-    record.last_seen_at = now
+    # 结束一致性读快照后，再以独立新事务触碰 last_seen_at。同一会话的并发请求
+    # （页面加载会并行发起多个 API 调用）会交错提交对同一行 last_seen_at 的更新；
+    # 若在事务的 RR 快照内直接提交本次 ORM 更新，InnoDB 会以 1020
+    # （Record has changed since last read）拒绝并让请求 500。
+    # 先 commit 关闭快照，再以新事务的当前读更新该行，仅做行锁串行化。
+    db.commit()
+    db.execute(
+        update(AuthSession).where(AuthSession.id == record.id).values(last_seen_at=now)
+    )
     db.commit()
     return CurrentSession(record=record, user=user, csrf_token=csrf_token)
