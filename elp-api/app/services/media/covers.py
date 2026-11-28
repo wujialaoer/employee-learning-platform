@@ -1,0 +1,144 @@
+"""首个有效视频的异步封面提取、上传与课程字段回写。"""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import boto3
+from botocore.config import Config
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.models.media_job import MediaJob
+from app.services.media.ffmpeg import download_object
+from app.services.media_queue import complete_job, fail_job
+
+logger = logging.getLogger(__name__)
+
+
+def _client(settings: Settings) -> Any:
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.minio_internal_endpoint,
+        aws_access_key_id=settings.minio_access_key,
+        aws_secret_access_key=settings.minio_secret_key,
+        region_name=settings.minio_region,
+        config=Config(signature_version="s3v4"),
+    )
+
+
+def _context(db: Session, course_id: str) -> tuple[str, int, str, str | None] | None:
+    row = db.execute(
+        text(
+            "SELECT status, version, cover_status, cover_object_key FROM courses"
+            " WHERE id = :course_id"
+        ),
+        {"course_id": course_id},
+    ).first()
+    return None if row is None else (str(row[0]), int(row[1]), str(row[2]), row[3])
+
+
+def _first_video(db: Session, course_id: str) -> tuple[str, str] | None:
+    row = db.execute(
+        text(
+            "SELECT v.id, v.object_key FROM videos v"
+            " JOIN course_chapters ch ON ch.id = v.chapter_id"
+            " WHERE ch.course_id = :course_id AND ch.enabled = 1 AND v.enabled = 1"
+            "   AND v.status = 'READY' ORDER BY ch.sort_order, v.sort_order, v.id LIMIT 1"
+        ),
+        {"course_id": course_id},
+    ).first()
+    return None if row is None else (str(row[0]), str(row[1]))
+
+
+def _extract(source: Path, destination: Path) -> None:
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-ss",
+            "0.2",
+            "-i",
+            str(source),
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=1280:-2",
+            "-q:v",
+            "2",
+            str(destination),
+        ],
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    if result.returncode != 0 or not destination.exists():
+        raise RuntimeError("COVER_EXTRACT_FAILED")
+
+
+def _placeholder(db: Session, course_id: str) -> None:
+    db.execute(
+        text(
+            "UPDATE courses SET cover_status = 'PLACEHOLDER', cover_object_key = NULL,"
+            " source_video_id = NULL WHERE id = :course_id AND cover_status = 'PENDING'"
+        ),
+        {"course_id": course_id},
+    )
+    db.commit()
+
+
+def process_cover_job(db: Session, settings: Settings, job: MediaJob) -> None:
+    db.refresh(job)
+    if job.status != "RUNNING" or job.course_id is None:
+        return
+    course_id = job.course_id
+    context = _context(db, course_id)
+    if context is None:
+        fail_job(db, job.id, "COURSE_NOT_FOUND", permanent=True)
+        return
+    first = _first_video(db, course_id)
+    if first is None:
+        _placeholder(db, course_id)
+        complete_job(db, job.id)
+        return
+
+    video_id, object_key = first
+    temporary: tempfile.TemporaryDirectory[str] | None = None
+    try:
+        Path(settings.worker_temp_dir).mkdir(parents=True, exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(
+            dir=settings.worker_temp_dir, prefix=f"cover-{job.id}-"
+        )
+        source = Path(temporary.name) / "input.mp4"
+        cover = Path(temporary.name) / "cover.jpg"
+        download_object(settings, key=object_key, destination=source)
+        _extract(source, cover)
+        course_version = int(context[1])
+        cover_key = f"covers/{course_id}/{video_id}/{course_version}.jpg"
+        _client(settings).put_object(
+            Bucket=settings.minio_bucket,
+            Key=cover_key,
+            Body=cover.read_bytes(),
+            ContentType="image/jpeg",
+        )
+        db.execute(
+            text(
+                "UPDATE courses SET cover_status = 'READY', cover_object_key = :cover_key,"
+                " source_video_id = :video_id WHERE id = :course_id"
+            ),
+            {"cover_key": cover_key, "video_id": video_id, "course_id": course_id},
+        )
+        complete_job(db, job.id)
+    except Exception:
+        db.rollback()
+        logger.exception("cover_extract_failed", extra={"courseId": course_id, "jobId": job.id})
+        _placeholder(db, course_id)
+        fail_job(db, job.id, "COVER_EXTRACT_FAILED")
+    finally:
+        if temporary is not None:
+            temporary.cleanup()

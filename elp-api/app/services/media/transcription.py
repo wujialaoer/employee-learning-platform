@@ -1,0 +1,141 @@
+"""视频转音频、ASR、转写清洗分段与派生对象写入。"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import boto3
+from botocore.config import Config
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.models.media_job import MediaJob
+from app.services.media.audio import extract_audio
+from app.services.media.ffmpeg import download_object
+from app.services.media_queue import complete_job, fail_job, is_sensitive_job, lock_ai_job
+from app.services.providers.asr import transcribe_audio
+
+logger = logging.getLogger(__name__)
+
+
+def clean_and_segment(value: str, *, max_chars: int = 500) -> list[str]:
+    normalized = re.sub(r"\s+", " ", value).strip()
+    if not normalized:
+        return []
+    sentences = [
+        part.strip() for part in re.split(r"(?<=[。！？!?；;])", normalized) if part.strip()
+    ]
+    segments: list[str] = []
+    current = ""
+    for sentence in sentences:
+        if len(sentence) > max_chars:
+            if current:
+                segments.append(current)
+                current = ""
+            segments.extend(
+                sentence[index : index + max_chars] for index in range(0, len(sentence), max_chars)
+            )
+            continue
+        if current and len(current) + 1 + len(sentence) > max_chars:
+            segments.append(current)
+            current = sentence
+        else:
+            current = f"{current} {sentence}".strip()
+    if current:
+        segments.append(current)
+    return segments
+
+
+def _client(settings: Settings) -> Any:
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.minio_internal_endpoint,
+        aws_access_key_id=settings.minio_access_key,
+        aws_secret_access_key=settings.minio_secret_key,
+        region_name=settings.minio_region,
+        config=Config(signature_version="s3v4"),
+    )
+
+
+def _context(db: Session, job: MediaJob) -> tuple[str, str, str, str] | None:
+    row = db.execute(
+        text(
+            "SELECT v.status, v.object_key, ch.course_id, ch.title FROM videos v"
+            " JOIN course_chapters ch ON ch.id = v.chapter_id WHERE v.id = :video_id"
+        ),
+        {"video_id": job.video_id},
+    ).first()
+    return None if row is None else (str(row[0]), str(row[1]), str(row[2]), str(row[3]))
+
+
+def process_transcription_job(db: Session, settings: Settings, job: MediaJob) -> None:
+    db.refresh(job)
+    if job.status != "RUNNING":
+        return
+    if is_sensitive_job(db, job):
+        fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
+        return
+    context = _context(db, job)
+    if context is None:
+        fail_job(db, job.id, "VIDEO_NOT_FOUND", permanent=True)
+        return
+    status, object_key, course_id, chapter_title = context
+    if status != "READY":
+        fail_job(db, job.id, "VIDEO_NOT_READY", permanent=True)
+        return
+
+    temporary: tempfile.TemporaryDirectory[str] | None = None
+    try:
+        Path(settings.worker_temp_dir).mkdir(parents=True, exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(
+            dir=settings.worker_temp_dir, prefix=f"asr-{job.id}-"
+        )
+        video = Path(temporary.name) / "input.mp4"
+        audio = Path(temporary.name) / "audio.wav"
+        download_object(settings, key=object_key, destination=video)
+        extract_audio(video, audio)
+        running, sensitive = lock_ai_job(db, job)
+        if not running:
+            return
+        if sensitive:
+            fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
+            return
+        # 持锁跨越 provider 外发、derived 写入和终态提交；敏感切换只能串行发生在
+        # 本次处理之前或之后，随后由切换事务登记并清理派生对象。
+        transcript = transcribe_audio(audio, settings)
+        segments = clean_and_segment(transcript)
+        payload = json.dumps(
+            {
+                "courseId": course_id,
+                "videoId": job.video_id,
+                "chapterTitle": chapter_title,
+                "segments": segments,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        key = f"derived/{course_id}/{job.video_id}/transcript.json"
+        _client(settings).put_object(
+            Bucket=settings.minio_bucket,
+            Key=key,
+            Body=payload,
+            ContentType="application/json",
+        )
+        complete_job(db, job.id)
+    except Exception as exc:
+        db.rollback()
+        logger.exception("transcription_failed", extra={"courseId": course_id, "jobId": job.id})
+        running, sensitive = lock_ai_job(db, job)
+        if not running or sensitive:
+            db.rollback()
+            return
+        fail_job(db, job.id, type(exc).__name__)
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
