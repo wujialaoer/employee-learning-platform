@@ -1,0 +1,279 @@
+from __future__ import annotations
+
+import math
+import secrets
+import threading
+import time
+from collections import deque
+from collections.abc import Iterable
+from typing import Literal, cast
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core import security
+from app.core.config import Settings
+from app.models.session import AuthSession
+from app.models.user import User
+from app.schemas.auth import ChangePasswordRequest, LoginData, LoginRequest, RoleData, UserData
+from app.services.password import hash_password, password_policy_error, verify_password
+from app.services.session import (
+    AuthError,
+    CurrentSession,
+    IssuedSession,
+    create_session,
+    revoke_current_session,
+    revoke_user_sessions,
+)
+
+LOGIN_RATE_LIMIT_ATTEMPTS = 5
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = 300
+
+_PERMISSION_ORDER = (
+    "profile:self",
+    "course:learn",
+    "review:create",
+    "quiz:take",
+    "course:create",
+    "course:manage:own",
+    "course:manage:all",
+    "course:audit",
+    "course:reply:own",
+    "category:manage",
+    "review:moderate",
+    "stats:own-courses",
+    "stats:all",
+    "quiz:manage:own",
+    "user:manage",
+)
+_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
+    "admin": frozenset(
+        {
+            "profile:self",
+            "course:create",
+            "course:manage:all",
+            "course:audit",
+            "category:manage",
+            "review:moderate",
+            "stats:own-courses",
+            "stats:all",
+            "quiz:manage:own",
+            "user:manage",
+        }
+    ),
+    "lecturer": frozenset(
+        {
+            "profile:self",
+            "course:learn",
+            "review:create",
+            "quiz:take",
+            "course:create",
+            "course:manage:own",
+            "course:reply:own",
+            "stats:own-courses",
+            "quiz:manage:own",
+        }
+    ),
+    "employee": frozenset(
+        {"profile:self", "course:learn", "review:create", "quiz:take"}
+    ),
+}
+
+# Equalize the work for unknown usernames without persisting a real credential.
+_DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
+
+
+class LoginRateLimiter:
+    """Process-local account and IP limiter for the current single-worker baseline."""
+
+    def __init__(
+        self,
+        *,
+        max_attempts: int = LOGIN_RATE_LIMIT_ATTEMPTS,
+        window_seconds: int = LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+    ) -> None:
+        self._max_attempts = max_attempts
+        self._window_seconds = window_seconds
+        self._attempts: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def check(self, username: str, client_ip: str) -> int | None:
+        checked_at = time.monotonic()
+        keys = (f"account:{username.casefold()}", f"ip:{client_ip}")
+        with self._lock:
+            self._purge(checked_at)
+            blocked_until = 0.0
+            for key in keys:
+                attempts = self._attempts.setdefault(key, deque())
+                while attempts and attempts[0] <= checked_at - self._window_seconds:
+                    attempts.popleft()
+                if len(attempts) >= self._max_attempts:
+                    blocked_until = max(blocked_until, attempts[0] + self._window_seconds)
+            if blocked_until:
+                return max(1, math.ceil(blocked_until - checked_at))
+            for key in keys:
+                self._attempts[key].append(checked_at)
+        return None
+
+    def clear(self) -> None:
+        with self._lock:
+            self._attempts.clear()
+
+    def _purge(self, checked_at: float) -> None:
+        cutoff = checked_at - self._window_seconds
+        empty_keys = []
+        for key, attempts in self._attempts.items():
+            while attempts and attempts[0] <= cutoff:
+                attempts.popleft()
+            if not attempts:
+                empty_keys.append(key)
+        for key in empty_keys:
+            del self._attempts[key]
+
+
+login_rate_limiter = LoginRateLimiter()
+
+
+def permissions_for_roles(role_codes: Iterable[str]) -> list[str]:
+    granted: set[str] = set()
+    for code in role_codes:
+        granted.update(_ROLE_PERMISSIONS.get(code, ()))
+    return [permission for permission in _PERMISSION_ORDER if permission in granted]
+
+
+def home_path_for_permissions(permissions: Iterable[str]) -> str:
+    granted = set(permissions)
+    if "course:audit" in granted or "stats:all" in granted:
+        return "/admin/dashboard"
+    if "course:manage:own" in granted:
+        return "/lecturer/dashboard"
+    if "course:learn" in granted:
+        return "/employee/dashboard"
+    return "/403"
+
+
+def build_user_data(user: User) -> UserData:
+    roles = sorted(
+        (RoleData(code=role.code, name=role.name) for role in user.roles),
+        key=lambda role: role.code,
+    )
+    return UserData(
+        id=user.id,
+        username=user.username,
+        displayName=user.display_name,
+        status=cast(Literal["ENABLED", "DISABLED"], user.status),
+        roles=roles,
+        permissions=permissions_for_roles(role.code for role in roles),
+        mustChangePassword=user.must_change_password,
+        version=user.version,
+    )
+
+
+class AuthService:
+    def __init__(self, db: Session, settings: Settings) -> None:
+        self.db = db
+        self.settings = settings
+        self.key = security.auth_key(settings.minio_secret_key)
+
+    def login(
+        self,
+        payload: LoginRequest,
+        *,
+        client_ip: str,
+        header_token: str | None,
+        cookie_token: str | None,
+    ) -> IssuedSession:
+        if not header_token:
+            raise AuthError(403, "CSRF_TOKEN_MISSING", "X-CSRF-Token is required")
+        if not security.validate_pre_csrf_binding(header_token, cookie_token, self.key):
+            raise AuthError(403, "CSRF_TOKEN_INVALID", "CSRF token is invalid or expired")
+
+        retry_after = login_rate_limiter.check(payload.username, client_ip)
+        if retry_after is not None:
+            raise AuthError(
+                429,
+                "RATE_LIMITED",
+                "Too many login attempts",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+        user = self.db.scalar(
+            select(User)
+            .where(func.lower(User.username) == payload.username.casefold())
+            .with_for_update()
+        )
+        if user is None:
+            verify_password(payload.password, _DUMMY_PASSWORD_HASH)
+            raise AuthError(401, "INVALID_CREDENTIALS", "Invalid username or password")
+        if not verify_password(payload.password, user.password_hash):
+            raise AuthError(401, "INVALID_CREDENTIALS", "Invalid username or password")
+        if user.status != "ENABLED":
+            raise AuthError(403, "ACCOUNT_DISABLED", "Account is disabled")
+
+        if not security.consume_pre_csrf(header_token, self.key):
+            raise AuthError(403, "CSRF_TOKEN_INVALID", "CSRF token has already been used")
+
+        now = security.utc_now()
+        user.last_login_at = now
+        issued = create_session(self.db, user, self.settings, now=now)
+        self.db.commit()
+        return issued
+
+    def logout(self, current: CurrentSession) -> None:
+        revoke_current_session(self.db, current)
+
+    def change_password(
+        self,
+        current: CurrentSession,
+        payload: ChangePasswordRequest,
+    ) -> IssuedSession:
+        policy_error = password_policy_error(payload.newPassword)
+        if policy_error is not None:
+            raise AuthError(
+                400,
+                "VALIDATION_ERROR",
+                "Password does not meet the password policy",
+                errors=(("newPassword", policy_error),),
+            )
+        now = security.utc_now()
+        user = self.db.scalar(
+            select(User).where(User.id == current.user.id).with_for_update()
+        )
+        if user is None or user.status != "ENABLED":
+            raise AuthError(401, "UNAUTHENTICATED", "Authentication required")
+        session_record = self.db.scalar(
+            select(AuthSession)
+            .where(
+                AuthSession.id == current.record.id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+            )
+            .execution_options(populate_existing=True)
+        )
+        if session_record is None:
+            raise AuthError(401, "UNAUTHENTICATED", "Authentication required")
+        if not verify_password(payload.currentPassword, user.password_hash):
+            raise AuthError(
+                400,
+                "VALIDATION_ERROR",
+                "Current password is incorrect",
+                errors=(("currentPassword", "Current password is incorrect"),),
+            )
+
+        new_hash = hash_password(payload.newPassword)
+        revoke_user_sessions(self.db, user.id, now=now)
+        user.password_hash = new_hash
+        user.must_change_password = False
+        user.version += 1
+        issued = create_session(self.db, user, self.settings, now=now)
+        self.db.commit()
+        return issued
+
+    def login_data(self, issued: IssuedSession) -> LoginData:
+        user = build_user_data(issued.record.user)
+        return LoginData(
+            user=user,
+            csrfToken=issued.csrf_token,
+            sessionExpiresAt=security.as_api_datetime(issued.record.expires_at),
+            homePath=home_path_for_permissions(user.permissions),
+        )
