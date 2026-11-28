@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "task": "P0-20C",
+  "apiBasePath": "/api/v1",
+  "security": {
+    "authentication": "服务端 Session；业务 CSRF Token 仅存前端内存",
+    "initialPasswordSource": "ELP_DEMO_INITIAL_PASSWORD",
+    "passwordPolicy": "五账号首次登录后必须修改口令；脚本不输出或持久化口令和哈希",
+    "sensitiveCoursePolicy": "API、Worker、数据库三层阻断；不调用外部 AI，不写 AI 日志",
+    "mediaPolicy": "种子仅记录虚构对象键，不上传或提交真实媒体"
+  },
+  "accounts": [
+    {
+      "username": "admin",
+      "roles": ["admin"],
+      "purpose": "审核、上下架、评价处置和全量统计"
+    },
+    {
+      "username": "lecturer",
+      "roles": ["lecturer"],
+      "purpose": "管理本人课程、回复本人课程评价和查看本人课程统计"
+    },
+    {
+      "username": "employee",
+      "roles": ["employee"],
+      "purpose": "浏览已发布课程、学习、同步进度和评价"
+    },
+    {
+      "username": "lecturer2",
+      "roles": ["lecturer"],
+      "purpose": "以学员身份访问其他讲师已发布课程，验证讲师访客能力"
+    },
+    {
+      "username": "multi_role",
+      "roles": ["lecturer", "employee"],
+      "purpose": "验证权限并集、本人课程管理和跨课程学习"
+    }
+  ],
+  "seedCourses": [
+    {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "owner": "lecturer",
+      "status": "PUBLISHED",
+      "sensitivity": "NORMAL",
+      "purpose": "两章节学习、完成、重复观看、评价回复和统计对账"
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000002",
+      "owner": "lecturer2",
+      "status": "PUBLISHED",
+      "sensitivity": "SENSITIVE",
+      "purpose": "敏感课程学习与 AI 三层阻断"
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000003",
+      "owner": "multi_role",
+      "status": "DRAFT",
+      "sensitivity": "NORMAL",
+      "purpose": "建课、上传和处理中状态"
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000004",
+      "owner": "lecturer",
+      "status": "PENDING_REVIEW",
+      "sensitivity": "NORMAL",
+      "purpose": "管理员审核与学习辅助处理中"
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000005",
+      "owner": "lecturer",
+      "status": "REJECTED",
+      "sensitivity": "NORMAL",
+      "purpose": "驳回原因、重新编辑和重新提交"
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000006",
+      "owner": "lecturer2",
+      "status": "OFFLINE",
+      "sensitivity": "NORMAL",
+      "purpose": "下架、重新上架和学习辅助失败降级"
+    }
+  ],
+  "preflight": [
+    {
+      "id": "first-login",
+      "actors": ["admin", "lecturer", "employee", "lecturer2", "multi_role"],
+      "steps": [
+        "GET /auth/csrf",
+        "POST /auth/login",
+        "POST /users/me/password"
+      ],
+      "expected": [
+        "未改密前业务接口返回 403 FIRST_LOGIN_PASSWORD_CHANGE_REQUIRED",
+        "改密后旧 Session 与旧 CSRF 失效，当前 Session 与 CSRF 轮换",
+        "multi_role 权限为讲师与员工角色并集，管理员不自动获得学员权限"
+      ]
+    }
+  ],
+  "coreFlow": [
+    {
+      "id": "create-course",
+      "actors": ["multi_role"],
+      "steps": [
+        "POST /management/courses",
+        "POST /management/courses/{courseId}/chapters"
+      ],
+      "expected": "创建 DRAFT 普通课程；讲师只能管理本人课程"
+    },
+    {
+      "id": "upload",
+      "actors": ["multi_role"],
+      "steps": [
+        "POST /management/courses/{courseId}/videos/uploads",
+        "浏览器按 uploadMethod=POST 和 formFields 单次 FormData 直传",
+        "POST /management/courses/{courseId}/videos/{videoId}/upload-complete"
+      ],
+      "expected": "对象键位于 raw/；API 不同步执行 FFmpeg；视频经 Worker 处理为 READY"
+    },
+    {
+      "id": "learning-assist",
+      "actors": ["multi_role", "employee", "lecturer2"],
+      "steps": [
+        "GET /courses/{courseId}/learning-assist",
+        "GET /courses/30000000-0000-4000-8000-000000000002/learning-assist"
+      ],
+      "expected": [
+        "普通课程展示处理中、就绪、空或失败状态；生成内容标注 AI 生成内容仅供参考",
+        "敏感课程返回 403 AI_ASSISTANCE_DISABLED，不生成内容、不写 AI 日志"
+      ]
+    },
+    {
+      "id": "audit",
+      "actors": ["admin", "multi_role"],
+      "steps": [
+        "POST /management/courses/{courseId}/submit",
+        "POST /admin/courses/{courseId}/audit/decision"
+      ],
+      "expected": "审核按当前版本重新校验；课程从 PENDING_REVIEW 转为 PUBLISHED 并追加审核记录"
+    },
+    {
+      "id": "learn",
+      "actors": ["employee", "lecturer2", "multi_role"],
+      "steps": [
+        "GET /courses",
+        "GET /courses/{courseId}",
+        "POST /courses/{courseId}/learning-sessions",
+        "GET /courses/{courseId}/videos/{videoId}/stream",
+        "GET /courses/{courseId}/videos/{videoId}/progress",
+        "PUT /courses/{courseId}/videos/{videoId}/progress"
+      ],
+      "expected": [
+        "私有 Range 流鉴权后返回 200/206/416；未授权不返回视频字节",
+        "nextSequence 跨会话连续；完成由服务端计算且不回退",
+        "lecturer2 访问他人已发布课程时按学员处理，不出现管理操作"
+      ]
+    },
+    {
+      "id": "review",
+      "actors": ["employee"],
+      "steps": ["POST /courses/{courseId}/reviews"],
+      "expected": "一人一课一条评价；用户内容按纯文本渲染"
+    },
+    {
+      "id": "reply",
+      "actors": ["multi_role", "lecturer"],
+      "steps": ["PUT /management/reviews/{reviewId}/reply"],
+      "expected": "课程所属讲师最多回复一次；不能回复他人课程评价"
+    },
+    {
+      "id": "statistics",
+      "actors": ["admin", "lecturer", "multi_role"],
+      "steps": [
+        "GET /management/statistics/overview",
+        "GET /management/statistics/trends",
+        "GET /management/statistics/courses",
+        "GET /management/statistics/courses/{courseId}",
+        "GET /management/statistics/courses/{courseId}/learners"
+      ],
+      "expected": [
+        "学习人数、学习次数、完成数、有效视频数和公开评价数与底表对账",
+        "讲师仅统计本人课程；管理员查看全量；日期按 Asia/Shanghai 展示",
+        "不输出 progressPercent、completionRate 或课程完成百分比"
+      ]
+    }
+  ],
+  "seededStateWalkthrough": [
+    {
+      "actors": ["admin"],
+      "steps": [
+        "审核列表检查 PENDING_REVIEW",
+        "课程列表检查 DRAFT/PENDING_REVIEW/PUBLISHED/REJECTED/OFFLINE",
+        "评价管理检查隐藏、恢复和待回复"
+      ]
+    },
+    {
+      "actors": ["lecturer"],
+      "steps": [
+        "检查本人 PUBLISHED/PENDING_REVIEW/REJECTED 课程",
+        "回复 PUBLISHED 课程评价",
+        "下架课程仅由管理员操作；修改已发布内容必须先下架再重新审核"
+      ]
+    },
+    {
+      "actors": ["lecturer2"],
+      "steps": [
+        "访问 lecturer 的已发布普通课程并按学员学习",
+        "尝试管理他人课程应被拒绝或资源不可见",
+        "查看本人敏感课程与 OFFLINE 课程"
+      ]
+    },
+    {
+      "actors": ["multi_role"],
+      "steps": [
+        "以讲师管理本人 DRAFT",
+        "以员工学习本人及他人已发布课程",
+        "确认权限并集且管理员角色不隐式赋予学员权限"
+      ]
+    }
+  ],
+  "exceptionRecovery": [
+    {
+      "id": "duplicate-progress-event",
+      "steps": ["使用相同 eventId 重放 PUT /courses/{courseId}/videos/{videoId}/progress"],
+      "expected": "返回首次 processingResult；progress_events 不重复插入，有效观看不重复累计"
+    },
+    {
+      "id": "sequence-conflict-and-stale",
+      "steps": [
+        "提交小于 nextSequence 的事件",
+        "提交大于 nextSequence 的事件",
+        "发生 409 SEQUENCE_CONFLICT 后查询进度并顺序重放"
+      ],
+      "expected": "过期序号记 STALE；超前序号不落行；长期进度不回退"
+    },
+    {
+      "id": "superseded-session",
+      "steps": [
+        "创建同一用户同一课程的新学习会话",
+        "使用旧 sessionKey 提交进度"
+      ],
+      "expected": "新会话替代旧会话；旧事件返回 409 SESSION_SUPERSEDED，序号不重置"
+    },
+    {
+      "id": "sensitive-ai-block",
+      "steps": [
+        "请求敏感课程学习辅助",
+        "尝试入队敏感课程 ASR/摘要/预置问答任务",
+        "尝试直接写 learning_assist_contents、ai_question_logs或敏感 AI media_jobs"
+      ],
+      "expected": "API 返回 403 AI_ASSISTANCE_DISABLED；Worker 执行前终止；数据库返回 SENSITIVE_AI_FORBIDDEN"
+    },
+    {
+      "id": "assist-failure-degradation",
+      "steps": ["使普通课程 ASR 或摘要任务失败后重试"],
+      "expected": "READY 视频不变更 FAILED；不阻断审核、播放和进度保存；失败只影响学习辅助状态"
+    },
+    {
+      "id": "curriculum-freeze",
+      "steps": ["对已存在学习记录的课程新增章节或视频"],
+      "expected": "返回 409 COURSE_HAS_LEARNING_HISTORY；章节、视频和长期进度数量不变"
+    },
+    {
+      "id": "repeat-seed",
+      "steps": ["在相同独立测试库再次执行 run_demo.sh"],
+      "expected": "业务主记录不重复插入；已有口令不变；进度、审核、处置和操作日志不更新不删除"
+    },
+    {
+      "id": "isolated-reset",
+      "steps": ["reset_demo.sh --confirm $ELP_DEMO_DB_NAME"],
+      "expected": "仅重建名字以 elp_demo_test 或 elp_test 开头的独立空库；不停止共享服务，不使用 down -v"
+    }
+  ],
+  "baselineReconciliation": {
+    "users": 5,
+    "courseCategories": 5,
+    "courses": 6,
+    "courseStatusCounts": {
+      "DRAFT": 1,
+      "PENDING_REVIEW": 1,
+      "PUBLISHED": 2,
+      "REJECTED": 1,
+      "OFFLINE": 1
+    },
+    "chapters": 7,
+    "videos": 7,
+    "learningSessions": 5,
+    "courseLearningRecords": 4,
+    "videoProgress": 5,
+    "progressEvents": 10,
+    "completedCourses": 1,
+    "completedVideos": 2,
+    "reviews": 4,
+    "visibleReviews": 3,
+    "hiddenReviews": 1,
+    "replies": 2,
+    "moderationRecords": 3,
+    "auditRecords": 10,
+    "operationLogs": 3,
+    "mediaJobs": 20,
+    "learningAssistContents": 4,
+    "sensitiveAiArtifacts": 0
+  }
+}
