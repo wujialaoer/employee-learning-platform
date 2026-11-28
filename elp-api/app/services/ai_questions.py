@@ -18,10 +18,12 @@ from botocore.client import ClientError
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.schemas.ai_question import AICitation, AIQuestionData, AIQuestionRequest
+from app.services.course_access import extract_signal_code
 from app.services.course_catalog import require_learn_permission
 from app.services.providers.ai import (
     MAX_ANSWER_CHARS,
@@ -153,6 +155,72 @@ def _visible_normal_course(db: Session, course_id: str) -> dict[str, Any]:
     if str(row["sensitivity"]) == "SENSITIVE":
         raise AuthError(403, "AI_ASSISTANCE_DISABLED", "AI assistance is disabled")
     return dict(row)
+
+
+def _ensure_writable_course(db: Session, course_id: str) -> None:
+    """写 AI 日志前重验课程仍为 PUBLISHED+NORMAL。
+
+    阶段二外呼期间课程可能被切换为 SENSITIVE 或下架；写日志前用当前事务快照
+    重验，未通过的敏感课程不得留下任何 AI 日志（DB 触发器兜底并发窗口）。
+    """
+    row = (
+        db.execute(
+            text("SELECT status, sensitivity FROM courses WHERE id = :course_id"),
+            {"course_id": course_id},
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise AuthError(404, "COURSE_NOT_FOUND", "Course not found")
+    if str(row["sensitivity"]) == "SENSITIVE":
+        # 先判敏感再判下架：敏感切换伴随下架时仍返回 403 契约码。
+        raise AuthError(403, "AI_ASSISTANCE_DISABLED", "AI assistance is disabled")
+    if str(row["status"]) != "PUBLISHED":
+        raise AuthError(404, "COURSE_NOT_FOUND", "Course not found")
+
+
+def _write_log_guarded(
+    db: Session,
+    current: CurrentSession,
+    course_id: str,
+    question_id: str,
+    question: str,
+    *,
+    answer: str | None,
+    citations: list[AICitation],
+    degraded: bool,
+) -> None:
+    """写入 AI 日志；并发敏感切换以 403 收敛，绝不留下敏感课程的 AI 日志。
+
+    触发器以 SIGNAL(1644) 拒绝；触发器读取课程行与外呼事务快照冲突时驱动也可能
+    报 1020（Record has changed）——此时回滚后重验课程状态再重试一次。
+    """
+    for attempt in (0, 1):
+        try:
+            _write_log(
+                db,
+                current,
+                course_id,
+                question_id,
+                question,
+                answer=answer,
+                citations=citations,
+                degraded=degraded,
+            )
+            return
+        except DBAPIError as exc:
+            db.rollback()
+            if extract_signal_code(exc) == "SENSITIVE_AI_FORBIDDEN":
+                # 触发器兜底命中：外呼窗口内课程已切敏感，不留下任何 AI 日志。
+                raise AuthError(
+                    403, "AI_ASSISTANCE_DISABLED", "AI assistance is disabled"
+                ) from exc
+            if attempt == 0:
+                # 并发窗口冲突：重验课程状态（已切敏感/下架则抛 403/404），再试一次。
+                _ensure_writable_course(db, course_id)
+                continue
+            raise
 
 
 def _sources(db: Session, course_id: str) -> list[_Source]:
@@ -507,6 +575,9 @@ def answer_question(
             "Too many AI questions for this course",
             headers={"Retry-After": str(retry_after)},
         )
+    # 阶段一提交：释放课程行锁后再做检索与外部 AI 调用，避免同课程问答与
+    # 课程管理写操作在整段外呼期间互相阻塞（敏感竞态由阶段三重验 + 触发器兜底）。
+    db.commit()
 
     question_id = str(uuid4())
     retrieval = _retrieve(db, settings, course, course_id)
@@ -521,8 +592,8 @@ def answer_question(
     except AIError as exc:
         fallback = _fallback(retrieval, payload.question)
         if fallback is None:
-            _visible_normal_course(db, course_id)
-            _write_log(
+            _ensure_writable_course(db, course_id)
+            _write_log_guarded(
                 db,
                 current,
                 course_id,
@@ -549,8 +620,8 @@ def answer_question(
         citations = [citation]
         degraded = True
 
-    _visible_normal_course(db, course_id)
-    _write_log(
+    _ensure_writable_course(db, course_id)
+    _write_log_guarded(
         db,
         current,
         course_id,

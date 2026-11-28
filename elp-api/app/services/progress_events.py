@@ -220,7 +220,9 @@ def apply_progress_event(
         video_id=video_id,
         duration_sec=duration,
         now=now,
-        watched_since=session.started_at,
+        # 首行 last_watched_at 以本事件接收时间播种：会话静置时间不得折算为有效观看
+        # （AGENTS §4.4 只计连续正向播放），首个事件 valid_delta=0。
+        watched_since=now,
     )
     next_sequence = state.last_sequence + 1
     if event.sequence > next_sequence:
@@ -250,7 +252,23 @@ def apply_progress_event(
         )
         result = _result(video_id, state, "STALE")
         _log_snapshot(db, event.event_id, result, user_id)
-        db.commit()
+        # 并发重放同一 eventId 时 STALE 分支同样会撞 uk_progress_events_event；
+        # 与 APPLIED 分支一致地回滚后按首次快照返回，契约要求"重复事件返回首次结果"。
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = event_by_id(db, event.event_id)
+            if existing is None:
+                raise
+            snapshot = _event_snapshot(
+                db,
+                existing,
+                user_id=user_id,
+                course_id=course_id,
+                video_id=video_id,
+            )
+            return _from_snapshot(snapshot)
         return result
 
     decision = policy.calculate(

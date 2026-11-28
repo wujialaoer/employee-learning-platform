@@ -262,6 +262,20 @@ describe('router guard', () => {
     expect(userStore.sessionRestored).toBe(false)
   })
 
+  it('routes a network failure during restore to the retry page without clearing state', async () => {
+    mock.onGet(ME_URL).networkError()
+    const router = createAppRouter(createMemoryHistory())
+
+    await router.push('/admin/dashboard')
+    await router.isReady()
+
+    expect(router.currentRoute.value.name).toBe('network-error')
+    expect(router.currentRoute.value.query.redirect).toBe('/admin/dashboard')
+    const userStore = useUserStore()
+    // 网络错误不等同于未登录：会话 Cookie 仍有效，内存态不得被清理。
+    expect(userStore.sessionRestored).toBe(false)
+  })
+
   it('sends a logged-in visitor of /login to the server home path', async () => {
     seedAccount('admin')
     const router = createAppRouter(createMemoryHistory())

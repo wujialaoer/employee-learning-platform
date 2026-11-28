@@ -52,7 +52,9 @@ def admin_dashboard(db: Session, current: CurrentSession) -> AdminDashboardData:
                 " (SELECT COUNT(*) FROM courses WHERE status='PUBLISHED')"
                 " AS published_course_count,"
                 " (SELECT COUNT(DISTINCT user_id) FROM learning_sessions) AS learner_count,"
-                " (SELECT COUNT(*) FROM course_reviews WHERE moderation_status='VISIBLE')"
+                # pendingModerationCount = 已隐藏且未恢复的评价数（数据库文档 §5.4 口径，
+                # D-046 裁决；与 API 文档原 VISIBLE 口径冲突，已同步修正 API 文档）。
+                " (SELECT COUNT(*) FROM course_reviews WHERE moderation_status='HIDDEN')"
                 "   AS pending_moderation_count"
             )
         )

@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     minio_access_key: str = ""
     minio_secret_key: str = ""
     minio_region: str = "us-east-1"
+    # 认证/CSRF/封面签名独立密钥；未配置时回退 MINIO_SECRET_KEY（D-029 兼容路径）。
+    auth_secret: str = ""
     max_video_size_bytes: int = Field(default=2147483648, ge=1)
     max_user_storage_bytes: int = Field(default=10737418240, ge=1)
     presigned_upload_expires_seconds: int = Field(default=900, ge=1)
@@ -80,6 +82,11 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @property
+    def auth_signing_secret(self) -> str:
+        """认证域签名密钥：优先 AUTH_SECRET，未配置时回退 MINIO_SECRET_KEY。"""
+        return self.auth_secret or self.minio_secret_key
 
     @field_validator("asr_language", mode="before")
     @classmethod

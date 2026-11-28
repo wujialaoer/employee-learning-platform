@@ -585,3 +585,43 @@ CREATE TABLE IF NOT EXISTS operation_logs (
   CONSTRAINT fk_operation_logs_operator FOREIGN KEY (operator_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_operation_logs_action CHECK (CHAR_LENGTH(action) BETWEEN 1 AND 64)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------------
+-- Legacy media_jobs terminal-slot repair (D-045 M18).
+-- install.sql 声称可安全重跑，但 CREATE TABLE IF NOT EXISTS 不会更新已存在表的
+-- 生成列；0003 之前的旧库重跑后，新触发器放行而旧生成列仍让终态任务占槽，
+-- 重新入队将撞 uk_media_jobs_active_* 唯一键。此处按 information_schema 的实际
+-- 生成列表达式幂等对齐 Alembic 0003 的定义；全新安装中表达式一致则跳过。
+-- ---------------------------------------------------------------------------
+SET @media_slot_video_expr := (
+  SELECT GENERATION_EXPRESSION FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'media_jobs'
+    AND COLUMN_NAME = 'active_video_slot'
+);
+SET @media_slot_course_expr := (
+  SELECT GENERATION_EXPRESSION FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'media_jobs'
+    AND COLUMN_NAME = 'active_course_slot'
+);
+SET @media_slot_video_expected := 'if(`status` in (''PENDING'',''RUNNING'',''RETRY_WAIT'') and (`video_id` is not null),1,NULL)';
+SET @media_slot_course_expected := 'if(`status` in (''PENDING'',''RUNNING'',''RETRY_WAIT'') and (`course_id` is not null),1,NULL)';
+SET @media_slot_video_normalized := LOWER(REPLACE(COALESCE(@media_slot_video_expr, ''), '`', ''));
+SET @media_slot_course_normalized := LOWER(REPLACE(COALESCE(@media_slot_course_expr, ''), '`', ''));
+SET @media_slot_video_expected_normalized := LOWER(REPLACE(@media_slot_video_expected, '`', ''));
+SET @media_slot_course_expected_normalized := LOWER(REPLACE(@media_slot_course_expected, '`', ''));
+SET @media_slot_repair_sql := IF(
+  @media_slot_video_expr IS NOT NULL
+  AND NOT (
+    @media_slot_video_normalized = @media_slot_video_expected_normalized
+    AND @media_slot_course_normalized = @media_slot_course_expected_normalized
+  ),
+  'ALTER TABLE media_jobs'
+  ' MODIFY active_video_slot TINYINT(1) GENERATED ALWAYS AS'
+  " (IF(status IN ('PENDING','RUNNING','RETRY_WAIT') AND video_id IS NOT NULL, 1, NULL)) STORED,"
+  ' MODIFY active_course_slot TINYINT(1) GENERATED ALWAYS AS'
+  " (IF(status IN ('PENDING','RUNNING','RETRY_WAIT') AND course_id IS NOT NULL, 1, NULL)) STORED",
+  'SELECT 1'
+);
+PREPARE media_slot_repair_stmt FROM @media_slot_repair_sql;
+EXECUTE media_slot_repair_stmt;
+DEALLOCATE PREPARE media_slot_repair_stmt;

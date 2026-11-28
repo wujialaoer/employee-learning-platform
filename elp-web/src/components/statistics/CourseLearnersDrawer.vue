@@ -20,22 +20,28 @@ const filters = reactive({ keyword: '', status: '' as '' | 'NOT_STARTED' | 'IN_P
 const page = ref(1)
 const pageSize = ref(20)
 const statusLabels = { NOT_STARTED: '未开始', IN_PROGRESS: '学习中', COMPLETED: '已完成' } as const
+let loadToken = 0
 
 async function load(): Promise<void> {
-  if (!props.modelValue || !props.courseId || loading.value) return
+  if (!props.modelValue || !props.courseId) return
+  const token = ++loadToken
   loading.value = true
   errorMessage.value = ''
   try {
-    learners.value = await getCourseLearners(props.courseId, {
+    const next = await getCourseLearners(props.courseId, {
       keyword: filters.keyword || undefined,
       status: filters.status || undefined,
       page: page.value,
       pageSize: pageSize.value,
     })
+    // 抽屉快速切换时迟到响应不得覆盖当前课程的数据（D-045 M16）。
+    if (token !== loadToken) return
+    learners.value = next
   } catch (error) {
+    if (token !== loadToken) return
     errorMessage.value = error instanceof Error ? error.message : '学员明细加载失败'
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 

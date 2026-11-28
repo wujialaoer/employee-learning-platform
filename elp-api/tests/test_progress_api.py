@@ -150,6 +150,7 @@ def test_save_and_query_return_consistent_sequence_and_version(
     session_id = session_response.json()["data"]["sessionId"]
     now = utc_now() + timedelta(seconds=30)
     monkeypatch.setattr("app.services.progress_events.utc_now", lambda: now)
+    # 首事件以接收时间为基准（D-045 High-3）：静置时间不折算有效观看，首事件 valid=0。
     payload = event_payload(session_id, 1, position=30, delta=30)
     saved = employee.client.put(
         progress_url(seeded["courseId"], seeded["videoId"]),
@@ -161,12 +162,21 @@ def test_save_and_query_return_consistent_sequence_and_version(
     assert data["processingResult"] == "APPLIED"
     assert data["lastSequence"] == 1 and data["nextSequence"] == 2
     assert data["progressVersion"] == 1
+    assert data["validWatchedSec"] == 0
+    now += timedelta(seconds=30)
+    second = employee.client.put(
+        progress_url(seeded["courseId"], seeded["videoId"]),
+        json=event_payload(session_id, 2, position=60, delta=30),
+        headers=employee.headers(),
+    )
+    assert second.status_code == 200, second.text
+    data = second.json()["data"]
     assert data["validWatchedSec"] == 30
     queried = employee.client.get(progress_url(seeded["courseId"], seeded["videoId"]))
     assert queried.status_code == 200
     assert "processingResult" not in queried.json()["data"]
-    assert queried.json()["data"]["nextSequence"] == 2
-    assert queried.json()["data"]["progressVersion"] == 1
+    assert queried.json()["data"]["nextSequence"] == 3
+    assert queried.json()["data"]["progressVersion"] == 2
     assert_no_percentage(saved.json())
     assert_no_percentage(queried.json())
 
@@ -261,33 +271,37 @@ def test_completion_threshold_no_regression_and_repeated_watch(
     clock = [utc_now() + timedelta(seconds=600)]
     monkeypatch.setattr("app.services.progress_events.utc_now", lambda: clock[0])
     url = progress_url(seeded["courseId"], seeded["videoId"])
+    # 首事件 valid=0（D-045 High-3）：从位置 0 起步，随后按相邻接收时间累计。
     first = employee.client.put(
         url,
-        json=event_payload(session_id, 1, position=540, delta=540),
+        json=event_payload(session_id, 1, position=0, delta=0),
         headers=employee.headers(),
     )
     assert first.status_code == 200
-    clock[0] += timedelta(seconds=600)
-    completed = employee.client.put(
-        url,
-        json=event_payload(session_id, 2, position=600, delta=60),
-        headers=employee.headers(),
-    )
-    assert completed.status_code == 200, completed.text
+    assert first.json()["data"]["validWatchedSec"] == 0
+    for sequence, position in ((2, 200), (3, 400), (4, 600)):
+        clock[0] += timedelta(seconds=200)
+        step = employee.client.put(
+            url,
+            json=event_payload(session_id, sequence, position=position, delta=200),
+            headers=employee.headers(),
+        )
+        assert step.status_code == 200, step.text
+    completed = step
     assert completed.json()["data"]["completed"] is True
     db.rollback()
     completed_at = db.execute(text("SELECT completed_at FROM video_progress")).scalar_one()
     clock[0] += timedelta(seconds=60)
     seek = employee.client.put(
         url,
-        json=event_payload(session_id, 3, position=0, delta=0),
+        json=event_payload(session_id, 5, position=0, delta=0),
         headers=employee.headers(),
     )
     assert seek.json()["data"]["completed"] is True
     clock[0] += timedelta(seconds=60)
     repeated = employee.client.put(
         url,
-        json=event_payload(session_id, 4, position=60, delta=60),
+        json=event_payload(session_id, 6, position=60, delta=60),
         headers=employee.headers(),
     )
     data = repeated.json()["data"]

@@ -325,6 +325,9 @@ async function submitDialog(): Promise<void> {
     errorMessage.value = '账号操作失败，请稍后重试。'
   } finally {
     clearPasswords()
+    // 对话框保持打开（校验失败分支）时重新生成幂等键，否则重试必报
+    // “重置请求标识缺失”死循环（D-045 M15）；对话框关闭路径由 @closed 清理。
+    if (dialogMode.value === 'password') passwordResetKey.value = newPasswordResetKey()
     confirmed.value = false
     submitting.value = false
   }

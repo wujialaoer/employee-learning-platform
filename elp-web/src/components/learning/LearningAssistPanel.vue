@@ -8,6 +8,7 @@ const props = defineProps<{ courseId: string }>()
 const data = ref<LearningAssistData | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
+let loadToken = 0
 
 const statusLabels: Record<LearningAssistStatus, string> = {
   DISABLED: '学习辅助已禁用',
@@ -19,15 +20,20 @@ const statusLabels: Record<LearningAssistStatus, string> = {
 }
 
 async function load(): Promise<void> {
-  if (!props.courseId || loading.value) return
+  if (!props.courseId) return
+  const token = ++loadToken
   loading.value = true
   errorMessage.value = ''
   try {
-    data.value = await getLearningAssist(props.courseId)
+    const next = await getLearningAssist(props.courseId)
+    // 迟到响应不得覆盖新课程的面板数据（D-045 M16）。
+    if (token !== loadToken) return
+    data.value = next
   } catch (error) {
+    if (token !== loadToken) return
     errorMessage.value = error instanceof Error ? error.message : '学习辅助加载失败'
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 

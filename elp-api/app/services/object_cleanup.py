@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import boto3
@@ -15,6 +15,16 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.security import utc_now
 from app.services.media_cleanup import write_operation_log
+
+# 封面对象"先写对象后提交 DB"窗口的保护阈值：10 分钟内的新封面不按孤儿清理。
+COVER_COMMIT_GUARD_SECONDS = 600
+
+_REGISTRATION_ACTIONS = (
+    "VIDEO_DELETE_CLEANUP",
+    "UPLOAD_EXPIRED_CLEANUP",
+    "VIDEO_FAILED_CLEANUP",
+    "COURSE_SENSITIVE_CLEANUP",
+)
 
 
 def _client(settings: Settings) -> Any:
@@ -84,15 +94,13 @@ def _known_keys(db: Session) -> set[str]:
     return {str(key) for key in rows}
 
 
-def _logged_cleanup_keys(db: Session) -> set[str]:
-    rows = db.execute(
-        text(
-            "SELECT detail_json FROM operation_logs"
-            " WHERE action IN ("
-            "   'VIDEO_DELETE_CLEANUP', 'UPLOAD_EXPIRED_CLEANUP', 'VIDEO_FAILED_CLEANUP',"
-            "   'COURSE_SENSITIVE_CLEANUP')"
-        )
-    ).scalars().all()
+def _logged_cleanup_keys(db: Session) -> dict[str, datetime]:
+    """返回仍待清理的登记键及其最近一次登记时间。
+
+    - 已确认成功清理（OBJECT_CLEANUP_SUCCEEDED）的键不再返回；
+    - 登记后被重建（存在更新的 OBJECT_CLEANUP_KEY_INVALIDATED）的键不再返回，
+      避免日清任务误删重新生成的 transcript/summary 等派生对象。
+    """
     confirmed = {
         str(value)
         for value in db.execute(
@@ -103,18 +111,40 @@ def _logged_cleanup_keys(db: Session) -> set[str]:
         ).scalars()
         if value is not None
     }
-    keys: set[str] = set()
-    for value in rows:
+    invalidated: dict[str, datetime] = {}
+    for value, created_at in db.execute(
+        text(
+            "SELECT JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.objectKey')), created_at"
+            " FROM operation_logs WHERE action = 'OBJECT_CLEANUP_KEY_INVALIDATED'"
+        )
+    ).all():
+        if value is not None and created_at is not None:
+            invalidated[str(value)] = created_at
+    pending: dict[str, datetime] = {}
+    for value, created_at in db.execute(
+        text(
+            "SELECT detail_json, created_at FROM operation_logs"
+            f" WHERE action IN ({', '.join(repr(action) for action in _REGISTRATION_ACTIONS)})"
+            " ORDER BY created_at"
+        )
+    ).all():
         detail = json.loads(str(value))
+        candidates: list[str] = []
         raw = detail.get("rawObjectKey")
-        if isinstance(raw, str) and raw not in confirmed:
-            keys.add(raw)
+        if isinstance(raw, str):
+            candidates.append(raw)
         derived = detail.get("derivedObjectKeys", [])
         if isinstance(derived, list):
-            keys.update(
-                key for key in derived if isinstance(key, str) and key not in confirmed
-            )
-    return keys
+            candidates.extend(key for key in derived if isinstance(key, str))
+        for key in candidates:
+            if key in confirmed:
+                continue
+            invalidation = invalidated.get(key)
+            if invalidation is not None and created_at is not None and invalidation >= created_at:
+                continue
+            if created_at is not None and (key not in pending or created_at > pending[key]):
+                pending[key] = created_at
+    return pending
 
 
 def _operator_for_key(db: Session, key: str) -> str | None:
@@ -179,6 +209,30 @@ def _log_result(
     )
 
 
+def _log_invalidated(db: Session, key: str) -> None:
+    operator_id = _operator_for_key(db, key)
+    if operator_id is None:
+        # 无法归属时不写日志；下次运行会按 LastModified 继续跳过该键（幂等安全）。
+        return
+    write_operation_log(
+        db,
+        operator_id=operator_id,
+        action="OBJECT_CLEANUP_KEY_INVALIDATED",
+        target_type="object",
+        target_id=key[:36],
+        detail={"objectKey": key, "reason": "OBJECT_RECREATED"},
+        request_id="worker-object-cleanup",
+    )
+
+
+def _naive_utc(value: Any) -> datetime | None:
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
 def cleanup_orphan_objects(
     db: Session,
     settings: Settings,
@@ -188,8 +242,11 @@ def cleanup_orphan_objects(
     s3 = client or _client(settings)
     known = _known_keys(db)
     logged = _logged_cleanup_keys(db)
+    raw_cutoff = utc_now() - timedelta(hours=settings.worker_uploading_retention_hours)
+    cover_cutoff = utc_now() - timedelta(seconds=COVER_COMMIT_GUARD_SECONDS)
     result = {"deleted": 0, "retry": 0, "skippedDerived": 0}
     processed: set[str] = set()
+    invalidated_now: set[str] = set()
 
     def delete(key: str) -> None:
         try:
@@ -202,6 +259,9 @@ def cleanup_orphan_objects(
             result["deleted"] += 1
             _log_result(db, key=key, success=True, error=None)
 
+    def last_modified(item: dict[str, Any]) -> datetime | None:
+        return _naive_utc(item.get("LastModified"))
+
     for prefix in ("raw/", "derived/", "covers/"):
         pages = s3.get_paginator("list_objects_v2").paginate(
             Bucket=settings.minio_bucket, Prefix=prefix
@@ -209,16 +269,42 @@ def cleanup_orphan_objects(
         for page in pages:
             for item in page.get("Contents", []):
                 key = str(item["Key"])
+                modified_at = last_modified(item)
                 if key in known or key in processed:
                     continue
-                if prefix == "derived/" and key not in logged:
-                    result["skippedDerived"] += 1
+                if prefix == "derived/":
+                    registered_at = logged.get(key)
+                    if registered_at is None:
+                        result["skippedDerived"] += 1
+                        continue
+                    # 登记后对象被重建（如敏感切回 NORMAL 后重新转写）：跳过并失效登记，
+                    # 防止日清任务删除新生成的派生对象。
+                    if modified_at is not None and modified_at > registered_at:
+                        result["skippedDerived"] += 1
+                        _log_invalidated(db, key)
+                        invalidated_now.add(key)
+                        continue
+                    processed.add(key)
+                    delete(key)
+                    continue
+                # raw/：仅删除已登记（janitor 超时登记）或早于上传保留期的对象，
+                # 防止清理快照与并发新上传竞态误删刚上传的对象。
+                if prefix == "raw/":
+                    if key not in logged and modified_at is not None and modified_at > raw_cutoff:
+                        continue
+                    processed.add(key)
+                    delete(key)
+                    continue
+                # covers/：仅删除已登记或早于提交保护窗口的对象，
+                # 防止 Worker 写封面后、DB 提交前被另一轮清理误删。
+                if key not in logged and modified_at is not None and modified_at > cover_cutoff:
                     continue
                 processed.add(key)
                 delete(key)
 
     # 已登记但列表中没有的对象也要幂等确认，避免 FAILED/已删除视频永久占用配额。
-    for key in sorted(logged - known - processed):
+    # 本轮判定为"登记后已重建"的键不算未列出对象，不得删除。
+    for key in sorted(set(logged) - known - processed - invalidated_now):
         processed.add(key)
         delete(key)
     db.commit()

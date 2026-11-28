@@ -11,6 +11,7 @@ from typing import Any
 import boto3
 from botocore.config import Config
 from sqlalchemy import text
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -93,8 +94,12 @@ def _placeholder(db: Session, course_id: str) -> None:
 
 
 def process_cover_job(db: Session, settings: Settings, job: MediaJob) -> None:
-    db.refresh(job)
-    if job.status != "RUNNING" or job.course_id is None:
+    try:
+        db.refresh(job)
+        if job.status != "RUNNING" or job.course_id is None:
+            return
+    except InvalidRequestError:
+        db.rollback()
         return
     course_id = job.course_id
     context = _context(db, course_id)

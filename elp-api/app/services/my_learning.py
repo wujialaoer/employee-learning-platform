@@ -74,7 +74,7 @@ def _cover(
             object_key=object_key,
             source_video_id=source_video_id,
             course_version=course_version,
-            secret=security.auth_key(get_settings().minio_secret_key),
+            secret=security.auth_key(get_settings().auth_signing_secret),
         ),
     )
 

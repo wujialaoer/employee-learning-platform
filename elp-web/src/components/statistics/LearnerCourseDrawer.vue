@@ -28,13 +28,15 @@ const filters = reactive({
 const page = ref(1)
 const pageSize = ref(20)
 const statusLabels = { NOT_STARTED: '未开始', IN_PROGRESS: '学习中', COMPLETED: '已完成' } as const
+let loadToken = 0
 
 async function load(): Promise<void> {
-  if (!props.modelValue || !props.userId || loading.value) return
+  if (!props.modelValue || !props.userId) return
+  const token = ++loadToken
   loading.value = true
   errorMessage.value = ''
   try {
-    detail.value = await getLearnerStatistics(props.userId, {
+    const next = await getLearnerStatistics(props.userId, {
       dateFrom: filters.dateFrom || undefined,
       dateTo: filters.dateTo || undefined,
       courseId: filters.courseId || undefined,
@@ -43,12 +45,16 @@ async function load(): Promise<void> {
       page: page.value,
       pageSize: pageSize.value,
     })
+    // 抽屉快速切换学员时迟到响应不得覆盖当前学员的数据（D-045 M16）。
+    if (token !== loadToken) return
+    detail.value = next
   } catch (error) {
+    if (token !== loadToken) return
     errorMessage.value = error instanceof Error && error.message !== 'Network Error'
       ? error.message
       : '学员跨课程明细加载失败，请检查网络后重试。'
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 

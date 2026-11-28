@@ -412,3 +412,45 @@ describe('admin user management', () => {
     }, () => 'missing log page 2 request')
   })
 })
+
+describe('password reset retry after validation error (D-045 M15)', () => {
+  it('keeps the dialog open and retries with a regenerated idempotency key', async () => {
+    mock.onPost(`${DETAIL_URL}/password-reset`).replyOnce(400, {
+      ...failure('VALIDATION_ERROR', 'temporary password rejected'),
+      errors: [{ field: 'temporaryPassword', message: '密码强度不足' }],
+    })
+    mock.onPost(`${DETAIL_URL}/password-reset`).replyOnce(200, ok({ reset: true }))
+    const root = await mount()
+    await until(() => root.textContent?.includes('学员一') === true, () => root.textContent ?? '')
+    const drawer = await openDetail()
+    button(drawer, '重置密码')?.click()
+    await nextTick()
+    const dialog = await waitDialog('重置密码')
+    const passwords = passwordInputs(dialog)
+    setValue(passwords[0], 'Reset1234')
+    setValue(passwords[1], 'Reset1234')
+    checkbox(dialog, '我确认重置该账号密码')?.click()
+    await nextTick()
+    button(dialog, '确认重置密码')?.click()
+    await until(
+      () => drawer.textContent?.includes('操作未完成，请检查输入后重新确认。') === true,
+      () => 'validation branch did not keep the dialog open',
+    )
+    expect(activeDialog()).not.toBeNull()
+
+    // finally 已清空输入；重新填写后必须能用重新生成的幂等键成功提交。
+    setValue(passwords[0], 'Reset1234')
+    setValue(passwords[1], 'Reset1234')
+    checkbox(dialog, '我确认重置该账号密码')?.click()
+    await nextTick()
+    button(dialog, '确认重置密码')?.click()
+    await until(() => drawer.textContent?.includes('密码已重置') === true, () => 'retry failed')
+
+    expect(mock.history.post).toHaveLength(2)
+    const firstKey = (mock.history.post[0]?.headers as Record<string, unknown>)['Idempotency-Key']
+    const secondKey = (mock.history.post[1]?.headers as Record<string, unknown>)['Idempotency-Key']
+    expect(firstKey).toEqual(expect.any(String))
+    expect(secondKey).toEqual(expect.any(String))
+    expect(firstKey).not.toBe(secondKey)
+  })
+})

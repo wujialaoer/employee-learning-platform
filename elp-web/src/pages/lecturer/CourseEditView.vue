@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { loginLocation } from '@/api/auth/redirect'
@@ -10,6 +10,7 @@ import {
   getCourse,
   getEnabledCategories,
   newIdempotencyKey,
+  submitCourse,
   updateCourse,
 } from '@/api/management/courses'
 import type {
@@ -48,6 +49,9 @@ const form = reactive<CourseFormValue>({
 
 const isCreate = ref(true)
 const canAssignLecturer = ref(false)
+const submittingReview = ref(false)
+const submitReviewKey = ref(newIdempotencyKey())
+const canSubmitReview = computed(() => detail.value?.capabilities.canSubmit === true)
 
 function formatDateTime(value: string | null): string {
   if (!value) return '—'
@@ -147,6 +151,7 @@ function syncRoute(): void {
   form.sensitivity = 'NORMAL'
   form.lecturerId = ''
   idempotencyKey.value = newIdempotencyKey()
+  submitReviewKey.value = newIdempotencyKey()
   if (isCreate.value) {
     statusText.value = '请填写课程基本信息。'
   } else {
@@ -191,6 +196,43 @@ async function handleSubmit(payload: CreateCoursePayload | UpdateCoursePayload):
     }
   } finally {
     submitting.value = false
+  }
+}
+
+async function handleSubmitReview(): Promise<void> {
+  if (!detail.value || submittingReview.value) return
+  submittingReview.value = true
+  errorMessage.value = ''
+  conflict.value = false
+  statusText.value = '正在提交课程审核，请稍候……'
+  try {
+    const submitted = await submitCourse(detail.value.id, version.value, submitReviewKey.value)
+    submitReviewKey.value = newIdempotencyKey()
+    applyDetail(submitted, false)
+    statusText.value = '课程已提交审核；审核完成前内容锁定，不可修改。'
+  } catch (error) {
+    if (isSessionLost(error)) {
+      userStore.clearSession()
+      await router.replace(loginLocation(route.fullPath))
+      return
+    }
+    const display = describeManagementError(error)
+    errorMessage.value = display.message
+    if (display.code === 'VERSION_CONFLICT') {
+      conflict.value = true
+      statusText.value = '课程版本已变化，请重新加载最新资料后再提交。'
+      submitReviewKey.value = newIdempotencyKey()
+    } else if (display.code === 'INVALID_STATE_TRANSITION') {
+      // 状态已被审核端或本人并发变更：重载最新资料；版本随之变化，需新幂等键。
+      submitReviewKey.value = newIdempotencyKey()
+      await loadCourse(false)
+      statusText.value = '课程状态已变化，已加载最新资料。'
+    } else {
+      // 相同输入的失败重试复用同一幂等键（页面规划 §6.7 第 778 条）。
+      statusText.value = '提交审核失败，请根据提示重试。'
+    }
+  } finally {
+    submittingReview.value = false
   }
 }
 
@@ -256,6 +298,14 @@ onMounted(async () => {
         <el-descriptions-item label="讲师">{{ detail.lecturer.displayName }}</el-descriptions-item>
         <el-descriptions-item label="提交时间">{{ formatDateTime(detail.submittedAt) }}</el-descriptions-item>
       </el-descriptions>
+
+      <el-card v-if="canSubmitReview" class="form-card submit-review-card">
+        <template #header>提交审核</template>
+        <p class="muted">提交后课程进入待审核状态并锁定内容；驳回后可修改并重新提交。</p>
+        <el-button type="primary" :loading="submittingReview" @click="handleSubmitReview">
+          提交审核
+        </el-button>
+      </el-card>
 
       <el-tabs v-if="detail" model-value="basic">
         <el-tab-pane label="基本信息">

@@ -11,6 +11,7 @@ import boto3
 from botocore.client import ClientError
 from botocore.config import Config
 from sqlalchemy import text
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -101,8 +102,12 @@ def _upsert_status(
 
 
 def process_assistance_job(db: Session, settings: Settings, job: MediaJob) -> None:
-    db.refresh(job)
-    if job.status != "RUNNING" or job.course_id is None:
+    try:
+        db.refresh(job)
+        if job.status != "RUNNING" or job.course_id is None:
+            return
+    except InvalidRequestError:
+        db.rollback()
         return
     if is_sensitive_job(db, job):
         fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)

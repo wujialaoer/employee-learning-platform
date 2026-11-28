@@ -2,7 +2,13 @@ import { defineStore } from 'pinia'
 
 import { clearAuthMemory, getSessionExpiresAt, toUserSummary } from '@/api/auth/auth'
 import type { AccountStatus, AuthUserData } from '@/api/auth/types'
-import { apiClient, setCsrfToken, setSessionCleanupHandler } from '@/api/client'
+import {
+  ApiError,
+  apiClient,
+  clearUserScopedBrowserState,
+  setCsrfToken,
+  setSessionCleanupHandler,
+} from '@/api/client'
 import type { ApiEnvelope } from '@/api/types'
 
 export type { AccountStatus }
@@ -88,6 +94,9 @@ export const useUserStore = defineStore('user', {
       this.sessionExpiresAt = ''
       this.sessionRestored = false
       clearAuthMemory()
+      // 会话丢失统一清理用户域浏览器存储（sessionKey 与待同步事件），覆盖
+      // 403 ACCOUNT_DISABLED 等不经过 401 拦截器的路径（前端规划 §6.7）。
+      clearUserScopedBrowserState()
     },
 
     /** 单个权限代码判断；权限并集由服务端 `permissions` 数组给出，前端不再算角色。 */
@@ -141,9 +150,15 @@ export const useUserStore = defineStore('user', {
           sessionExpiresAt: data.sessionExpiresAt,
         })
         return { status: 'authenticated', user }
-      } catch {
-        this.clearSession()
-        return { status: 'unauthenticated' }
+      } catch (error) {
+        if (error instanceof ApiError) {
+          // 服务端已给出业务错误：会话在服务端无效，清理后按未登录处理。
+          this.clearSession()
+          return { status: 'unauthenticated' }
+        }
+        // 网络错误/超时/5xx：会话 Cookie 仍然有效，不清理内存与浏览器域状态，
+        // 交由路由守卫进入 /network-error 重试（前端规划 §12.1）。
+        return { status: 'error', code: 'NETWORK_ERROR' }
       }
     },
   },

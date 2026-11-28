@@ -77,7 +77,7 @@ def create_session(
     now: datetime | None = None,
 ) -> IssuedSession:
     issued_at = now or security.utc_now()
-    key = security.auth_key(settings.minio_secret_key)
+    key = security.auth_key(settings.auth_signing_secret)
     token = security.random_token()
     csrf_token = security.derive_session_csrf(token, key)
     record = AuthSession(
@@ -155,7 +155,7 @@ def get_current_session(
             "Password change required before continuing",
         )
 
-    key = security.auth_key(settings.minio_secret_key)
+    key = security.auth_key(settings.auth_signing_secret)
     csrf_token = security.derive_session_csrf(session_token, key)
     if not security.hmac_compare_digest(
         security.token_hash(csrf_token), record.csrf_token_hash

@@ -6,6 +6,9 @@
 -- edits are preserved (category name/sort_order/enabled/version, courses, chapters, videos,
 -- learning records, reviews, accounts and audit rows are never deleted or reset).
 -- Only the fixed system role constants in `roles` are realigned with the seed on every run.
+-- Legacy databases (pre-0003 media_jobs slots) are repaired idempotently to the current
+-- generated-column definitions; upgrading existing deployments through Alembic is still
+-- the supported path (`alembic upgrade head`).
 
 SOURCE database/schema/01_create_tables.sql;
 SOURCE database/schema/02_constraints_indexes.sql;

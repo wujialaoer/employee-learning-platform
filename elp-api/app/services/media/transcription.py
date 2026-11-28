@@ -12,6 +12,7 @@ from typing import Any
 import boto3
 from botocore.config import Config
 from sqlalchemy import text
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -19,9 +20,22 @@ from app.models.media_job import MediaJob
 from app.services.media.audio import extract_audio
 from app.services.media.ffmpeg import download_object
 from app.services.media_queue import complete_job, fail_job, is_sensitive_job, lock_ai_job
-from app.services.providers.asr import transcribe_audio
+from app.services.providers.asr import ASRError, transcribe_audio
 
 logger = logging.getLogger(__name__)
+
+# ASR 确定性失败集合：输入/响应/本地模型问题重试不会自愈，直接终态 FAILED，
+# 避免每次重试重复完整下载与 FFmpeg 抽音频（D-045 M13）。
+_DETERMINISTIC_ASR_ERRORS = frozenset({
+    "ASR_INPUT_SIZE_INVALID",
+    "ASR_INVALID_RESPONSE",
+    "ASR_LOCAL_FAILED",
+    "ASR_LOCAL_MODEL_NOT_FOUND",
+    "ASR_LOCAL_MODEL_UNAVAILABLE",
+    "ASR_LOCAL_PLATFORM_UNSUPPORTED",
+    "ASR_LOCAL_DEPENDENCY_MISSING",
+    "ASR_DISABLED",
+})
 
 
 def clean_and_segment(value: str, *, max_chars: int = 500) -> list[str]:
@@ -75,8 +89,12 @@ def _context(db: Session, job: MediaJob) -> tuple[str, str, str, str] | None:
 
 
 def process_transcription_job(db: Session, settings: Settings, job: MediaJob) -> None:
-    db.refresh(job)
-    if job.status != "RUNNING":
+    try:
+        db.refresh(job)
+        if job.status != "RUNNING":
+            return
+    except InvalidRequestError:
+        db.rollback()
         return
     if is_sensitive_job(db, job):
         fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
@@ -135,7 +153,9 @@ def process_transcription_job(db: Session, settings: Settings, job: MediaJob) ->
         if not running or sensitive:
             db.rollback()
             return
-        fail_job(db, job.id, type(exc).__name__)
+        reason = str(exc) if isinstance(exc, ASRError) else type(exc).__name__
+        permanent = isinstance(exc, ASRError) and str(exc) in _DETERMINISTIC_ASR_ERRORS
+        fail_job(db, job.id, reason, permanent=permanent)
     finally:
         if temporary is not None:
             temporary.cleanup()

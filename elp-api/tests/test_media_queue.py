@@ -215,3 +215,39 @@ def test_assist_claim_waits_for_active_asr(db: Session, settings: Settings) -> N
 
     claimed = claim_job(db, settings)
     assert claimed is not None and claimed.id == assist_id
+
+
+def test_run_job_isolates_processor_crash(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-045 M9：处理器未捕获异常被收敛为可重试失败，不穿透主循环。"""
+    from app import worker as worker_module
+
+    seeded = seed_course(
+        db,
+        lecturer_id=user_id_of(db, LECTURER_A),
+        category_id=seed_category(db),
+        with_curriculum=True,
+    )
+    job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="COVER_EXTRACT",
+        video_id=seeded["videoId"],
+    )
+    db.execute(text("UPDATE media_jobs SET status = 'RUNNING' WHERE id = :id"), {"id": job_id})
+    db.commit()
+    job = db.get(MediaJob, job_id)
+    assert job is not None
+
+    def _explode(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("processor exploded")
+
+    monkeypatch.setattr(worker_module, "process_cover_job", _explode)
+    worker_module.run_job(db, settings, job)  # 不得抛出
+
+    row = db.execute(
+        text("SELECT status, last_error FROM media_jobs WHERE id = :id"), {"id": job_id}
+    ).one()
+    assert row[0] == "RETRY_WAIT"
+    assert row[1] == "PROCESSOR_CRASHED"

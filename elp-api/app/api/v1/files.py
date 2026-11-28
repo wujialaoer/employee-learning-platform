@@ -106,7 +106,7 @@ def read_cover(
     settings: SettingsDependency,
     if_none_match: IfNoneMatchHeader = None,
 ) -> Response:
-    token = verify_cover_token(coverId, security.auth_key(settings.minio_secret_key))
+    token = verify_cover_token(coverId, security.auth_key(settings.auth_signing_secret))
     if token is None:
         raise AuthError(404, "COVER_NOT_FOUND", "Course cover not found")
     return _read_cover_response(db, current, settings, token, if_none_match)
@@ -176,7 +176,8 @@ def refresh_cover(
 ) -> JSONResponse:
     key = require_idempotency_key(idempotency_key)
     access = resolve_access(current)
-    course = load_visible_course(db, courseId, access)
+    # 先锁课程行再做幂等重放，与其他幂等路径一致，避免并发同键重放窗口返回 409。
+    course = load_visible_course(db, courseId, access, for_update=True)
     first = db.execute(
         text(
             "SELECT v.id FROM videos v JOIN course_chapters ch ON ch.id = v.chapter_id"
@@ -195,10 +196,12 @@ def refresh_cover(
     if replayed is not None:
         return _json(CoverRefreshData.model_validate(replayed["data"]), _request_id(request), 202)
 
+    # 只复用仍可执行/执行中的任务；FAILED/CANCELLED 是终态（AGENTS §4.3），刷新必须创建新任务。
     job = db.execute(
         text(
             "SELECT id FROM media_jobs WHERE course_id = :course_id AND type = 'COVER_EXTRACT'"
-            " AND content_version = :version ORDER BY created_at DESC LIMIT 1"
+            " AND content_version = :version AND status NOT IN ('FAILED', 'CANCELLED')"
+            " ORDER BY created_at DESC LIMIT 1"
         ),
         {"course_id": courseId, "version": int(course.version)},
     ).scalar_one_or_none()
@@ -213,7 +216,8 @@ def refresh_cover(
                     " SELECT :id, 'COVER_EXTRACT', :course_id, :video_id, :course_id,"
                     " :version, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)"
                     " WHERE NOT EXISTS (SELECT 1 FROM media_jobs WHERE course_id = :course_id"
-                    "                   AND type = 'COVER_EXTRACT' AND content_version = :version)"
+                    "                   AND type = 'COVER_EXTRACT' AND content_version = :version"
+                    "                   AND status NOT IN ('FAILED', 'CANCELLED'))"
                 ),
                 {
                     "id": job_id,

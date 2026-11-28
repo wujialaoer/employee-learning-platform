@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -74,6 +74,26 @@ class FakeS3:
         self.deleted.append(Key)
         if Key in self.keys:
             self.keys.remove(Key)
+
+
+class FakeS3WithTimestamps(FakeS3):
+    """键项携带 LastModified；值为 (key, naive_utc_datetime) 元组。"""
+
+    def __init__(self, items: list[tuple[str, datetime]]) -> None:
+        super().__init__([key for key, _ in items])
+        self.items = dict(items)
+
+    def paginate(self, *, Bucket: str, Prefix: str):
+        assert Bucket == "test-bucket"
+        return [
+            {
+                "Contents": [
+                    {"Key": key, "LastModified": modified.replace(tzinfo=UTC)}
+                    for key, modified in self.items.items()
+                    if key.startswith(Prefix)
+                ]
+            }
+        ]
 
 
 def seed_editable(db: Session) -> dict[str, str]:
@@ -268,3 +288,72 @@ def test_heartbeat_file_is_atomic_and_cleared(settings: Settings) -> None:
     assert payload["timestamp"].endswith("Z")
     clear_heartbeat(settings)
     assert not path.exists()
+
+
+def test_fresh_unregistered_raw_object_is_not_deleted(
+    db: Session, settings: Settings
+) -> None:
+    """D-045 M8：清理快照不得误删并发新上传；仅登记键或超过保留期的对象可删。"""
+    seeded = seed_editable(db)
+    lecturer_id = user_id_of(db, LECTURER_A)
+    fresh_key = f"raw/{lecturer_id}/{uuid4()}/fresh.mp4"
+    stale_key = f"raw/{lecturer_id}/{uuid4()}/stale.mp4"
+    now = utc_now()
+    client = FakeS3WithTimestamps(
+        [
+            (fresh_key, now - timedelta(minutes=5)),
+            (stale_key, now - timedelta(hours=25)),
+        ]
+    )
+    result = cleanup_orphan_objects(db, settings, client=client)
+    assert result["deleted"] == 1
+    assert client.deleted == [stale_key]
+    assert seeded["courseId"]
+
+
+def test_recreated_derived_object_is_skipped_and_registration_invalidated(
+    db: Session, settings: Settings
+) -> None:
+    """D-045 M10：登记后被重建的同键派生对象不删除，且登记失效。"""
+    seeded = seed_editable(db)
+    lecturer_id = user_id_of(db, LECTURER_A)
+    derived = f"derived/{seeded['courseId']}/{seeded['videoId']}/transcript.json"
+    registered_at = utc_now() - timedelta(hours=2)
+    # operation_logs 追加不可更新，直接按登记时间插入历史日志行。
+    db.execute(
+        text(
+            "INSERT INTO operation_logs"
+            " (id, operator_id, action, target_type, target_id, detail_json, request_id,"
+            "  created_at)"
+            " VALUES (:id, :operator, 'COURSE_SENSITIVE_CLEANUP', 'course', :course,"
+            "         :detail, 'test-invalidated', :created)"
+        ),
+        {
+            "id": str(uuid4()),
+            "operator": lecturer_id,
+            "course": seeded["courseId"],
+            "detail": json.dumps({"derivedObjectKeys": [derived], "retryable": True}),
+            "created": registered_at,
+        },
+    )
+    db.commit()
+    recreated_at = registered_at + timedelta(hours=1)
+    client = FakeS3WithTimestamps([(derived, recreated_at)])
+
+    first = cleanup_orphan_objects(db, settings, client=client)
+    assert first["deleted"] == 0
+    assert first["skippedDerived"] == 1
+    assert client.deleted == []
+    invalidated = db.execute(
+        text(
+            "SELECT COUNT(*) FROM operation_logs WHERE action = 'OBJECT_CLEANUP_KEY_INVALIDATED'"
+            " AND JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.objectKey')) = :key"
+        ),
+        {"key": derived},
+    ).scalar_one()
+    assert invalidated == 1
+
+    # 失效后的键在后续轮次也不再进入待清理集合。
+    second = cleanup_orphan_objects(db, settings, client=client)
+    assert second["deleted"] == 0
+    assert client.deleted == []

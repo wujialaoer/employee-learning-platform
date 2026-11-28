@@ -384,3 +384,39 @@ def test_cover_failure_preserves_existing_ready_cover(
     ).one()
     assert row[0] == "READY"
     assert row[1] == "covers/old.jpg"
+
+
+def test_refresh_creates_new_job_after_terminal_failure(actors: Any, db: Session) -> None:
+    """D-045 M7：终态 FAILED 封面任务不得阻塞刷新，也不得伪装成 PENDING 返回。"""
+    owner = actors.login(LECTURER_A)
+    seeded = seed_cover_course(db, curriculum=True)
+    version = int(
+        db.execute(
+            text("SELECT version FROM courses WHERE id = :id"), {"id": seeded["courseId"]}
+        ).scalar_one()
+    )
+    failed_job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="COVER_EXTRACT",
+        video_id=seeded["videoId"],
+        status="FAILED",
+        content_version=version,
+    )
+    db.commit()
+    path = f"/api/v1/management/courses/{seeded['courseId']}/cover/refresh"
+
+    data = assert_ok(
+        owner.client.post(path, headers=owner.headers({"Idempotency-Key": "failed-refresh"})),
+        status_code=202,
+    )
+    assert data["status"] == "PENDING"
+    assert data["jobId"] != failed_job_id
+    statuses = db.execute(
+        text("SELECT status FROM media_jobs WHERE id = :id"), {"id": data["jobId"]}
+    ).scalar_one()
+    assert statuses == "PENDING"
+    failed = db.execute(
+        text("SELECT status FROM media_jobs WHERE id = :id"), {"id": failed_job_id}
+    ).scalar_one()
+    assert failed == "FAILED"

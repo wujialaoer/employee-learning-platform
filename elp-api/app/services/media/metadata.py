@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -69,8 +70,13 @@ def _mark_failed(db: Session, video_id: str, reason: str) -> None:
 
 
 def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None:
-    db.refresh(job)
-    if job.status != "RUNNING":
+    try:
+        db.refresh(job)
+        if job.status != "RUNNING":
+            return
+    except InvalidRequestError:
+        # 任务行在领取后被并发删除（讲师删除视频触发清理），幂等退出而非崩溃。
+        db.rollback()
         return
     context = _video_context(db, job)
     if context is None:
@@ -85,6 +91,8 @@ def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None
         fail_job(db, job.id, "VIDEO_NOT_PROCESSING", permanent=True)
         return
 
+    # 阶段一（无锁）：下载与 ffprobe 是长耗时操作，不得在持有课程行锁时执行。
+    metadata = None
     temporary: tempfile.TemporaryDirectory[str] | None = None
     try:
         Path(settings.worker_temp_dir).mkdir(parents=True, exist_ok=True)
@@ -94,6 +102,42 @@ def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None
         source = Path(temporary.name) / "input.mp4"
         download_object(settings, key=object_key, destination=source)
         metadata = probe_video(source)
+    except Exception as exc:
+        logger.exception("video_metadata_failed", extra={"videoId": video_id, "jobId": job.id})
+        db.rollback()
+        reason = str(exc) if isinstance(exc, MediaMetadataError) else "MEDIA_PROCESSING_FAILED"
+        current = db.execute(
+            text("SELECT status FROM videos WHERE id = :video_id"), {"video_id": video_id}
+        ).scalar_one_or_none()
+        if current != "READY":
+            _mark_failed(db, video_id, reason)
+        fail_job(db, job.id, reason, permanent=isinstance(exc, MediaMetadataError))
+        return
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
+
+    # 阶段二（短持锁）：锁序统一为 C→job→V，与 cleanup_video/schedule_refresh_jobs
+    # 及 complete_upload 保持一致，避免与课程/视频管理路径互相等待成环（D-045 #3）。
+    try:
+        db.execute(
+            text("SELECT id FROM courses WHERE id = :course_id FOR UPDATE"),
+            {"course_id": course_id},
+        )
+        locked_job = db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :job_id FOR UPDATE"),
+            {"job_id": job.id},
+        ).scalar_one_or_none()
+        if locked_job is None or locked_job != "RUNNING":
+            db.rollback()
+            return
+        video_status = db.execute(
+            text("SELECT status FROM videos WHERE id = :video_id FOR UPDATE"),
+            {"video_id": video_id},
+        ).scalar_one_or_none()
+        if video_status != "PROCESSING":
+            db.rollback()
+            return
         db.execute(
             text(
                 "UPDATE videos SET status = 'READY', duration_sec = :duration,"
@@ -109,16 +153,9 @@ def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None
         )
         schedule_refresh_jobs(db, course_id)
         complete_job(db, job.id)
-    except Exception as exc:
-        logger.exception("video_metadata_failed", extra={"videoId": video_id, "jobId": job.id})
+    except Exception:
+        logger.exception(
+            "video_metadata_commit_failed", extra={"videoId": video_id, "jobId": job.id}
+        )
         db.rollback()
-        reason = str(exc) if isinstance(exc, MediaMetadataError) else "MEDIA_PROCESSING_FAILED"
-        current = db.execute(
-            text("SELECT status FROM videos WHERE id = :video_id"), {"video_id": video_id}
-        ).scalar_one_or_none()
-        if current != "READY":
-            _mark_failed(db, video_id, reason)
-        fail_job(db, job.id, reason, permanent=isinstance(exc, MediaMetadataError))
-    finally:
-        if temporary is not None:
-            temporary.cleanup()
+        fail_job(db, job.id, "MEDIA_COMMIT_FAILED")

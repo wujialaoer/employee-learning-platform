@@ -3,6 +3,7 @@ import type { RouteRecordRaw } from 'vue-router'
 import ChangePasswordView from '@/pages/ChangePasswordView.vue'
 import ForbiddenView from '@/pages/ForbiddenView.vue'
 import LoginView from '@/pages/LoginView.vue'
+import NetworkErrorView from '@/pages/NetworkErrorView.vue'
 import NotFoundView from '@/pages/NotFoundView.vue'
 import ScaffoldView from '@/pages/ScaffoldView.vue'
 
@@ -44,6 +45,12 @@ export const coreRoutes: RouteRecordRaw[] = [
   },
   { path: '/403', name: 'forbidden', component: ForbiddenView, meta: { public: true } },
   { path: '/404', name: 'not-found', component: NotFoundView, meta: { public: true } },
+  {
+    path: '/network-error',
+    name: 'network-error',
+    component: NetworkErrorView,
+    meta: { public: true },
+  },
 ]
 
 /**

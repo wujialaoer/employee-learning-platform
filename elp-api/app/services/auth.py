@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import math
 import secrets
 import threading
@@ -115,6 +116,20 @@ class LoginRateLimiter:
                 self._attempts[key].append(checked_at)
         return None
 
+    def record_success(self, username: str, client_ip: str) -> None:
+        """成功登录不计入爆破窗口：弹出账号与 IP 键上最近一次尝试。
+
+        避免正常重登与 NAT 多用户场景把成功登录累计成锁定，同时保留失败计数
+        （弹出的是最近一次 check 记录，近似本次请求；并发登录误差有界）。
+        """
+        with self._lock:
+            for key in (f"account:{username.casefold()}", f"ip:{client_ip}"):
+                attempts = self._attempts.get(key)
+                if attempts:
+                    # 弹出最近一次 check 记录（近似本次成功请求）；空 deque 防御用 suppress。
+                    with contextlib.suppress(IndexError):
+                        attempts.pop()
+
     def clear(self) -> None:
         with self._lock:
             self._attempts.clear()
@@ -173,7 +188,7 @@ class AuthService:
     def __init__(self, db: Session, settings: Settings) -> None:
         self.db = db
         self.settings = settings
-        self.key = security.auth_key(settings.minio_secret_key)
+        self.key = security.auth_key(settings.auth_signing_secret)
 
     def login(
         self,
@@ -213,6 +228,7 @@ class AuthService:
         if not security.consume_pre_csrf(header_token, self.key):
             raise AuthError(403, "CSRF_TOKEN_INVALID", "CSRF token has already been used")
 
+        login_rate_limiter.record_success(payload.username, client_ip)
         now = security.utc_now()
         user.last_login_at = now
         issued = create_session(self.db, user, self.settings, now=now)

@@ -11,6 +11,7 @@ import {
   FORCED_CHANGE_ALLOW_PATHS,
   isSafeInternalPath,
   pathWithoutQuery,
+  safeTargetOrHome,
   toChangePasswordLocation,
   toLoginLocation,
 } from '@/utils/safeRedirect'
@@ -73,6 +74,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     if (requiresGuard(to)) {
       if (!userStore.isAuthenticated) {
         const restored = await userStore.restoreSession()
+        if (restored.status === 'error' && restored.code === 'NETWORK_ERROR') {
+          // 网络类错误不等同于未登录：进入可重试状态页；query.redirect 携带
+          // 解开状态页包装后的业务目标，供恢复后与页面自身回跳共用。
+          return {
+            name: 'network-error',
+            query: { redirect: safeTargetOrHome(to.fullPath, userStore.homePath) },
+          }
+        }
         if (restored.status !== 'authenticated') {
           return toLoginLocation(to.fullPath, userStore.homePath)
         }

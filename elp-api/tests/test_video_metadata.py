@@ -14,6 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
+from app.models.media_job import MediaJob
 from app.services.media import metadata as metadata_service
 from app.services.media.metadata import process_metadata_job
 from app.services.media_cleanup import schedule_refresh_jobs
@@ -268,3 +269,42 @@ def test_corrupt_file_marks_video_and_job_failed_and_cleans_temp_files(
         == 1
     )
     assert list(Path(settings.worker_temp_dir).iterdir()) == []
+
+
+def test_processing_job_row_deleted_mid_flight_exits_without_crash(
+    db: Session, settings: Settings, sample_mp4: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-045 M9：领取后任务行被并发删除时幂等退出，不得抛 ObjectDeletedError。"""
+    from sqlalchemy.exc import InvalidRequestError
+
+    seeded = seed_processing_video(db)
+    job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="VIDEO_METADATA",
+        video_id=seeded["videoId"],
+    )
+    job = db.get(MediaJob, job_id)
+    assert job is not None
+    db.execute(text("UPDATE media_jobs SET status = 'RUNNING' WHERE id = :id"), {"id": job_id})
+    db.commit()
+
+    monkeypatch.setattr(
+        metadata_service,
+        "download_object",
+        lambda *_args, destination, **_kwargs: shutil.copyfile(sample_mp4, destination),
+    )
+    monkeypatch.setattr(metadata_service, "probe_video", lambda *_args: None)
+    db.execute(text("DELETE FROM media_jobs WHERE id = :id"), {"id": job_id})
+    db.commit()
+
+    # 行已删除：refresh 必须抛 InvalidRequestError 并被处理器吞掉。
+    try:
+        db.refresh(job)
+        raised = False
+    except InvalidRequestError:
+        raised = True
+    assert raised is True
+    db.rollback()
+    # 处理器本身不得抛出异常。
+    process_metadata_job(db, settings, job)

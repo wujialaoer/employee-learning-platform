@@ -48,6 +48,10 @@ ManageScope = Literal["own", "all"]
 # 未列出的驱动错误不在这里猜测，继续抛给全局处理器返回 500，绝不回显 SQL 或堆栈。
 DB_SIGNAL_ERRORS: dict[str, tuple[int, str]] = {
     "COURSE_HAS_LEARNING_HISTORY": (409, "COURSE_HAS_LEARNING_HISTORY"),
+    # 章节/视频删除守卫触发器的专用信号（封面源视频等无课程级学习记录的路径可达）。
+    # API §16 未定义专用码，按同语义域映射到既有 409 业务码。
+    "CHAPTER_HAS_LEARNING_HISTORY": (409, "COURSE_HAS_LEARNING_HISTORY"),
+    "VIDEO_HAS_LEARNING_HISTORY": (409, "COURSE_HAS_LEARNING_HISTORY"),
     "COURSE_CONTENT_LOCKED": (409, "COURSE_CONTENT_LOCKED"),
     "INVALID_COURSE_TRANSITION": (409, "INVALID_STATE_TRANSITION"),
     "INVALID_COURSE_STATUS": (409, "INVALID_STATE_TRANSITION"),
@@ -66,6 +70,8 @@ DB_SIGNAL_ERRORS: dict[str, tuple[int, str]] = {
 
 SIGNAL_MESSAGES: dict[str, str] = {
     "COURSE_HAS_LEARNING_HISTORY": "Course already has learning records",
+    "CHAPTER_HAS_LEARNING_HISTORY": "Course already has learning records",
+    "VIDEO_HAS_LEARNING_HISTORY": "Course already has learning records",
     "COURSE_CONTENT_LOCKED": "Course content is locked in the current state",
     "INVALID_STATE_TRANSITION": "Course state does not allow this operation",
     "VERSION_CONFLICT": "Course has been modified",
@@ -283,7 +289,7 @@ def cover_reference(course: CourseFacts) -> CourseCoverData:
             object_key=course.cover_object_key,
             source_video_id=course.source_video_id,
             course_version=course.version,
-            secret=security.auth_key(get_settings().minio_secret_key),
+            secret=security.auth_key(get_settings().auth_signing_secret),
         ),
     )
 

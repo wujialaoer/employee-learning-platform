@@ -127,6 +127,22 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
     }
   }
 
+  // 模块级函数引用不到闭包内的 userStore（D-045 High-2），必须留在 composable 内部。
+  async function refreshSessionCsrf(): Promise<boolean> {
+    const response = await apiClient.get<ApiEnvelope<CurrentUserData>>('/users/me')
+    const data = response.data?.data
+    if (!data || typeof data.csrfToken !== 'string' || !data.csrfToken) return false
+    setCsrfToken(data.csrfToken)
+    if (userStore.user) {
+      userStore.setSession({
+        user: userStore.user,
+        csrfToken: data.csrfToken,
+        sessionExpiresAt: data.sessionExpiresAt,
+      })
+    }
+    return true
+  }
+
   async function flushResults(eventId: string | undefined, videoId: string): Promise<void> {
     const activeQueue = ensureQueue()
     const results = await activeQueue.flush({
@@ -261,21 +277,6 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
     setVideo,
     retry,
   }
-}
-
-async function refreshSessionCsrf(): Promise<boolean> {
-  const response = await apiClient.get<ApiEnvelope<CurrentUserData>>('/users/me')
-  const data = response.data?.data
-  if (!data || typeof data.csrfToken !== 'string' || !data.csrfToken) return false
-  setCsrfToken(data.csrfToken)
-  if (userStore.user) {
-    userStore.setSession({
-      user: userStore.user,
-      csrfToken: data.csrfToken,
-      sessionExpiresAt: data.sessionExpiresAt,
-    })
-  }
-  return true
 }
 
 function toSnapshot(progress: VideoProgressData): ProgressSnapshot {

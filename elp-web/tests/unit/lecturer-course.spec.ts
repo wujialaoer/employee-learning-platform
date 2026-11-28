@@ -396,3 +396,63 @@ describe('lecturer course pages', () => {
     expect(mock.history.post).toHaveLength(0)
   })
 })
+
+describe('lecturer submit for review (D-045 High-1)', () => {
+  it('submits a draft with the current version and a reused idempotency key', async () => {
+    const draft = { ...DETAIL, capabilities: { ...DETAIL.capabilities, canSubmit: true } }
+    const submitted = {
+      ...draft,
+      status: 'PENDING_REVIEW',
+      version: 3,
+      capabilities: { ...draft.capabilities, canSubmit: false, canEdit: false },
+    }
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock.onGet(`${COURSES_URL}/${COURSE_ID}`).reply(200, envelope(draft))
+    mock.onPost(`${COURSES_URL}/${COURSE_ID}/submit`).replyOnce(500, failure('NETWORK_ERROR'))
+    mock.onPost(`${COURSES_URL}/${COURSE_ID}/submit`).replyOnce(200, envelope(submitted))
+    await openPage(CourseEditView, `/lecturer/courses/${COURSE_ID}/edit`)
+    await until(
+      () => host?.textContent?.includes('提交审核') === true,
+      () => `submit entry missing; body=${host?.textContent ?? ''}`,
+    )
+
+    clickButton('提交审核')
+    await until(() => mock.history.post.length === 1, () => 'first submit not sent')
+    const firstBody = JSON.parse(String(mock.history.post[0]?.data))
+    expect(firstBody).toEqual({ version: 2 })
+    const firstKey = headerOf(mock.history.post[0], 'Idempotency-Key')
+
+    // 相同输入的失败重试必须复用同一幂等键（页面规划 §6.7 第 778 条）。
+    clickButton('提交审核')
+    await until(
+      () => host?.textContent?.includes('课程已提交审核') === true,
+      () => `status=${statusText()}; posts=${mock.history.post.length}; body=${host?.textContent ?? ''}`,
+    )
+    expect(mock.history.post).toHaveLength(2)
+    expect(headerOf(mock.history.post[1], 'Idempotency-Key')).toBe(firstKey)
+    expect(JSON.parse(String(mock.history.post[1]?.data))).toEqual({ version: 2 })
+    expect(statusText()).toContain('内容锁定')
+  })
+
+  it('regenerates the idempotency key after a version conflict and keeps the draft', async () => {
+    const draft = { ...DETAIL, capabilities: { ...DETAIL.capabilities, canSubmit: true } }
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock.onGet(`${COURSES_URL}/${COURSE_ID}`).reply(200, envelope(draft))
+    mock.onPost(`${COURSES_URL}/${COURSE_ID}/submit`).replyOnce(
+      409,
+      failure('VERSION_CONFLICT', 'course modified'),
+    )
+    await openPage(CourseEditView, `/lecturer/courses/${COURSE_ID}/edit`)
+    await until(
+      () => host?.textContent?.includes('提交审核') === true,
+      () => 'submit entry missing',
+    )
+    clickButton('提交审核')
+    await until(
+      () => host?.textContent?.includes('课程版本已变化') === true,
+      () => `conflict hint missing; status=${statusText()}`,
+    )
+    expect(mock.history.post).toHaveLength(1)
+    expect(headerOf(mock.history.post[0], 'Idempotency-Key')).toEqual(expect.any(String))
+  })
+})

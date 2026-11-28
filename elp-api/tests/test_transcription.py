@@ -359,10 +359,11 @@ def test_asr_failure_retries_without_changing_ready_video(
         "download_object",
         lambda *_args, destination, **_kwargs: shutil.copyfile(sample_video, destination),
     )
+    # ASR_REQUEST_REJECTED 视为远端瞬时错误，保留有界重试语义（D-045 M13）。
     monkeypatch.setattr(
         transcription_service,
         "transcribe_audio",
-        lambda *_args: (_ for _ in ()).throw(asr_provider.ASRUnavailable("ASR_DISABLED")),
+        lambda *_args: (_ for _ in ()).throw(asr_provider.ASRError("ASR_REQUEST_REJECTED")),
     )
     job = claim_job(db, settings)
     assert job is not None and job.id == job_id
@@ -380,3 +381,50 @@ def test_asr_failure_retries_without_changing_ready_video(
         == "READY"
     )
     assert list(Path(settings.worker_temp_dir).iterdir()) == []
+
+
+def test_deterministic_asr_input_error_fails_permanently(
+    db: Session,
+    settings: Settings,
+    sample_video: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D-045 M13：确定性 ASR 输入错误（如音频超上限）应直接终态，不再消耗重试。"""
+    seeded = seed_ready_course(db)
+    job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="ASR",
+        video_id=seeded["videoId"],
+    )
+    monkeypatch.setattr(
+        transcription_service,
+        "download_object",
+        lambda *_args, destination, **_kwargs: shutil.copyfile(sample_video, destination),
+    )
+    monkeypatch.setattr(
+        transcription_service,
+        "transcribe_audio",
+        lambda *_args: (_ for _ in ()).throw(asr_provider.ASRError("ASR_INPUT_SIZE_INVALID")),
+    )
+    job = claim_job(db, settings)
+    assert job is not None and job.id == job_id
+    process_transcription_job(db, settings, job)
+    assert (
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
+        ).scalar_one()
+        == "FAILED"
+    )
+    assert (
+        db.execute(
+            text("SELECT last_error FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
+        ).scalar_one()
+        == "ASR_INPUT_SIZE_INVALID"
+    )
+    assert (
+        db.execute(
+            text("SELECT status FROM videos WHERE id = :video_id"), {"video_id": seeded["videoId"]}
+        ).scalar_one()
+        == "READY"
+    )

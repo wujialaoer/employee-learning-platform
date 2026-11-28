@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 from dataclasses import dataclass
 from datetime import timedelta
@@ -310,6 +311,26 @@ def _validate_mp4_header(settings: Settings, video: Video) -> None:
         raise AuthError(422, "VIDEO_METADATA_INVALID", "Uploaded file is not a valid MP4")
 
 
+def _copy_to_final_key(settings: Settings, video: Video, final_key: str) -> None:
+    """把 upload 键对象服务端拷贝到终态键（D-045 #1）。
+
+    浏览器持有的 presigned POST 表单在有效期内可对同一 upload 键重复 POST；
+    complete 时服务端把对象拷贝到仅服务端可签名的终态键并改写 object_key，
+    使表单重放无法覆盖已确认（乃至已审核发布）的视频字节。
+    """
+    client = _s3_client(settings, public=False)
+    client.copy_object(
+        Bucket=settings.minio_bucket,
+        CopySource={"Bucket": settings.minio_bucket, "Key": video.object_key},
+        Key=final_key,
+    )
+
+
+def _delete_upload_key(settings: Settings, upload_key: str) -> None:
+    client = _s3_client(settings, public=False)
+    client.delete_object(Bucket=settings.minio_bucket, Key=upload_key)
+
+
 def complete_upload(
     db: Session,
     current: CurrentSession,
@@ -332,6 +353,7 @@ def complete_upload(
             usedBytes=snapshot.usedBytes,
         )
 
+    upload_key = str(video.object_key)
     content_type, actual_size = _head_object(settings, video)
     if content_type != "video/mp4":
         raise AuthError(415, "UNSUPPORTED_MEDIA_TYPE", "Uploaded object is not video/mp4")
@@ -344,17 +366,18 @@ def complete_upload(
         ensure_capacity(db, course.lecturer_id, actual_size - int(video.size_bytes))
     _validate_mp4_header(settings, video)
 
-    video.size_bytes = actual_size
-    video.status = "PROCESSING"
-    video.failure_reason = None
-    video.version = int(video.version) + 1
+    final_key = f"raw/{course.lecturer_id}/{video.id}/media.mp4"
+    _copy_to_final_key(settings, video, final_key)
+
+    # 锁序统一为 C→job→V（与 cleanup_video/schedule_refresh_jobs 一致）：
+    # 先入队元数据任务，再更新视频行，避免与删除清理路径互相等待成环（D-045 #3）。
+    next_version = int(video.version) + 1
     try:
-        db.flush()
         existing = db.scalar(
             select(MediaJob.id).where(
                 MediaJob.video_id == video.id,
                 MediaJob.type == "VIDEO_METADATA",
-                MediaJob.content_version == int(video.version),
+                MediaJob.content_version == next_version,
             )
         )
         if existing is None:
@@ -364,10 +387,25 @@ def complete_upload(
                     course_id=None,
                     video_id=video.id,
                     resource_id=video.id,
-                    content_version=int(video.version),
+                    content_version=next_version,
                     status="PENDING",
                 )
             )
+        updated = db.execute(
+            text(
+                "UPDATE videos SET object_key = :final_key, size_bytes = :size,"
+                " status = 'PROCESSING', failure_reason = NULL, version = version + 1"
+                " WHERE id = :video_id AND status = 'UPLOADING'"
+            ),
+            {
+                "final_key": final_key,
+                "size": actual_size,
+                "video_id": video.id,
+            },
+        )
+        if getattr(updated, "rowcount", 0) != 1:
+            db.rollback()
+            raise AuthError(409, "VERSION_CONFLICT", "Video upload state has changed")
         write_operation_log(
             db,
             operator_id=current.user.id,
@@ -385,6 +423,10 @@ def complete_upload(
         if mapped is not None:
             raise mapped from exc
         raise
+    # 提交后清理 upload 键；失败仅留孤儿对象，由日清任务按未登记超时规则回收。
+    with contextlib.suppress(ClientError):
+        _delete_upload_key(settings, upload_key)
+    db.refresh(video)
     return UploadCompleteData(
         video=_video_data(video),
         status=video.status,

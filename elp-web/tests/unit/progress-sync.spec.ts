@@ -196,3 +196,74 @@ describe('progress event queue', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   })
 })
+
+describe('composable csrf recovery (D-045 High-2)', () => {
+  it('recovers the session csrf through the real composable hook and replays the event', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useUserStore()
+    store.setSession({
+      user: {
+        id: 'user-a', username: 'employee', displayName: '学员', roles: [], permissions: [],
+        mustChangePassword: false, version: 1, homePath: '/employee/dashboard',
+      },
+      csrfToken: 'stale-token',
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { render: () => h('div') } }],
+    })
+    await router.push('/')
+    const state = reactive({
+      courseId: 'course-1', videoId: 'video-1', sessionId: 'session-1', nextSequence: 1,
+      sample: { positionSec: 0, watchedDeltaSec: 0 },
+      onProgress: vi.fn(),
+      onMessage: vi.fn(),
+    })
+    let sync: ReturnType<typeof useProgressSync> | null = null
+    const Host = defineComponent({
+      setup() {
+        sync = useProgressSync(computed(() => state))
+        return () => h('div')
+      },
+    })
+    mountedApp = createApp(Host)
+    mountedApp.use(pinia)
+    mountedApp.use(router)
+    // 与既有用例一致：挂载前置离线，跳过 mount 时的空 retry（会把状态置为 SAVING）。
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    mountedApp.mount(host)
+
+    // /users/me 未登录路径不会触发（会话仍在）；直接返回新的会话绑定令牌。
+    mock.onGet('/users/me').reply(200, {
+      code: 'OK', message: 'success',
+      data: {
+        id: 'user-a', username: 'employee', displayName: '学员', roles: [], permissions: [],
+        mustChangePassword: false, version: 1, homePath: '/employee/dashboard',
+        status: 'ENABLED', csrfToken: 'recovered-token',
+        sessionExpiresAt: '2026-11-29T00:00:00Z',
+      },
+      requestId: 'req_me',
+    })
+    let putCalls = 0
+    mock.onPut('/courses/course-1/videos/video-1/progress').reply((config) => {
+      void config
+      putCalls += 1
+      if (putCalls === 1) {
+        return [403, { code: 'CSRF_TOKEN_INVALID', message: 'invalid', data: null, errors: [], requestId: 'r1' }]
+      }
+      return [200, { code: 'OK', message: 'success', data: saved(1), requestId: 'r2' }]
+    })
+
+    sync!.report({ positionSec: 10, watchedDeltaSec: 10 })
+    await sync!.save('periodic')
+    await vi.waitFor(() => expect(sync!.status.value).toBe('SYNCED'))
+    expect(putCalls).toBe(2)
+    expect(store.csrfToken).toBe('recovered-token')
+    expect(loadProgressQueue('user-a')).toEqual([])
+    host.remove()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+})

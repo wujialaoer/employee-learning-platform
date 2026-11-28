@@ -700,7 +700,7 @@ def seed_media_job(
         resource_id = course_id
     now = naive_now()
     started = status in {"RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"}
-    terminal = status in {"SUCCEEDED", "CANCELLED"}
+    terminal = status in {"SUCCEEDED", "CANCELLED", "FAILED"}
     db.execute(
         text(
             "INSERT INTO media_jobs (id, type, course_id, video_id, resource_id,"

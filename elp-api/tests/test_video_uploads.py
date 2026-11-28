@@ -254,6 +254,8 @@ def test_complete_upload_sets_processing_and_creates_one_metadata_job(
     )
     monkeypatch.setattr(upload_service, "_head_object", lambda *_args: ("video/mp4", 1024))
     monkeypatch.setattr(upload_service, "_validate_mp4_header", lambda *_args: None)
+    monkeypatch.setattr(upload_service, "_copy_to_final_key", lambda *_args: None)
+    monkeypatch.setattr(upload_service, "_delete_upload_key", lambda *_args: None)
 
     response = lecturer.client.post(
         COMPLETE_PATH.format(courseId=seeded["courseId"], videoId=upload["videoId"]),

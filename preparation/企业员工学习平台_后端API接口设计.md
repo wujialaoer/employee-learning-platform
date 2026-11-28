@@ -1854,7 +1854,10 @@ Idempotency-Key: 必填
 平台工作台补充口径：
 
 - `learnerCount` 为所有有效学习会话中的去重用户数，包含已过期或已被替代的历史会话。
-- `pendingModerationCount` 为当前 `VISIBLE` 评价数量，作为管理员待处置评价队列；隐藏评价不计入。
+- `pendingModerationCount` 为已隐藏且尚未恢复（`HIDDEN`）的评价数量，作为管理员待处置评价队列。
+  - D-046 口径裁决（2026-11-28）：原“VISIBLE 数量”与字段名“待处置”语义相反，且与数据库设计 §5.4
+    （“已隐藏但尚未 RESTORE 的评价数”）冲突；统一为 HIDDEN 计数，实现见
+    `elp-api/app/services/statistics/dashboards.py`。
 - `pendingReviewCount/courseCount/publishedCourseCount` 与学习状态分布使用当前数据库状态，不接受日期过滤。
 - 工作台要求 `stats:all` 权限；只有 `stats:own-courses` 的讲师不能访问。
 

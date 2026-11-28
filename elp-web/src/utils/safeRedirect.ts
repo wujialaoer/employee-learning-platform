@@ -48,7 +48,7 @@ function unwrapStatePageTarget(fullPath: string): string | null {
   return typeof nested === 'string' && nested.length > 0 && isSafeInternalPath(nested) ? nested : null
 }
 
-function safeTargetOrHome(fullPath: string, homePath: string): string {
+export function safeTargetOrHome(fullPath: string, homePath: string): string {
   const nested = unwrapStatePageTarget(fullPath)
   const candidate = nested ?? fullPath
   // 默认黑名单（登录页、改密页）不可作为回跳目标，异常输入回退到安全 homePath。

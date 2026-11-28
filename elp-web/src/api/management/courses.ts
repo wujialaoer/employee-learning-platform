@@ -134,3 +134,21 @@ export function newIdempotencyKey(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
   return `course-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
+
+/** 提交课程审核（API §9.5）：讲师提交 DRAFT/REJECTED，管理员可重新提交 OFFLINE。 */
+export async function submitCourse(
+  courseId: string,
+  version: number,
+  idempotencyKey: string,
+): Promise<CourseDetailData> {
+  const response = await apiClient.post<ApiEnvelope<CourseDetailData>>(
+    `${COURSES_PATH}/${courseId}/submit`,
+    { version },
+    { headers: { 'Idempotency-Key': idempotencyKey } },
+  )
+  const data = unwrapData(response.data)
+  if (!data || typeof data.id !== 'string') {
+    throw new ApiError('提交审核响应格式不正确', 'INVALID_RESPONSE')
+  }
+  return data
+}

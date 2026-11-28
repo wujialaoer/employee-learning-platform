@@ -11,15 +11,22 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.api.v1.auth import _client_ip
 from app.core import security
 from app.core.config import Settings
+from app.core.config import Settings as AppSettings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
 from app.models.role import Role
 from app.models.session import AuthSession
 from app.models.user import User
-from app.services.auth import home_path_for_permissions, login_rate_limiter, permissions_for_roles
+from app.services.auth import (
+    LoginRateLimiter,
+    home_path_for_permissions,
+    login_rate_limiter,
+    permissions_for_roles,
+)
 from app.services.password import hash_password, password_policy_error, verify_password
 from app.services.session import (
     PRE_CSRF_COOKIE_NAME,
@@ -726,3 +733,53 @@ def test_auth_routes_and_error_handler_are_registered_in_main_app(client: TestCl
     assert_error(response, 403, "CSRF_TOKEN_MISSING")
     assert password_policy_error("12345678") is not None
     assert password_policy_error("A1" * 33) is not None
+
+
+def test_login_rate_limiter_record_success_does_not_accumulate() -> None:
+    """D-045 M1：成功登录不得计入爆破窗口，避免 NAT 多用户被误锁。"""
+    limiter = LoginRateLimiter(max_attempts=3, window_seconds=300)
+    for _ in range(3):
+        assert limiter.check("user-a", "10.0.0.1") is None
+        limiter.record_success("user-a", "10.0.0.1")
+    assert limiter.check("user-a", "10.0.0.1") is None
+
+    # 失败仍然正常累计并触发锁定。
+    for _ in range(3):
+        assert limiter.check("user-b", "10.0.0.2") is None
+    retry_after = limiter.check("user-b", "10.0.0.2")
+    assert retry_after is not None and retry_after >= 1
+
+
+def _request_with_headers(headers: list[tuple[bytes, bytes]], client: tuple[str, int]) -> object:
+    from starlette.requests import Request
+
+    return Request(
+        scope={
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/auth/login",
+            "headers": headers,
+            "client": client,
+            "query_string": b"",
+        }
+    )
+
+
+def test_client_ip_prefers_x_real_ip_over_spoofable_xff() -> None:
+    """D-045 M1：信任代理时优先取 Nginx 覆盖写入的 X-Real-IP。"""
+    settings = AppSettings(
+        app_env="test", trust_proxy_headers=True, forwarded_allow_ips="10.0.0.0/8"
+    )
+    both = _request_with_headers(
+        [(b"x-forwarded-for", b"1.1.1.1, 2.2.2.2"), (b"x-real-ip", b"3.3.3.3")],
+        ("10.0.0.9", 1234),
+    )
+    assert _client_ip(both, settings) == "3.3.3.3"
+
+    only_xff = _request_with_headers(
+        [(b"x-forwarded-for", b"1.1.1.1, 2.2.2.2")], ("10.0.0.9", 1234)
+    )
+    assert _client_ip(only_xff, settings) == "1.1.1.1"
+
+    direct = _request_with_headers([], ("10.0.0.9", 1234))
+    assert _client_ip(direct, AppSettings(app_env="test")) == "10.0.0.9"

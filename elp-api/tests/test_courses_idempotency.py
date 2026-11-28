@@ -384,3 +384,70 @@ def client(application: FastAPI) -> Iterator[TestClient]:
     """未登录客户端，用于验证 401 与未注册路由。"""
     with anonymous_client(application) as test_client:
         yield test_client
+
+
+def test_request_fingerprint_is_keyed_hmac_not_bare_sha256() -> None:
+    """D-045 M2：指纹为 HMAC-SHA256，库中 request_hash 不可被候选请求体离线验证。"""
+    import hashlib
+    import json
+
+    from app.services.idempotency import request_fingerprint
+
+    payload = {"temporaryPassword": "candidate-secret"}
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    bare = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    digest = request_fingerprint(payload, key="key-one")
+    assert digest != bare
+    assert digest == request_fingerprint(payload, key="key-one")
+    assert digest != request_fingerprint(payload, key="key-two")
+    # 未显式传键时使用部署签名密钥，同一环境内稳定。
+    assert request_fingerprint(payload) == request_fingerprint(payload)
+
+
+def test_replay_deletes_expired_record_and_treats_as_new_request(
+    db: Session, actors: ActorFactory
+) -> None:
+    """D-045 M3：超过保留期的幂等记录删除后按新请求处理，不返回陈旧快照。"""
+    from datetime import timedelta
+
+    from sqlalchemy import text as sql_text
+
+    from app.core.security import utc_now
+    from app.services.idempotency import replay
+
+    lecturer = actors.login(LECTURER_A)
+    expired_at = utc_now() - timedelta(minutes=1)
+    db.execute(
+        sql_text(
+            "INSERT INTO idempotency_keys"
+            " (id, user_id, path, idempotency_key, request_hash, response_snapshot,"
+            "  created_at, expires_at)"
+            " VALUES (:id, :user_id, :path, :key, :hash, :snapshot, :created, :expires)"
+        ),
+        {
+            "id": "00000000-0000-4000-8000-0000000000aa",
+            "user_id": lecturer.user_id,
+            "path": "/management/courses",
+            "key": "expired-key",
+            "hash": "stale-hash",
+            "snapshot": '{"data": {"stale": true}, "httpStatus": 201}',
+            "created": expired_at - timedelta(hours=24),
+            "expires": expired_at,
+        },
+    )
+    db.commit()
+
+    assert replay(
+        db,
+        user_id=lecturer.user_id,
+        path="/management/courses",
+        key="expired-key",
+        fingerprint="anything",
+    ) is None
+    remaining = db.execute(
+        sql_text(
+            "SELECT COUNT(*) FROM idempotency_keys WHERE idempotency_key = 'expired-key'"
+        )
+    ).scalar_one()
+    assert remaining == 0

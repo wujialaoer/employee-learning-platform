@@ -640,3 +640,52 @@ def test_provider_rejects_oversized_input_and_output(
     with pytest.raises(ai_provider.AIError):
         ai_provider.generate_answer("问题", "课程内容", sources, settings)
     assert calls == 1
+
+
+def test_sensitive_switch_during_generation_discards_answer_and_log(
+    actors: ActorFactory,
+    db: Session,
+    engine: Engine,
+    object_store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D-045 M22：外呼窗口内课程切敏感时不得写日志，返回 403。"""
+    from app.services.providers.ai import GeneratedAnswer, GeneratedCitation
+
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_published(db, sensitivity="NORMAL")
+    object_store.add_transcript(
+        seeded["courseId"],
+        seeded["videoId"],
+        [{"text": "课程核心内容。", "startSec": 10}],
+    )
+    seed_predefined(db, seeded, "预置问题", "预置回答")
+
+    def flip_and_answer(*_args: object, **_kwargs: object) -> GeneratedAnswer:
+        with sessionmaker(bind=engine)() as other:
+            # 与真实敏感切换流程一致：PUBLISHED 先下架（状态变更不得改版本/内容），
+            # 清残留 AI 行后切敏感并递增版本（OFFLINE 分支要求 version+1）。
+            other.execute(
+                text("UPDATE courses SET status = 'OFFLINE' WHERE id = :course_id"),
+                {"course_id": seeded["courseId"]},
+            )
+            other.execute(
+                text("DELETE FROM learning_assist_contents WHERE course_id = :course_id"),
+                {"course_id": seeded["courseId"]},
+            )
+            other.execute(
+                text(
+                    "UPDATE courses SET sensitivity = 'SENSITIVE', version = version + 1"
+                    " WHERE id = :course_id"
+                ),
+                {"course_id": seeded["courseId"]},
+            )
+            other.commit()
+        return GeneratedAnswer(
+            answer="泄漏内容", citations=[GeneratedCitation(source_index=0)]
+        )
+
+    monkeypatch.setattr(question_service, "generate_answer", flip_and_answer)
+
+    assert_error(ask(employee, seeded["courseId"], "竞态问题"), 403, "AI_ASSISTANCE_DISABLED")
+    assert table_count(db, "ai_question_logs") == 0

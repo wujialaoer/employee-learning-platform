@@ -46,6 +46,7 @@ const initialPosition = ref(0)
 const playerKey = ref(0)
 const nextSequences = ref<Record<string, number>>({})
 const loading = ref(false)
+let loadToken = 0
 const switching = ref(false)
 const playing = ref(false)
 const errorMessage = ref('')
@@ -135,17 +136,22 @@ async function saveCurrent(reason: SaveReason): Promise<void> {
 
 async function loadLearningPage(): Promise<void> {
   const id = courseId.value
-  if (!id || loading.value) return
+  if (!id) return
+  // 每次进入/切换学习页递增令牌：迟到响应（旧课程详情或旧会话）不得覆盖新课程
+  // 的页面状态，否则周期保存会以错误的 courseId/sessionId 组合发送（D-045 M16）。
+  const token = ++loadToken
   loading.value = true
   errorMessage.value = ''
   try {
     const course = await getCourseDetail(id)
+    if (token !== loadToken) return
     if (!course.viewerCapabilities.canLearn) throw new ApiError('当前课程不可学习', 'FORBIDDEN')
     detail.value = course
     const requested = typeof route.query.video === 'string' ? route.query.video : ''
     const videoId = requested || course.learning.nextVideoId || allVideos()[0]?.id || ''
     if (!videoId) throw new ApiError('课程暂无启用视频', 'COURSE_NOT_READY')
     const learningSession = await createOrResumeLearningSession(id, videoId)
+    if (token !== loadToken) return
     session.value = learningSession
     currentVideoId.value = learningSession.currentVideo.id
     nextSequences.value = { [currentVideoId.value]: learningSession.nextSequence }
@@ -155,6 +161,7 @@ async function loadLearningPage(): Promise<void> {
     latestSample.value = { positionSec: initialPosition.value, watchedDeltaSec: 0 }
     errorMessage.value = ''
   } catch (error) {
+    if (token !== loadToken) return
     if (isSessionLost(error)) {
       userStore.clearSession()
       await router.replace(loginLocation(`/courses/${id}/learn`))
@@ -170,7 +177,7 @@ async function loadLearningPage(): Promise<void> {
     }
     errorMessage.value = error instanceof Error ? error.message : '学习页加载失败'
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 

@@ -276,7 +276,8 @@ def test_admin_dashboard_and_trends_reconcile_and_fill_zero_dates(
         "courseCount": 2,
         "publishedCourseCount": 2,
         "learnerCount": 2,
-        "pendingModerationCount": 2,
+        # D-046 口径：pendingModerationCount = 已隐藏未恢复的评价数。
+        "pendingModerationCount": 1,
     }
     assert data["learningStatusDistribution"] == {
         "notStartedCount": 0,
