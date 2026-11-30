@@ -468,6 +468,7 @@ describe('ChangePasswordForm', () => {
     expect(root.querySelector('label[for="change-new-password"]')?.textContent).toContain('8～64')
     expect(root.querySelector('label[for="change-confirm-password"]')?.textContent).toContain('确认新密码')
     expect(root.querySelectorAll('input[type="password"]')).toHaveLength(3)
+    expect(root.querySelectorAll('input[type="text"]')).toHaveLength(0)
     expect(root.querySelector('.password-toggle')).toBeNull()
     expect(statusText()).toContain('首次登录必须先修改初始密码')
     expect(interactiveLabels(root)).not.toMatch(/注册|找回密码|第三方|角色|测验|AI 助手/)
