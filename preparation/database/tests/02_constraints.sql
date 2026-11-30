@@ -125,6 +125,7 @@ BEGIN
   DECLARE reply_id CHAR(36) DEFAULT '2F000000-0000-4000-8000-000000000001';
   DECLARE self_comment_id CHAR(36) DEFAULT '2E000000-0000-4000-8000-000000000002';
   DECLARE self_reply_id CHAR(36) DEFAULT '2F000000-0000-4000-8000-000000000002';
+  DECLARE other_reply_id CHAR(36) DEFAULT '2F000000-0000-4000-8000-000000000003';
   DECLARE invalid_rating_id CHAR(36) DEFAULT '2E000000-0000-4000-8000-000000000003';
   DECLARE moderation_id CHAR(36) DEFAULT '30000000-0000-4000-8000-000000000001';
   DECLARE test_course_version BIGINT UNSIGNED DEFAULT 0;
@@ -998,12 +999,8 @@ BEGIN
   );
   INSERT INTO course_comments (id, course_id, user_id, content)
   VALUES (review_id, course_id, user_id, 'Very useful course');
-  CALL expect_error(
-    'reject_reply_from_non_owner',
-    'REPLY_OWNER_MISMATCH',
-    CONCAT('INSERT INTO course_comments (id, course_id, user_id, parent_id, content)
-      VALUES (''', reply_id, ''', ''', course_id, ''', ''', other_user_id, ''', ''', review_id, ''', ''Wrong owner'')')
-  );
+  INSERT INTO course_comments (id, course_id, user_id, parent_id, content)
+  VALUES (other_reply_id, course_id, other_user_id, review_id, 'Open reply');
   INSERT INTO course_comments (id, course_id, user_id, parent_id, content)
   VALUES (reply_id, course_id, user_id, review_id, 'Thank you');
   INSERT INTO course_comments (id, course_id, user_id, content)

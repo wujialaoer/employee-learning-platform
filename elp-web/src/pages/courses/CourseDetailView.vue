@@ -319,7 +319,6 @@ onMounted(() => {
             :course-id="detail.course.id"
             :can-comment="detail.viewerCapabilities.canComment"
             :can-reply-comments="detail.viewerCapabilities.canReplyComments"
-            :current-user-id="userStore.user?.id ?? ''"
             :lecturer-id="detail.course.lecturer.id"
           />
         </section>

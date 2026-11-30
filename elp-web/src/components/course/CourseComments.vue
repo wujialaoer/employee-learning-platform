@@ -11,7 +11,6 @@ const props = defineProps<{
   courseId: string
   canComment: boolean
   canReplyComments: boolean
-  currentUserId: string
   lecturerId: string
 }>()
 
@@ -84,14 +83,12 @@ async function submit(content: string): Promise<void> {
   }
 }
 
-function canReplyTo(comment: CommentItem): boolean {
-  return props.canReplyComments && (
-    comment.user.id === props.lecturerId || comment.user.id === props.currentUserId
-  )
+function canReplyTo(_comment: CommentItem): boolean {
+  return props.canReplyComments
 }
 
 function replyLabel(reply: CommentReply): string {
-  return reply.user.id === props.lecturerId ? '讲师回复' : '作者回复'
+  return reply.user.id === props.lecturerId ? '讲师回复' : '回复'
 }
 
 function startReply(commentId: string): void {
@@ -152,7 +149,7 @@ onBeforeUnmount(() => {
     <header class="comments-heading">
       <div>
         <h2 id="course-comments-title">课程评论区</h2>
-        <p>可自由发布多条评论，讲师和评论作者均可回复。</p>
+        <p>可自由发布多条评论，所有登录用户均可回复。</p>
       </div>
       <span v-if="comments" class="comment-total">{{ comments.total }} 条公开评论</span>
     </header>

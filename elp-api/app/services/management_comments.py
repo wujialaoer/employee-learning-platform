@@ -17,7 +17,7 @@ from app.schemas.management_comment import (
     ManagementCommentListData,
     ManagementCommentQuery,
 )
-from app.services.course_catalog import iso_utc
+from app.services.course_catalog import iso_utc, require_learn_permission
 from app.services.media_cleanup import write_operation_log
 from app.services.permissions import permissions_for_roles
 from app.services.session import AuthError, CurrentSession
@@ -39,7 +39,7 @@ def _require_management_permission(current: CurrentSession) -> None:
 
 def _require_reply_permission(current: CurrentSession) -> None:
     permissions = permissions_for_roles(role.code for role in current.user.roles)
-    if not {"course:reply:own", "review:create"} & set(permissions):
+    if "review:create" not in permissions:
         raise AuthError(403, "FORBIDDEN", "Comment reply permission is required")
 
 
@@ -139,20 +139,18 @@ def create_comment_reply(
     payload: CreateCommentReplyRequest,
     request_id: str,
 ) -> CommentReply:
+    require_learn_permission(current)
     _require_reply_permission(current)
     comment = db.execute(
         text(
-            "SELECT c.id, c.course_id, c.user_id AS parent_user_id, course.lecturer_id"
-            " FROM course_comments c"
+            "SELECT c.id, c.course_id FROM course_comments c"
             " JOIN courses course ON course.id = c.course_id"
-            " WHERE c.id = :comment_id AND c.parent_id IS NULL FOR UPDATE"
+            " WHERE c.id = :comment_id AND c.parent_id IS NULL"
+            " AND course.status = 'PUBLISHED' FOR UPDATE"
         ),
         {"comment_id": comment_id},
     ).mappings().first()
-    if comment is None or (
-        str(comment["lecturer_id"]) != current.user.id
-        and str(comment["parent_user_id"]) != current.user.id
-    ):
+    if comment is None:
         raise AuthError(404, "NOT_FOUND", "Comment not found")
     reply_id = str(uuid4())
     try:

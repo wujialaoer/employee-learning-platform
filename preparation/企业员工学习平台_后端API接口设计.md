@@ -247,7 +247,7 @@ GET /api/v1/health
 | 讲师访问其他讲师课程 | 仅 `PUBLISHED`，按普通学员处理 |
 | 讲师编辑课程 | 必须 `course.lecturerId == 当前用户ID` |
 | 讲师回复评论 | 必须 `comment.course.lecturerId == 当前用户ID` |
-| 作者回复自己的评论 | 必须 `comment.userId == 当前用户ID`，且 `parent_id` 为根评论 |
+| 用户回复评论 | 必须登录并具备 `course:learn` 与 `review:create`，根评论属于已发布课程 |
 | 讲师配置测验 | 必须为本人课程 |
 | 讲师查看统计 | 只聚合本人课程及本人课程学员数据 |
 | 管理员审核、下架、评论管理 | 可操作全量资源 |
@@ -743,7 +743,7 @@ OFFLINE --管理员直接重新发布（REPUBLISH，当前版本已审核通过�
 | PUT | `/courses/{courseId}/videos/{videoId}/progress` | P0 | `course:learn` | 保存播放进度 |
 | GET | `/courses/{courseId}/rating` | P0 | `course:learn` | 课程评分概况与本人评分 |
 | PUT | `/courses/{courseId}/rating` | P0 | `review:create` | 新增本人评分，每人每门课程仅一次 |
-| GET | `/courses/{courseId}/comments` | P0 | `course:learn` | 公开评论与讲师/作者回复 |
+| GET | `/courses/{courseId}/comments` | P0 | `course:learn` | 公开评论与所有登录用户回复 |
 | POST | `/courses/{courseId}/comments` | P0 | `review:create` | 发布评论，不限制条数 |
 
 ### 8.2 学习工作台
@@ -1225,8 +1225,8 @@ Cache-Control: private, no-cache
 评论请求：`{"content": "课程内容清晰，受益匪浅。"}`。规则：
 
 - 同一用户可对同一课程发布多条评论，不限制评论条数；内容长度 1～500。
-- 讲师可对每条根评论发布多条回复，不限制回复条数；评论作者也可回复自己的根评论；回复内容长度 1～1000。
-- 回复仅一层，数据库触发器校验父子课程一致、父评论为根评论，且回复人为课程所属讲师或父评论作者。
+- 所有具备课程访问权和评论权限的登录用户都可对每条根评论发布多条回复，不限制回复条数；回复内容长度 1～1000。
+- 回复仅一层，数据库触发器校验父子课程一致且父评论为根评论。
 - 评论和回复按纯文本处理，前端展示时防止 XSS。
 - 隐藏根评论不进入公开列表，其回复也不在公开列表展示；作者本人仍可见自己的隐藏评论。
 - 评论隐藏/恢复不影响评分聚合。
@@ -1715,7 +1715,7 @@ Idempotency-Key: 必填
 | 方法 | 路径 | 优先级 | 权限 | 说明 |
 |---|---|---|---|---|
 | GET | `/management/comments` | P0 | `course:reply:own` | 讲师查看本人课程根评论 |
-| POST | `/management/comments/{commentId}/replies` | P0 | `course:reply:own` 或 `review:create` | 为根评论新增一条讲师回复或作者自回复 |
+| POST | `/management/comments/{commentId}/replies` | P0 | `review:create` | 为根评论新增一条回复 |
 | GET | `/admin/comments` | P0 | `review:moderate` | 管理员评论查询 |
 | POST | `/admin/comments/{commentId}/moderation` | P0 | `review:moderate` | 隐藏或恢复根评论 |
 
@@ -2969,7 +2969,7 @@ POST /courses/{courseId}/ai/questions
 | 进度事件 | `eventId` 全局唯一；`sequence` 按同一用户/课程/视频全局单调；处理结果仅 `APPLIED/STALE`，重复事件不重复落行 |
 | 视频进度 | 同一用户同一视频只有一条长期进度记录，`progressVersion`（数据库 `video_progress.version`）在 `APPLIED` 新事件后单调递增 |
 | 课程评分 | 同一用户同一课程只能有一条独立评分，范围 1～10，提交后不可修改 |
-| 评论与回复 | 同一用户可发布多条根评论；每条根评论可有多条讲师回复或作者自回复；回复仅一层 |
+| 评论与回复 | 同一用户可发布多条根评论；每条根评论可有多条登录用户回复；回复仅一层 |
 | 课程审核记录 | 只追加，不修改，不删除 |
 | 测验 | 每门课程最多一套当前测验 |
 | 测验题目 | 属于唯一测验；排序值唯一 |
@@ -3083,7 +3083,7 @@ POST /courses/{courseId}/ai/questions
 - [ ] 有效观看按服务端时间和连续正向播放计算；重复观看可超过时长，完成使用 `min(validWatchedSec, durationSec)`。
 - [ ] 进度失败不阻断播放，前端可重试。
 - [ ] 所有学习响应不包含课程完成百分比。
-- [ ] 学员可提交 1～10 分独立评分且每人每门课程仅一次，可发布多条评论；讲师可回复本人课程评论，评论作者可回复自己的评论；管理员可隐藏或恢复违规评论。
+- [ ] 学员可提交 1～10 分独立评分且每人每门课程仅一次，可发布多条评论；所有登录用户可回复每条根评论；管理员可隐藏或恢复违规评论。
 - [ ] 管理员、讲师和学员统计使用同一进度数据口径。
 - [ ] 课程学员明细属于 P0，与单课程统计口径一致，讲师仅可见本人课程学员。
 - [ ] 分类停用后，学员筛选和讲师新增选择同步更新。

@@ -112,7 +112,6 @@ describe('CourseComments', () => {
       courseId: 'course-1',
       canComment: true,
       canReplyComments: true,
-      currentUserId: 'user-1',
       lecturerId: 'lecturer-1',
     })
     await until(() => root.textContent?.includes('课程很好') === true, () => root.textContent ?? '')
@@ -140,7 +139,6 @@ describe('CourseComments', () => {
       courseId: 'course-1',
       canComment: true,
       canReplyComments: true,
-      currentUserId: 'user-1',
       lecturerId: 'lecturer-1',
     })
     await until(() => root.querySelector('textarea') !== null, () => root.textContent ?? '')
@@ -173,7 +171,6 @@ describe('CourseComments', () => {
       courseId: 'course-1',
       canComment: true,
       canReplyComments: true,
-      currentUserId: 'user-1',
       lecturerId: 'lecturer-1',
     })
     await until(() => root.textContent?.includes('课程很好') === true, () => root.textContent ?? '')
@@ -203,7 +200,6 @@ describe('CourseComments', () => {
       courseId: 'course-1',
       canComment: false,
       canReplyComments: false,
-      currentUserId: 'other-user',
       lecturerId: 'lecturer-1',
     })
     await until(() => root.textContent?.includes(payload) === true, () => root.textContent ?? '')

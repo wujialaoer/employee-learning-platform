@@ -764,10 +764,8 @@ BEGIN
   IF NEW.parent_id IS NOT NULL THEN
     IF NOT EXISTS (
       SELECT 1 FROM course_comments parent
-      JOIN courses c ON c.id = parent.course_id
       WHERE parent.id = NEW.parent_id AND parent.parent_id IS NULL
         AND parent.course_id = NEW.course_id
-        AND (c.lecturer_id = NEW.user_id OR parent.user_id = NEW.user_id)
     ) THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'REPLY_OWNER_MISMATCH';
     END IF;
@@ -783,10 +781,8 @@ BEGIN
   IF NEW.parent_id IS NOT NULL THEN
     IF NOT EXISTS (
       SELECT 1 FROM course_comments parent
-      JOIN courses c ON c.id = parent.course_id
       WHERE parent.id = NEW.parent_id AND parent.parent_id IS NULL
         AND parent.course_id = NEW.course_id
-        AND (c.lecturer_id = NEW.user_id OR parent.user_id = NEW.user_id)
     ) THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'REPLY_OWNER_MISMATCH';
     END IF;

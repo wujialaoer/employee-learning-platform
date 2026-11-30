@@ -140,33 +140,33 @@ def test_comment_author_can_reply_to_own_comment(actors: Any, db: Session) -> No
     other_comment_id = seed_comment(
         db, course_id=seeded["courseId"], user_id=user_id_of(db, LECTURER_B)
     )
-    assert_error(
+    other_reply = assert_ok(
         employee.client.post(
             f"/api/v1/management/comments/{other_comment_id}/replies",
-            json={"content": "不能回复他人评论"},
+            json={"content": "回复他人评论"},
             headers=employee.headers(),
         ),
-        404,
-        "NOT_FOUND",
+        status_code=201,
     )
+    assert other_reply["user"]["id"] == employee.user_id
 
 
-def test_other_lecturer_and_missing_comment_are_rejected(actors: Any, db: Session) -> None:
+def test_any_user_with_comment_permission_can_reply_and_missing_is_rejected(actors: Any, db: Session) -> None:
     owner = actors.login(LECTURER_A)
     other = actors.login(LECTURER_B)
     seeded = seed_comment_course(db, LECTURER_A, "归属课程")
     comment_id = seed_comment(
         db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
     )
-    assert_error(
+    other_reply = assert_ok(
         other.client.post(
             f"/api/v1/management/comments/{comment_id}/replies",
-            json={"content": "越权"},
+            json={"content": "其他用户回复"},
             headers=other.headers(),
         ),
-        404,
-        "NOT_FOUND",
+        status_code=201,
     )
+    assert other_reply["user"]["id"] == other.user_id
     admin = actors.login(ADMIN)
     assert_error(
         admin.client.post(

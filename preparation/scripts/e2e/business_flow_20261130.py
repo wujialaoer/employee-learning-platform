@@ -780,7 +780,7 @@ def write_report(success: bool, failure: str | None = None) -> None:
         "| 项目 | 结果 |",
         "|---|---|",
         "| MariaDB | 13.0.2，UTC，utf8mb4_0900_ai_ci |",
-        "| Alembic | 0006_rating_ten_and_self_reply |",
+        "| Alembic | 0007_open_comment_replies |",
         "| 业务表/字段/触发器/视图 | 26 / 248 / 52 / 6 |",
         "| API / Worker | 健康；Worker 实际处理媒体任务 |",
         "| 测试视频 | 用户演示视频前 20 秒片段，H.264 + AAC，1920×1072 |",
@@ -846,7 +846,7 @@ def main() -> None:
                 revision = cursor.fetchone()[0]
         if counts != (26, 248, 52, 6):
             raise TestFailure(f"schema counts invalid: {counts}")
-        if revision != "0006_rating_ten_and_self_reply":
+        if revision != "0007_open_comment_replies":
             raise TestFailure(f"migration revision invalid: {revision}")
         if version_row[0].split("-")[0] != "13.0.2" or version_row[1] != "+00:00":
             raise TestFailure(f"database baseline invalid: {version_row}")
@@ -1037,14 +1037,13 @@ def main() -> None:
             201,
             "lecturer second reply",
         )
-        expect_error(
-            lecturer2,
-            "POST",
-            f"/management/comments/{comment['id']}/replies",
-            404,
-            "NOT_FOUND",
-            json={"content": "越权回复"},
+        open_reply = envelope_data(
+            lecturer2.request("POST", f"/management/comments/{comment['id']}/replies", json={"content": "其他登录用户回复"}),
+            201,
+            "open reply",
         )
+        if open_reply["user"]["id"] != lecturer2.user["id"]:
+            raise TestFailure("open reply author mismatch")
         admin_comments = envelope_data(admin.request("GET", "/admin/comments", params={"courseId": normal_course_id}), label="admin comments")
         admin_comment = next(item for item in admin_comments["items"] if item["id"] == comment["id"])
         hidden = envelope_data(
@@ -1078,7 +1077,7 @@ def main() -> None:
             "replyIds": [reply["id"], second_reply["id"]],
             "moderationVersion": restored["moderationVersion"],
         }
-        record("十分制评分、重复评分拒绝、无限评论、作者自回复、CSRF、纯文本、讲师多次回复、越权、管理员隐藏/恢复", f"commentId={comment['id']}")
+        record("十分制评分、重复评分拒绝、无限评论、作者自回复、其他用户回复、CSRF、纯文本、讲师多次回复、管理员隐藏/恢复", f"commentId={comment['id']}")
 
         run_quiz_flow(employee, lecturer, admin, normal_course_id, questions)
 
