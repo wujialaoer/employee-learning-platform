@@ -92,7 +92,7 @@ onMounted(() => {
   <el-drawer
     :model-value="modelValue"
     title="学员跨课程明细"
-    :size="980"
+    :size="'min(980px, 94vw)'"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <p class="learner-title">{{ learnerName }} 的学习记录</p>
@@ -138,10 +138,61 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.learner-title { margin: 0 0 16px; font-weight: 600; }
-.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; align-items: end; }
-.full-width { width: 100%; }
-.error { color: #b91c1c; }
-@media (max-width: 900px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .filters { grid-template-columns: 1fr; } }
+.learner-title {
+  margin: 0 0 16px;
+  color: var(--elp-navy, #101d3f);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 12px;
+  background: var(--elp-surface-soft, #f8fafc);
+}
+
+.full-width {
+  width: 100%;
+}
+
+.error {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+:deep(.el-table) {
+  overflow: hidden;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 11px;
+}
+
+:deep(.el-pagination) {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

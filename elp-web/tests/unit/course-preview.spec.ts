@@ -152,12 +152,14 @@ describe('course preview', () => {
 
     expect(root.textContent).toContain('预览课程')
     expect(root.textContent).toContain('第一章')
+    expect(root.querySelector('.page-heading h1')?.textContent).toBe('预览课程')
+    expect(root.querySelector('.preview-hero .preview-header')).not.toBeNull()
     const video = root.querySelector('video')
     expect(video?.getAttribute('src')).toBe(`/api/v1/management/courses/${COURSE_ID}/videos/video-1/preview-stream`)
     expect(video?.getAttribute('aria-label')).toBe('预览视频：视频一')
     const requested = mock.history.get.map((entry) => entry.url)
     expect(requested).toEqual([PREVIEW_URL])
-    expect(requested.some((url) => /learning-sessions|progress|statistics|reviews/.test(url))).toBe(false)
+    expect(requested.some((url) => /learning-sessions|progress|statistics|comments|rating/.test(url))).toBe(false)
   })
 
   it('shows a clear state for a non-ready video instead of a player', async () => {

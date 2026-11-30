@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -63,7 +64,7 @@ def list_course_statistics(
              COALESCE(p.in_progress_count,0) AS in_progress_count,
              COALESCE(c.completed_count,0) AS completed_count,
              COALESCE(v.completed_video_count,0) AS completed_video_count,
-             COALESCE(r.review_count,0) AS review_count, r.average_rating
+             COALESCE(r.rating_count,0) AS rating_count, r.average_rating
             FROM scoped_courses s
             LEFT JOIN (
              SELECT course_id, COUNT(DISTINCT user_id) AS learner_count
@@ -73,7 +74,7 @@ def list_course_statistics(
             LEFT JOIN (
              SELECT course_id, COUNT(DISTINCT user_id) AS in_progress_count
              FROM course_learning_records
-             WHERE started_at >= :from AND started_at < :to
+             WHERE started_at < :to
                AND (completed_at IS NULL OR completed_at >= :to)
              GROUP BY course_id
             ) p ON p.course_id=s.id
@@ -93,9 +94,9 @@ def list_course_statistics(
              GROUP BY vp.course_id
             ) v ON v.course_id=s.id
             LEFT JOIN (
-             SELECT course_id, COUNT(*) AS review_count, AVG(rating) AS average_rating
-             FROM course_reviews WHERE moderation_status='VISIBLE'
-               AND created_at >= :from AND created_at < :to
+             SELECT course_id, COUNT(*) AS rating_count, AVG(rating) AS average_rating
+             FROM course_ratings
+             WHERE created_at >= :from AND created_at < :to
              GROUP BY course_id
             ) r ON r.course_id=s.id
             ORDER BY {order} DESC, s.id ASC LIMIT :limit OFFSET :offset
@@ -306,7 +307,7 @@ def _ranking(row: Any) -> CourseRanking:
         inProgressLearnerCount=int(row["in_progress_count"]),
         completedLearnerCount=int(row["completed_count"]),
         completedVideoCount=int(row["completed_video_count"]),
-        reviewCount=int(row["review_count"]),
+        ratingCount=int(row["rating_count"]),
         averageRating=_rating(row["average_rating"]),
     )
 
@@ -317,7 +318,13 @@ def _learner(row: Any) -> LearnerStatisticsItem:
         status=str(row["status"]),
         completedVideoCount=int(row["completed_count"]),
         totalVideoCount=int(row["total_count"]),
-        lastLearnedAt=row["last_learned_at"],
-        startedAt=row["started_at"],
-        completedAt=row["completed_at"],
+        lastLearnedAt=_utc(row["last_learned_at"]),
+        startedAt=_utc(row["started_at"]),
+        completedAt=_utc(row["completed_at"]),
     )
+
+
+def _utc(value: object) -> datetime | None:
+    if not isinstance(value, datetime):
+        return None
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

@@ -17,13 +17,21 @@ export class ApiError extends Error {
   readonly code: string
   readonly requestId?: string
   readonly errors?: ApiErrorBody['errors']
+  readonly status?: number
 
-  constructor(message: string, code: string, requestId?: string, errors?: ApiErrorBody['errors']) {
+  constructor(
+    message: string,
+    code: string,
+    requestId?: string,
+    errors?: ApiErrorBody['errors'],
+    status?: number,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.code = code
     this.requestId = requestId
     this.errors = errors
+    this.status = status
   }
 }
 
@@ -125,7 +133,9 @@ apiClient.interceptors.response.use(
       handleUnauthorized()
     }
     if (body?.code && body.message) {
-      return Promise.reject(new ApiError(body.message, body.code, body.requestId, body.errors))
+      return Promise.reject(
+        new ApiError(body.message, body.code, body.requestId, body.errors, error.response?.status),
+      )
     }
     return Promise.reject(error)
   },

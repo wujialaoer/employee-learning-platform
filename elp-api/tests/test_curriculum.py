@@ -10,8 +10,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.services import curriculum as curriculum_service
 from app.services.video_quota import used_bytes
 from tests.test_courses_support import (
     ADMIN,
@@ -33,6 +35,7 @@ from tests.test_courses_support import (
     seed_category,
     seed_course,
     seed_curriculum,
+    seed_learning_assist,
     seed_learning_session,
     seed_media_job,
     table_count,
@@ -137,6 +140,15 @@ def test_create_chapter_increments_parent_version_and_rejects_duplicate_sort(
     assert data["chapter"]["title"] == "第二章"
     assert data["chapter"]["version"] == 0
     assert data["courseVersion"] == before + 1
+    reload(db)
+    assists = db.execute(
+        text(
+            "SELECT content_version, status FROM media_jobs"
+            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST'"
+        ),
+        {"course_id": seeded["courseId"]},
+    ).all()
+    assert assists == [(data["courseVersion"], "PENDING")]
 
     duplicate = create_chapter(
         lecturer,
@@ -186,6 +198,52 @@ def test_chapter_update_uses_resource_version_and_returns_latest_course_version(
     assert course_version(db, course_id) == before + 1
 
 
+def test_chapter_title_update_reschedules_learning_assist(actors: Any, db: Session) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_editable_course(db)
+    course_id = seeded["courseId"]
+    before = course_version(db, course_id)
+    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
+    old_job_id = seed_media_job(
+        db,
+        course_id=course_id,
+        job_type="LEARNING_ASSIST",
+        status="PENDING",
+        content_version=before,
+    )
+
+    data = assert_ok(
+        patch_chapter(
+            lecturer,
+            course_id,
+            seeded["chapterId"],
+            {"title": "仅修改章节标题", "version": 0},
+        )
+    )
+    reload(db)
+    rows = db.execute(
+        text(
+            "SELECT id, status, content_version FROM media_jobs"
+            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST' ORDER BY created_at"
+        ),
+        {"course_id": course_id},
+    ).all()
+    assert rows[0][0] == old_job_id
+    assert rows[0][1] == "CANCELLED"
+    assert rows[1][1] == "PENDING"
+    assert rows[1][2] == data["courseVersion"]
+    content = db.execute(
+        text(
+            "SELECT status, source_version, summary FROM learning_assist_contents"
+            " WHERE course_id = :course_id"
+        ),
+        {"course_id": course_id},
+    ).one()
+    assert content[0] == "PENDING"
+    assert content[1] == data["courseVersion"]
+    assert content[2] is None
+
+
 def test_video_metadata_is_read_only_and_video_update_uses_version(
     actors: Any, db: Session
 ) -> None:
@@ -209,12 +267,42 @@ def test_video_metadata_is_read_only_and_video_update_uses_version(
 
     stale = patch_video(lecturer, course_id, video_id, {"title": "过期", "version": 1})
     assert_error(stale, 409, "VERSION_CONFLICT")
+    before = course_version(db, course_id)
+    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
+    old_job_id = seed_media_job(
+        db,
+        course_id=course_id,
+        job_type="LEARNING_ASSIST",
+        status="PENDING",
+        content_version=before,
+    )
     updated = assert_ok(
         patch_video(lecturer, course_id, video_id, {"title": "视频新标题", "version": 0})
     )
     assert updated["video"]["version"] == 1
     assert updated["video"]["durationSec"] == 600
     assert updated["courseVersion"] >= 2
+    rows = db.execute(
+        text(
+            "SELECT id, status, content_version FROM media_jobs"
+            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST' ORDER BY created_at"
+        ),
+        {"course_id": course_id},
+    ).all()
+    assert rows[0][0] == old_job_id
+    assert rows[0][1] == "CANCELLED"
+    assert rows[1][1] == "PENDING"
+    assert rows[1][2] == updated["courseVersion"]
+    content = db.execute(
+        text(
+            "SELECT status, source_version, summary FROM learning_assist_contents"
+            " WHERE course_id = :course_id"
+        ),
+        {"course_id": course_id},
+    ).one()
+    assert content[0] == "PENDING"
+    assert content[1] == updated["courseVersion"]
+    assert content[2] is None
 
 
 def test_learning_history_freezes_structure_even_for_admin_offline_course(
@@ -391,6 +479,169 @@ def test_delete_video_schedules_cover_and_learning_assist_for_next_valid_video(
             " WHERE course_id = :course_id AND status = 'PENDING' ORDER BY type"
         ),
         {"course_id": seeded["courseId"]},
+    ).all()
+    assert [(row[0], row[1], row[2], row[3]) for row in rows] == [
+        ("COVER_EXTRACT", second["videoId"], data["courseVersion"], "PENDING"),
+        ("LEARNING_ASSIST", None, data["courseVersion"], "PENDING"),
+    ]
+
+
+def test_update_video_retries_record_changed(
+    actors: Any, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_editable_course(db)
+    original = curriculum_service.schedule_refresh_jobs
+    calls = 0
+
+    def flaky_schedule(db: Session, course_id: str) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OperationalError("update", {}, Exception(1020, "record changed"))
+        original(db, course_id)
+
+    monkeypatch.setattr(curriculum_service, "schedule_refresh_jobs", flaky_schedule)
+    response = patch_video(
+        lecturer,
+        seeded["courseId"],
+        seeded["videoId"],
+        {"title": "重试后更新", "version": 0},
+    )
+    assert_ok(response)
+    assert calls == 2
+
+
+def test_delete_last_video_clears_cover_and_learning_assist(actors: Any, db: Session) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_editable_course(db)
+    course_id = seeded["courseId"]
+    before = course_version(db, course_id)
+    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
+    db.execute(
+        text(
+            "UPDATE courses SET source_video_id = :video_id, cover_status = 'READY',"
+            " cover_object_key = 'covers/test.jpg' WHERE id = :course_id"
+        ),
+        {"video_id": seeded["videoId"], "course_id": course_id},
+    )
+    db.commit()
+    old_job_id = seed_media_job(
+        db,
+        course_id=course_id,
+        job_type="LEARNING_ASSIST",
+        status="PENDING",
+        content_version=before,
+    )
+
+    response = lecturer.client.delete(
+        video_path(course_id, seeded["videoId"]),
+        headers=lecturer.headers(),
+    )
+    data = assert_ok(response)
+    reload(db)
+    course = db.execute(
+        text(
+            "SELECT source_video_id, cover_status, cover_object_key FROM courses"
+            " WHERE id = :course_id"
+        ),
+        {"course_id": course_id},
+    ).one()
+    assert course[0] is None
+    assert course[1] == "PLACEHOLDER"
+    assert course[2] is None
+    job = db.execute(
+        text("SELECT status FROM media_jobs WHERE id = :job_id"),
+        {"job_id": old_job_id},
+    ).scalar_one()
+    assert job == "CANCELLED"
+    content = db.execute(
+        text(
+            "SELECT status, source_version, summary FROM learning_assist_contents"
+            " WHERE course_id = :course_id"
+        ),
+        {"course_id": course_id},
+    ).one()
+    assert content[0] == "PENDING"
+    assert content[1] == data["courseVersion"]
+    assert content[2] is None
+    assert table_count(
+        db,
+        "media_jobs",
+        where="course_id = :course_id AND status IN ('PENDING','RUNNING','RETRY_WAIT')",
+        params={"course_id": course_id},
+    ) == 0
+
+
+def test_delete_video_retries_transient_deadlock(
+    actors: Any, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_editable_course(db)
+    original = curriculum_service.cleanup_video
+    calls = 0
+
+    def flaky_cleanup(*args: Any, **kwargs: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OperationalError("delete", {}, Exception(1213, "deadlock"))
+        original(*args, **kwargs)
+
+    monkeypatch.setattr(curriculum_service, "cleanup_video", flaky_cleanup)
+    response = lecturer.client.delete(
+        video_path(seeded["courseId"], seeded["videoId"]),
+        headers=lecturer.headers(),
+    )
+    assert_ok(response)
+    assert calls == 2
+
+
+def test_disabling_cover_source_video_clears_cover_and_schedules_next_source(
+    actors: Any, db: Session
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_editable_course(db)
+    course_id = seeded["courseId"]
+    second = seed_curriculum(
+        db,
+        course_id=course_id,
+        chapter_title="第二章",
+        chapter_sort_order=2,
+    )
+    db.execute(
+        text(
+            "UPDATE courses SET source_video_id = :video_id, cover_status = 'READY',"
+            " cover_object_key = 'covers/test.jpg' WHERE id = :course_id"
+        ),
+        {"video_id": seeded["videoId"], "course_id": course_id},
+    )
+    db.commit()
+
+    data = assert_ok(
+        patch_video(
+            lecturer,
+            course_id,
+            seeded["videoId"],
+            {"enabled": False, "version": 0},
+        )
+    )
+    course = db.execute(
+        text(
+            "SELECT source_video_id, cover_status, cover_object_key FROM courses"
+            " WHERE id = :course_id"
+        ),
+        {"course_id": course_id},
+    ).one()
+    assert course[0] is None
+    assert course[1] == "PLACEHOLDER"
+    assert course[2] is None
+    rows = db.execute(
+        text(
+            "SELECT type, video_id, content_version, status FROM media_jobs"
+            " WHERE course_id = :course_id AND status = 'PENDING' ORDER BY type"
+        ),
+        {"course_id": course_id},
     ).all()
     assert [(row[0], row[1], row[2], row[3]) for row in rows] == [
         ("COVER_EXTRACT", second["videoId"], data["courseVersion"], "PENDING"),

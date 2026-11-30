@@ -1,5 +1,7 @@
 # P0-16B 讲师评价回复后端
 
+> 历史任务卡：CR-12 已改为每条根评论多条讲师回复；当前实现见 `management_comments.py`、`management_comments` 服务和 `docs/evidence/cr12-final-report.md`。
+
 | 项目 | 内容 |
 |---|---|
 | 父任务 | P0-16 评价、回复与处置后端 |

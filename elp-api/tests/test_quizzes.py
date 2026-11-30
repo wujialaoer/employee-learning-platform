@@ -762,6 +762,35 @@ def test_statistics_scope_filters_and_summary_with_detail_pagination(
     assert_error(employee.client.get(url), 403, "FORBIDDEN")
 
 
+def test_statistics_average_score_uses_half_up(actors: ActorFactory, db: Session) -> None:
+    admin = actors.login(ADMIN)
+    employee = actors.login(EMPLOYEE)
+    course = _seed_quiz_course(db)
+    for sort_order in range(1, 5):
+        _seed_question(db, course["quizId"], score=1, sort_order=sort_order)
+
+    for attempt_index, score in enumerate((2, 2, 2, 3), start=1):
+        key = f"half-up-{attempt_index}"
+        started = assert_ok(_start(employee, course["courseId"], key), status_code=201)
+        answers = [
+            {
+                "questionId": question["id"],
+                "optionIds": [question["options"][1 if index < score else 0]["id"]],
+            }
+            for index, question in enumerate(started["questions"])
+        ]
+        saved = assert_ok(_save(employee, started["attemptId"], 0, answers))
+        result = assert_ok(
+            _submit(employee, started["attemptId"], saved["version"], f"{key}-submit")
+        )
+        _assert_learner_safe(started)
+        _assert_learner_safe(result)
+
+    statistics = assert_ok(admin.client.get("/api/v1/management/quiz-statistics"))
+    assert statistics["attemptCount"] == 4
+    assert statistics["averageScore"] == 2.3
+
+
 def test_concurrent_start_and_submit_are_serialized(actors: ActorFactory, db: Session) -> None:
     employee = actors.login(EMPLOYEE)
     employee_two = actors.login(EMPLOYEE)

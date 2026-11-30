@@ -1,13 +1,14 @@
-"""P0-16A 公开评价查询、提交、聚合与用户隔离测试。"""
+"""独立评分与无限评论查询、提交、聚合和用户隔离测试。"""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from threading import Event, Thread
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.test_courses_support import (
@@ -22,10 +23,11 @@ from tests.test_courses_support import (
     build_application,
     isolated_database,
     isolated_engine,
+    reload,
     seed_category,
+    seed_comment,
     seed_course,
-    seed_review,
-    seed_review_reply,
+    seed_rating,
     user_id_of,
 )
 
@@ -63,129 +65,184 @@ def seed_published(db: Session) -> dict[str, Any]:
     return seed_course(
         db,
         lecturer_id=user_id_of(db, LECTURER_A),
-        category_id=seed_category(db, name="评价分类"),
+        category_id=seed_category(db, name="评分评论分类"),
         status="PUBLISHED",
     )
 
 
-def seed_rated_review(
-    db: Session,
-    *,
-    course_id: str,
-    user_id: str,
-    rating: int,
-    moderation_status: str = "VISIBLE",
-) -> str:
-    review_id = seed_review(
-        db,
-        course_id=course_id,
-        user_id=user_id,
-        moderation_status=moderation_status,
-    )
-    db.execute(
-        text("UPDATE course_reviews SET rating = :rating WHERE id = :review_id"),
-        {"rating": rating, "review_id": review_id},
-    )
-    db.commit()
-    return review_id
-
-
-def test_public_summary_list_and_my_review_are_user_isolated(
-    actors: Any, db: Session
-) -> None:
+def test_rating_summary_and_my_rating_are_user_isolated(actors: Any, db: Session) -> None:
     employee = actors.login(EMPLOYEE)
     other = actors.login(LECTURER_A)
     seeded = seed_published(db)
-    mine = seed_rated_review(db, course_id=seeded["courseId"], user_id=employee.user_id, rating=5)
-    seed_rated_review(db, course_id=seeded["courseId"], user_id=other.user_id, rating=3)
-    seed_review_reply(db, review_id=mine, lecturer_id=other.user_id)
-
-    response = employee.client.get(f"/api/v1/courses/{seeded['courseId']}/reviews")
-    data = assert_ok(response)
-    assert data["summary"]["reviewCount"] == 2
-    assert data["summary"]["averageRating"] == 4.0
-    assert data["summary"]["ratingDistribution"] == {"1": 0, "2": 0, "3": 1, "4": 0, "5": 1}
-    assert data["myReview"]["id"] == mine
-    assert data["myReview"]["reply"]["content"] == "感谢反馈。"
-    assert len(data["items"]) == 2
-    assert response.headers["cache-control"] == "no-store"
-
-
-def test_hidden_review_is_excluded_from_public_aggregation_but_visible_to_owner(
-    actors: Any, db: Session
-) -> None:
-    employee = actors.login(EMPLOYEE)
-    other = actors.login(LECTURER_A)
-    seeded = seed_published(db)
-    hidden = seed_rated_review(
-        db,
-        course_id=seeded["courseId"],
-        user_id=employee.user_id,
-        rating=1,
-        moderation_status="HIDDEN",
-    )
-    seed_rated_review(db, course_id=seeded["courseId"], user_id=other.user_id, rating=5)
-
-    data = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/reviews"))
-    assert data["summary"]["reviewCount"] == 1
-    assert data["summary"]["averageRating"] == 5.0
-    assert data["summary"]["ratingDistribution"]["1"] == 0
-    assert [item["id"] for item in data["items"]] != [hidden]
-    assert data["myReview"]["id"] == hidden
-    assert data["myReview"]["moderationStatus"] == "HIDDEN"
-
-
-def test_submit_review_and_duplicate_conflict(actors: Any, db: Session) -> None:
-    employee = actors.login(EMPLOYEE)
-    seeded = seed_published(db)
-    path = f"/api/v1/courses/{seeded['courseId']}/reviews"
-
-    created = assert_ok(
-        employee.client.post(
-            path,
-            json={"rating": 4, "content": "课程内容清楚"},
-            headers=employee.headers(),
-        ),
-        status_code=201,
-    )
-    assert created["rating"] == 4
-    assert created["content"] == "课程内容清楚"
-    assert created["moderationStatus"] == "VISIBLE"
-
-    duplicate = employee.client.post(
-        path,
-        json={"rating": 5, "content": "重复评价"},
-        headers=employee.headers(),
-    )
-    assert_error(duplicate, 409, "REVIEW_ALREADY_EXISTS")
-
-
-def test_rating_filter_and_pagination_only_count_visible_reviews(
-    actors: Any, db: Session
-) -> None:
-    employee = actors.login(EMPLOYEE)
-    other = actors.login(LECTURER_A)
-    seeded = seed_published(db)
-    seed_rated_review(db, course_id=seeded["courseId"], user_id=employee.user_id, rating=5)
-    seed_rated_review(db, course_id=seeded["courseId"], user_id=other.user_id, rating=4)
-    seed_rated_review(
+    seed_rating(db, course_id=seeded["courseId"], user_id=employee.user_id, rating=10)
+    seed_rating(db, course_id=seeded["courseId"], user_id=other.user_id, rating=8)
+    seed_comment(
         db,
         course_id=seeded["courseId"],
         user_id=user_id_of(db, LECTURER_B),
-        rating=5,
         moderation_status="HIDDEN",
     )
 
-    data = assert_ok(
-        employee.client.get(
-            f"/api/v1/courses/{seeded['courseId']}/reviews",
-            params={"rating": 5, "page": 1, "pageSize": 1},
+    response = employee.client.get(f"/api/v1/courses/{seeded['courseId']}/rating")
+    data = assert_ok(response)
+    assert data["summary"]["ratingCount"] == 2
+    assert data["summary"]["averageRating"] == 9.0
+    assert data["summary"]["ratingDistribution"] == {
+        str(score): (1 if score in {8, 10} else 0) for score in range(1, 11)
+    }
+    assert data["myRating"] == 10
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_public_average_rating_uses_half_up(actors: Any, db: Session) -> None:
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_published(db)
+    for username, rating in (
+        (EMPLOYEE, 8),
+        (LECTURER_A, 8),
+        (LECTURER_B, 8),
+        (ADMIN, 9),
+    ):
+        seed_rating(
+            db,
+            course_id=seeded["courseId"],
+            user_id=user_id_of(db, username),
+            rating=rating,
         )
+
+    data = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/rating"))
+    assert data["summary"]["ratingCount"] == 4
+    assert data["summary"]["averageRating"] == 8.3
+
+
+def test_rating_is_create_once_per_user(actors: Any, db: Session) -> None:
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_published(db)
+    path = f"/api/v1/courses/{seeded['courseId']}/rating"
+
+    first = assert_ok(
+        employee.client.put(path, json={"rating": 10}, headers=employee.headers())
     )
-    assert data["total"] == 1
-    assert data["totalPages"] == 1
-    assert len(data["items"]) == 1
-    assert data["items"][0]["rating"] == 5
+    assert_error(
+        employee.client.put(path, json={"rating": 1}, headers=employee.headers()),
+        409,
+        "RATING_ALREADY_EXISTS",
+    )
+    assert first["myRating"] == 10
+    reload(db)
+    assert db.scalar(
+        text("SELECT rating FROM course_ratings WHERE course_id=:course_id AND user_id=:user_id"),
+        {"course_id": seeded["courseId"], "user_id": employee.user_id},
+    ) == 10
+    assert db.scalar(
+        text("SELECT COUNT(*) FROM course_ratings WHERE course_id=:course_id AND user_id=:user_id"),
+        {"course_id": seeded["courseId"], "user_id": employee.user_id},
+    ) == 1
+
+
+def test_rating_rechecks_course_after_concurrent_offline(
+    actors: Any,
+    db: Session,
+    database: sessionmaker[Session],
+    engine: Engine,
+) -> None:
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_published(db)
+    path = f"/api/v1/courses/{seeded['courseId']}/rating"
+    query_started = Event()
+    stale_read_executed = Event()
+    release_stale_read = Event()
+    uses_row_lock = False
+
+    def is_course_lookup(statement: str) -> bool:
+        normalized = " ".join(statement.upper().split())
+        return (
+            "FROM COURSES" in normalized
+            and "WHERE COURSES.ID" in normalized
+            and ("COURSES.STATUS" in normalized or "FOR UPDATE" in normalized)
+        )
+
+    def before_cursor_execute(_conn, _cursor, statement, _parameters, _context, _executemany):
+        nonlocal uses_row_lock
+        if is_course_lookup(statement):
+            uses_row_lock = "FOR UPDATE" in statement.upper()
+            query_started.set()
+
+    def after_cursor_execute(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if is_course_lookup(statement) and "FOR UPDATE" not in statement.upper():
+            stale_read_executed.set()
+            release_stale_read.wait(5)
+
+    responses: list[Any] = []
+
+    def submit() -> None:
+        responses.append(
+            employee.client.put(path, json={"rating": 10}, headers=employee.headers())
+        )
+
+    lock_session = database()
+    thread = Thread(target=submit, daemon=True)
+    event.listen(engine, "before_cursor_execute", before_cursor_execute)
+    event.listen(engine, "after_cursor_execute", after_cursor_execute)
+    try:
+        lock_session.execute(
+            text("SELECT id FROM courses WHERE id=:course_id FOR UPDATE"),
+            {"course_id": seeded["courseId"]},
+        )
+        thread.start()
+        assert query_started.wait(5)
+        if not uses_row_lock:
+            assert stale_read_executed.wait(5)
+        lock_session.execute(
+            text("UPDATE courses SET status='OFFLINE' WHERE id=:course_id"),
+            {"course_id": seeded["courseId"]},
+        )
+        lock_session.commit()
+    finally:
+        release_stale_read.set()
+        thread.join(5)
+        event.remove(engine, "before_cursor_execute", before_cursor_execute)
+        event.remove(engine, "after_cursor_execute", after_cursor_execute)
+        lock_session.close()
+
+    assert not thread.is_alive()
+    assert len(responses) == 1
+    assert_error(responses[0], 404, "COURSE_NOT_FOUND")
+    assert db.scalar(
+        text("SELECT COUNT(*) FROM course_ratings WHERE course_id=:course_id"),
+        {"course_id": seeded["courseId"]},
+    ) == 0
+
+
+def test_comments_are_unlimited_and_hidden_comments_are_owner_visible(
+    actors: Any, db: Session
+) -> None:
+    employee = actors.login(EMPLOYEE)
+    other = actors.login(LECTURER_A)
+    seeded = seed_published(db)
+    path = f"/api/v1/courses/{seeded['courseId']}/comments"
+    created_ids = []
+    for content in ("第一条评论", "第二条评论", "第三条评论"):
+        created = assert_ok(
+            employee.client.post(path, json={"content": content}, headers=employee.headers()),
+            status_code=201,
+        )
+        created_ids.append(created["id"])
+    hidden = seed_comment(
+        db,
+        course_id=seeded["courseId"],
+        user_id=other.user_id,
+        content="隐藏评论",
+        moderation_status="HIDDEN",
+    )
+
+    employee_data = assert_ok(employee.client.get(path))
+    other_data = assert_ok(other.client.get(path))
+    assert employee_data["total"] == 3
+    assert [item["id"] for item in employee_data["items"]] == list(reversed(created_ids))
+    assert hidden not in [item["id"] for item in employee_data["items"]]
+    assert other_data["total"] == 4
+    assert hidden in [item["id"] for item in other_data["items"]]
 
 
 def test_nonpublished_course_and_missing_permission_are_rejected(
@@ -202,40 +259,53 @@ def test_nonpublished_course_and_missing_permission_are_rejected(
     published = seed_published(db)
 
     assert_error(
-        employee.client.get(f"/api/v1/courses/{draft['courseId']}/reviews"),
+        employee.client.get(f"/api/v1/courses/{draft['courseId']}/rating"),
         404,
         "COURSE_NOT_FOUND",
     )
     assert_error(
-        admin.client.get(f"/api/v1/courses/{published['courseId']}/reviews"),
+        admin.client.get(f"/api/v1/courses/{published['courseId']}/rating"),
         403,
         "FORBIDDEN",
     )
+    assert_error(
+        employee.client.get(f"/api/v1/courses/{draft['courseId']}/comments"),
+        404,
+        "COURSE_NOT_FOUND",
+    )
 
 
-def test_review_write_requires_csrf_and_validates_length(actors: Any, db: Session) -> None:
+def test_rating_and_comment_writes_require_csrf_and_validate_input(
+    actors: Any, db: Session
+) -> None:
     employee = actors.login(EMPLOYEE)
     seeded = seed_published(db)
-    path = f"/api/v1/courses/{seeded['courseId']}/reviews"
+    rating_path = f"/api/v1/courses/{seeded['courseId']}/rating"
+    comment_path = f"/api/v1/courses/{seeded['courseId']}/comments"
 
     assert_error(
-        employee.client.post(path, json={"rating": 5, "content": "无 CSRF"}),
+        employee.client.put(rating_path, json={"rating": 5}),
         403,
         "CSRF_TOKEN_MISSING",
     )
     assert_error(
-        employee.client.post(
-            path,
-            json={"rating": 6, "content": "评分越界"},
+        employee.client.put(
+            rating_path,
+            json={"rating": 11},
             headers=employee.headers(),
         ),
         400,
         "VALIDATION_ERROR",
     )
     assert_error(
+        employee.client.post(comment_path, json={"content": "无 CSRF"}),
+        403,
+        "CSRF_TOKEN_MISSING",
+    )
+    assert_error(
         employee.client.post(
-            path,
-            json={"rating": 5, "content": "   "},
+            comment_path,
+            json={"content": "   "},
             headers=employee.headers(),
         ),
         400,

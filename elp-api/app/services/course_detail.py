@@ -9,6 +9,7 @@ from app.schemas.course_catalog import (
     CourseChapterDirectoryItem,
     CourseDetailData,
     CourseDetailHeader,
+    CourseQuizSummary,
     CourseVideoDirectoryItem,
     ViewerCapabilities,
 )
@@ -26,7 +27,7 @@ _DETAIL_SELECT = """
 SELECT vc.course_id, vc.title, vc.summary, vc.lecturer_id, vc.lecturer_name,
        vc.category_id, vc.category_name, vc.cover_status, vc.cover_object_key,
        vc.published_at, vc.valid_video_count, vc.total_duration_sec,
-       vc.learner_count, vc.review_count, vc.average_rating, c.sensitivity,
+       vc.learner_count, vc.rating_count, vc.average_rating, c.sensitivity,
        c.version AS course_version, c.source_video_id,
        (SELECT clr.status FROM course_learning_records clr
          WHERE clr.user_id = :user_id AND clr.course_id = vc.course_id) AS learning_status,
@@ -46,9 +47,15 @@ SELECT vc.course_id, vc.title, vc.summary, vc.lecturer_id, vc.lecturer_name,
            AND v.status = 'READY' AND (vp.id IS NULL OR vp.status <> 'COMPLETED')
          ORDER BY ch.sort_order, v.sort_order, v.id LIMIT 1) AS next_video_id,
        (SELECT lac.status FROM learning_assist_contents lac
-         WHERE lac.course_id = vc.course_id) AS assist_status
+         WHERE lac.course_id = vc.course_id) AS assist_status,
+       q.id AS quiz_id, q.title AS quiz_title,
+       (SELECT COUNT(*) FROM quiz_questions qq
+         WHERE qq.quiz_id = q.id) AS quiz_question_count,
+       (SELECT COALESCE(SUM(qq.score), 0) FROM quiz_questions qq
+         WHERE qq.quiz_id = q.id) AS quiz_total_score
   FROM v_course_catalog vc
   JOIN courses c ON c.id = vc.course_id
+  LEFT JOIN quizzes q ON q.course_id = vc.course_id AND q.enabled = 1
  WHERE vc.course_id = :course_id AND c.status = 'PUBLISHED'
 """
 
@@ -122,6 +129,16 @@ def get_course_detail(db: Session, current: CurrentSession, course_id: str) -> C
     )
     published_at = iso_utc(row["published_at"])
     assert published_at is not None
+    quiz = (
+        CourseQuizSummary(
+            enabled=True,
+            title=str(row["quiz_title"]),
+            questionCount=int(row["quiz_question_count"]),
+            totalScore=int(row["quiz_total_score"] or 0),
+        )
+        if row["quiz_id"] is not None
+        else None
+    )
     return CourseDetailData(
         course=CourseDetailHeader(
             id=str(row["course_id"]),
@@ -145,17 +162,25 @@ def get_course_detail(db: Session, current: CurrentSession, course_id: str) -> C
             totalDurationSec=int(row["total_duration_sec"] or 0),
             learnerCount=int(row["learner_count"] or 0),
             averageRating=None if row["average_rating"] is None else float(row["average_rating"]),
-            reviewCount=int(row["review_count"] or 0),
+            ratingCount=int(row["rating_count"] or 0),
             publishedAt=published_at,
         ),
         learning=learning_summary(row),
         chapters=_directory(db, course_id, current.user.id),
-        quiz=None,
+        quiz=quiz,
         learningAssist=assist_data(str(row["sensitivity"]), row["assist_status"]),
         viewerCapabilities=ViewerCapabilities(
             canLearn=True,
-            canReview="review:create" in permissions,
-            canTakeQuiz=False,
+            canRate="review:create" in permissions,
+            canComment="review:create" in permissions,
+            canReplyComments=(
+                "review:create" in permissions
+                or (
+                    "course:reply:own" in permissions
+                    and current.user.id == str(row["lecturer_id"])
+                )
+            ),
+            canTakeQuiz=quiz is not None and "quiz:take" in permissions,
             canManageCourse=manageable,
         ),
     )

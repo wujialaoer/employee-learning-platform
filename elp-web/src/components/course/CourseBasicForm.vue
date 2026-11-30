@@ -88,39 +88,41 @@ async function submit(): Promise<void> {
 
 <template>
   <el-form label-position="top" @submit.prevent="submit">
-    <el-form-item label="课程标题" :error="errors.title">
-      <el-input
-        id="course-title"
-        ref="titleInput"
-        :model-value="modelValue.title"
-        name="title"
-        :maxlength="TITLE_MAX_LENGTH"
-        placeholder="请输入课程标题"
-        :disabled="submitting"
-        @input="updateField('title', $event)"
-      />
-    </el-form-item>
-
-    <el-form-item label="课程分类" :error="errors.categoryId">
-      <el-select
-        id="course-category"
-        ref="categoryInput"
-        :model-value="modelValue.categoryId"
-        name="categoryId"
-        placeholder="请选择课程分类"
-        :disabled="submitting"
-        class="full-width"
-        @change="updateField('categoryId', $event)"
-      >
-        <el-option
-          v-for="category in categories"
-          :key="category.id"
-          :label="`${category.name}${category.enabled ? '' : '（已停用）'}`"
-          :value="category.id"
-          :disabled="!category.enabled && category.id !== modelValue.categoryId"
+    <div class="form-row">
+      <el-form-item label="课程标题" :error="errors.title">
+        <el-input
+          id="course-title"
+          ref="titleInput"
+          :model-value="modelValue.title"
+          name="title"
+          :maxlength="TITLE_MAX_LENGTH"
+          placeholder="请输入课程标题"
+          :disabled="submitting"
+          @input="updateField('title', $event)"
         />
-      </el-select>
-    </el-form-item>
+      </el-form-item>
+
+      <el-form-item label="课程分类" :error="errors.categoryId">
+        <el-select
+          id="course-category"
+          ref="categoryInput"
+          :model-value="modelValue.categoryId"
+          name="categoryId"
+          placeholder="请选择课程分类"
+          :disabled="submitting"
+          class="full-width"
+          @change="updateField('categoryId', $event)"
+        >
+          <el-option
+            v-for="category in categories"
+            :key="category.id"
+            :label="`${category.name}${category.enabled ? '' : '（已停用）'}`"
+            :value="category.id"
+            :disabled="!category.enabled && category.id !== modelValue.categoryId"
+          />
+        </el-select>
+      </el-form-item>
+    </div>
 
     <el-form-item label="课程简介" :error="errors.summary">
       <el-input
@@ -173,12 +175,30 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
+  gap: 18px;
+}
+
 .full-width {
   width: 100%;
 }
 
 .form-error {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
   color: #b91c1c;
-  font-size: 14px;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .form-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
 </style>

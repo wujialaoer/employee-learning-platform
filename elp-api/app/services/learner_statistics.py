@@ -36,6 +36,7 @@ def get_learner_statistics(
     if learner is None:
         raise AuthError(404, "NOT_FOUND", "Learner not found")
 
+    role_cte, role_params = scoped_courses(scope, StatisticsQuery())
     scope_query = StatisticsQuery(course_id=query.course_id, category_id=query.category_id)
     cte, params = scoped_courses(scope, scope_query)
     params["user_id"] = user_id
@@ -49,11 +50,11 @@ def get_learner_statistics(
     if scope.mode == "OWN_COURSES":
         common_course = db.scalar(
             text(
-                cte + " SELECT clr.id FROM course_learning_records clr"
+                role_cte + " SELECT clr.id FROM course_learning_records clr"
                 " JOIN scoped_courses s ON s.id=clr.course_id"
                 " WHERE clr.user_id=:user_id LIMIT 1"
             ),
-            params,
+            {**role_params, "user_id": user_id},
         )
         if common_course is None:
             raise AuthError(404, "NOT_FOUND", "Learner has no visible course records")
@@ -144,4 +145,4 @@ def _record(row: Any) -> LearnerCourseRecord:
 def _utc(value: object) -> datetime | None:
     if not isinstance(value, datetime):
         return None
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

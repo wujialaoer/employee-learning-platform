@@ -86,8 +86,8 @@ BEGIN
     SET failure_message = CONCAT('ASSERT_FAILED table_count: expected 26, got ', table_count);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = failure_message;
   END IF;
-  IF column_count <> 250 THEN
-    SET failure_message = CONCAT('ASSERT_FAILED column_count: expected 250, got ', column_count);
+  IF column_count <> 248 THEN
+    SET failure_message = CONCAT('ASSERT_FAILED column_count: expected 248, got ', column_count);
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = failure_message;
   END IF;
   IF trigger_count <> 52 THEN

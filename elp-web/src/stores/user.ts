@@ -1,9 +1,14 @@
 import { defineStore } from 'pinia'
 
-import { clearAuthMemory, getSessionExpiresAt, toUserSummary } from '@/api/auth/auth'
+import {
+  clearAuthMemory,
+  getSessionExpiresAt,
+  isSessionLost,
+  markSessionEstablished,
+  toUserSummary,
+} from '@/api/auth/auth'
 import type { AccountStatus, AuthUserData } from '@/api/auth/types'
 import {
-  ApiError,
   apiClient,
   clearUserScopedBrowserState,
   setCsrfToken,
@@ -52,6 +57,21 @@ export type RestoreSessionResult =
 
 const ME_PATH = '/users/me'
 
+interface RestoreOperation {
+  promise: Promise<RestoreSessionResult>
+  controller: AbortController
+}
+
+/** 每个 Store 实例只允许一个进行中的会话恢复请求。 */
+const restoreOperations = new WeakMap<object, RestoreOperation>()
+
+function abortRestoreOperation(store: object): void {
+  const operation = restoreOperations.get(store)
+  if (!operation) return
+  operation.controller.abort()
+  restoreOperations.delete(store)
+}
+
 /**
  * 用户会话 Store：只保存在内存，不落任何本地存储（AGENTS.md §5.4）。
  * CSRF Token 写入 Store 的同时必须同步统一 API 客户端，保证写请求头一致。
@@ -66,6 +86,8 @@ export const useUserStore = defineStore('user', {
     sessionExpiresAt: '',
     /** 是否已经通过 `GET /users/me` 或登录建立服务端确认的会话。 */
     sessionRestored: false,
+    /** 每次建立、轮换或清理会话时推进，用于否决迟到的认证响应。 */
+    sessionGeneration: 0,
   }),
   getters: {
     isAuthenticated: (state) => state.user !== null && state.status !== 'DISABLED',
@@ -75,6 +97,9 @@ export const useUserStore = defineStore('user', {
   },
   actions: {
     setSession(payload: SessionPayload): void {
+      this.sessionGeneration += 1
+      abortRestoreOperation(this)
+      markSessionEstablished()
       this.user = payload.user
       this.csrfToken = payload.csrfToken
       this.status = payload.user.status ?? 'ENABLED'
@@ -88,6 +113,8 @@ export const useUserStore = defineStore('user', {
     },
 
     clearSession(): void {
+      this.sessionGeneration += 1
+      abortRestoreOperation(this)
       this.user = null
       this.csrfToken = ''
       this.status = 'ENABLED'
@@ -117,48 +144,75 @@ export const useUserStore = defineStore('user', {
 
     /**
      * 刷新/深链时恢复服务端会话（API §6.3、前端 §4.6）。
-     * - `force=true` 时即使已有会话也重新拉取；
-     * - 成功后把 `user/status/sessionExpiresAt/homePath` 写入 Store，并把 `csrfToken`
-     *   同步到 Store 与统一 API 客户端（只存内存）；
-     * - 任何失败（含 `ACCOUNT_DISABLED` 防御性检查、响应缺少 `csrfToken` 或
-     *   `permissions`）都清理会话并返回稳定结果码，不回显令牌或响应内容。
+     * - 同一 Store 的并发恢复请求 single-flight，并可被会话清理中止；
+     * - 只有 401 或明确认证失效码才清理会话；
+     * - 5xx/429/网络错误保留内存与学习域数据，交给路由进入重试页。
      */
     async restoreSession(force = false): Promise<RestoreSessionResult> {
-      if (!force && this.user && this.sessionRestored) {
-        return { status: 'authenticated', user: this.user }
+      if (!force && this.isAuthenticated && this.sessionRestored) {
+        return { status: 'authenticated', user: this.user as UserSummary }
       }
+
+      const existing = restoreOperations.get(this)
+      if (existing) return existing.promise
+
+      const generation = this.sessionGeneration
+      const controller = new AbortController()
+      const currentResult = (): RestoreSessionResult =>
+        this.isAuthenticated && this.user
+          ? { status: 'authenticated', user: this.user }
+          : { status: 'unauthenticated' }
+
+      const promise = (async () => {
+        try {
+          const response = await apiClient.get<ApiEnvelope<CurrentUserData>>(ME_PATH, {
+            signal: controller.signal,
+          })
+          if (generation !== this.sessionGeneration || controller.signal.aborted) {
+            return currentResult()
+          }
+
+          const data = response.data?.data
+          if (
+            !data ||
+            !Array.isArray(data.permissions) ||
+            typeof data.csrfToken !== 'string' ||
+            data.csrfToken.length === 0
+          ) {
+            this.clearSession()
+            return { status: 'error', code: 'INVALID_RESPONSE' }
+          }
+          if (data.status === 'DISABLED') {
+            this.clearSession()
+            return { status: 'error', code: 'ACCOUNT_DISABLED' }
+          }
+
+          const user: UserSummary = { ...toUserSummary(data, data.homePath), status: data.status }
+          this.setSession({
+            user,
+            csrfToken: data.csrfToken,
+            sessionExpiresAt: data.sessionExpiresAt,
+          })
+          return { status: 'authenticated', user }
+        } catch (error) {
+          if (generation !== this.sessionGeneration || controller.signal.aborted) {
+            return currentResult()
+          }
+          if (isSessionLost(error)) {
+            this.clearSession()
+            return { status: 'unauthenticated' }
+          }
+          return { status: 'error', code: 'NETWORK_ERROR' }
+        }
+      })()
+
+      restoreOperations.set(this, { promise, controller })
       try {
-        const response = await apiClient.get<ApiEnvelope<CurrentUserData>>(ME_PATH)
-        const data = response.data?.data
-        if (
-          !data ||
-          !Array.isArray(data.permissions) ||
-          typeof data.csrfToken !== 'string' ||
-          data.csrfToken.length === 0
-        ) {
-          this.clearSession()
-          return { status: 'error', code: 'INVALID_RESPONSE' }
+        return await promise
+      } finally {
+        if (restoreOperations.get(this)?.promise === promise) {
+          restoreOperations.delete(this)
         }
-        if (data.status === 'DISABLED') {
-          this.clearSession()
-          return { status: 'error', code: 'ACCOUNT_DISABLED' }
-        }
-        const user: UserSummary = { ...toUserSummary(data, data.homePath), status: data.status }
-        this.setSession({
-          user,
-          csrfToken: data.csrfToken,
-          sessionExpiresAt: data.sessionExpiresAt,
-        })
-        return { status: 'authenticated', user }
-      } catch (error) {
-        if (error instanceof ApiError) {
-          // 服务端已给出业务错误：会话在服务端无效，清理后按未登录处理。
-          this.clearSession()
-          return { status: 'unauthenticated' }
-        }
-        // 网络错误/超时/5xx：会话 Cookie 仍然有效，不清理内存与浏览器域状态，
-        // 交由路由守卫进入 /network-error 重试（前端规划 §12.1）。
-        return { status: 'error', code: 'NETWORK_ERROR' }
       }
     },
   },

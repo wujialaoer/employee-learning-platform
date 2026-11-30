@@ -18,6 +18,9 @@ BEGIN
   IF NEW.status IN ('PENDING_REVIEW','PUBLISHED') AND (
     NEW.cover_status NOT IN ('READY','PLACEHOLDER')
     OR NOT EXISTS (
+      SELECT 1 FROM course_categories WHERE id = NEW.category_id AND enabled = 1
+    )
+    OR NOT EXISTS (
       SELECT 1 FROM course_chapters WHERE course_id = NEW.id AND enabled = 1
     )
     OR EXISTS (
@@ -31,7 +34,7 @@ BEGIN
     OR EXISTS (
       SELECT 1 FROM videos v
       JOIN course_chapters ch ON ch.id = v.chapter_id
-      WHERE ch.course_id = NEW.id AND v.enabled = 1
+      WHERE ch.course_id = NEW.id AND ch.enabled = 1 AND v.enabled = 1
         AND v.status IN ('UPLOADING','PROCESSING','FAILED')
     )
   ) THEN
@@ -511,6 +514,12 @@ FOR EACH ROW
 BEGIN
   DECLARE content_changed TINYINT(1) DEFAULT 0;
 
+  IF NEW.category_id <> OLD.category_id AND NOT EXISTS (
+    SELECT 1 FROM course_categories WHERE id = NEW.category_id AND enabled = 1
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'COURSE_NOT_READY';
+  END IF;
+
   IF NEW.status IN ('PENDING_REVIEW','PUBLISHED') AND (
     NEW.cover_status NOT IN ('READY','PLACEHOLDER')
     OR NOT EXISTS (
@@ -527,7 +536,7 @@ BEGIN
     OR EXISTS (
       SELECT 1 FROM videos v
       JOIN course_chapters ch ON ch.id = v.chapter_id
-      WHERE ch.course_id = NEW.id AND v.enabled = 1
+      WHERE ch.course_id = NEW.id AND ch.enabled = 1 AND v.enabled = 1
         AND v.status IN ('UPLOADING','PROCESSING','FAILED')
     )
   ) THEN
@@ -746,25 +755,41 @@ BEGIN
   END IF;
 END$$
 
-DROP TRIGGER IF EXISTS trg_review_replies_owner_bi$$
+DROP TRIGGER IF EXISTS trg_course_comments_reply_owner_bi$$
 
-CREATE TRIGGER trg_review_replies_owner_bi
-BEFORE INSERT ON review_replies
+CREATE TRIGGER trg_course_comments_reply_owner_bi
+BEFORE INSERT ON course_comments
 FOR EACH ROW
 BEGIN
-  IF (SELECT c.lecturer_id FROM course_reviews r JOIN courses c ON c.id = r.course_id WHERE r.id = NEW.review_id) <> NEW.lecturer_id THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'REPLY_OWNER_MISMATCH';
+  IF NEW.parent_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM course_comments parent
+      JOIN courses c ON c.id = parent.course_id
+      WHERE parent.id = NEW.parent_id AND parent.parent_id IS NULL
+        AND parent.course_id = NEW.course_id
+        AND (c.lecturer_id = NEW.user_id OR parent.user_id = NEW.user_id)
+    ) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'REPLY_OWNER_MISMATCH';
+    END IF;
   END IF;
 END$$
 
-DROP TRIGGER IF EXISTS trg_review_replies_owner_bu$$
+DROP TRIGGER IF EXISTS trg_course_comments_reply_owner_bu$$
 
-CREATE TRIGGER trg_review_replies_owner_bu
-BEFORE UPDATE ON review_replies
+CREATE TRIGGER trg_course_comments_reply_owner_bu
+BEFORE UPDATE ON course_comments
 FOR EACH ROW
 BEGIN
-  IF (SELECT c.lecturer_id FROM course_reviews r JOIN courses c ON c.id = r.course_id WHERE r.id = NEW.review_id) <> NEW.lecturer_id THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'REPLY_OWNER_MISMATCH';
+  IF NEW.parent_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM course_comments parent
+      JOIN courses c ON c.id = parent.course_id
+      WHERE parent.id = NEW.parent_id AND parent.parent_id IS NULL
+        AND parent.course_id = NEW.course_id
+        AND (c.lecturer_id = NEW.user_id OR parent.user_id = NEW.user_id)
+    ) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'REPLY_OWNER_MISMATCH';
+    END IF;
   END IF;
 END$$
 
@@ -1152,19 +1177,19 @@ BEGIN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'AUDIT_RECORD_APPEND_ONLY';
 END$$
 
-DROP TRIGGER IF EXISTS trg_review_moderation_append_only_bu$$
+DROP TRIGGER IF EXISTS trg_course_comment_moderation_append_only_bu$$
 
-CREATE TRIGGER trg_review_moderation_append_only_bu
-BEFORE UPDATE ON review_moderation_records
+CREATE TRIGGER trg_course_comment_moderation_append_only_bu
+BEFORE UPDATE ON course_comment_moderation_records
 FOR EACH ROW
 BEGIN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'AUDIT_RECORD_APPEND_ONLY';
 END$$
 
-DROP TRIGGER IF EXISTS trg_review_moderation_append_only_bd$$
+DROP TRIGGER IF EXISTS trg_course_comment_moderation_append_only_bd$$
 
-CREATE TRIGGER trg_review_moderation_append_only_bd
-BEFORE DELETE ON review_moderation_records
+CREATE TRIGGER trg_course_comment_moderation_append_only_bd
+BEFORE DELETE ON course_comment_moderation_records
 FOR EACH ROW
 BEGIN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'AUDIT_RECORD_APPEND_ONLY';

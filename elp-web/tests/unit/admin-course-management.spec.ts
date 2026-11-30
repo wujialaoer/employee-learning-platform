@@ -6,6 +6,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiClient } from '@/api/client'
+import { decideCourseAudit, submitOfflineCourse } from '@/api/admin/course-audit'
+import type { CourseDetailData } from '@/api/management/types'
 import AllCoursesView from '@/pages/admin/AllCoursesView.vue'
 import CategoriesView from '@/pages/admin/CategoriesView.vue'
 import CourseAuditView from '@/pages/admin/CourseAuditView.vue'
@@ -43,6 +45,12 @@ const PREVIEW = {
   submittedAt: '2026-11-28T00:00:00Z',
   reviewedAt: null,
   publishedAt: null,
+}
+const DETAIL: CourseDetailData = {
+  ...PREVIEW,
+  quiz: null,
+  createdAt: '2026-11-27T00:00:00Z',
+  updatedAt: '2026-11-28T00:00:00Z',
 }
 const COURSE = {
   courseId: 'course-1', courseTitle: '审核课程', status: 'PUBLISHED', sensitivity: 'NORMAL',
@@ -112,6 +120,30 @@ afterEach(() => {
 })
 
 describe('admin course audit management', () => {
+  it('uses management course details for audit decisions and offline submissions', async () => {
+    mock.onPost(DECISION_URL).reply(200, ok(DETAIL))
+    mock.onPost(`${COURSES_URL}/course-1/submit`).reply(200, ok(DETAIL))
+
+    const decided: CourseDetailData = await decideCourseAudit(
+      'course-1',
+      { action: 'APPROVE', reason: '', version: 2 },
+      'decision-key',
+    )
+    const submitted: CourseDetailData = await submitOfflineCourse('course-1', 2, 'submit-key')
+
+    expect(decided.createdAt).toBe('2026-11-27T00:00:00Z')
+    expect(decided.quiz).toBeNull()
+    expect(submitted.updatedAt).toBe('2026-11-28T00:00:00Z')
+    expect(JSON.parse(String(mock.history.post[0]?.data))).toEqual({
+      action: 'APPROVE',
+      reason: '',
+      version: 2,
+    })
+    expect(JSON.parse(String(mock.history.post[1]?.data))).toEqual({ version: 2 })
+    expect((mock.history.post[0]?.headers as Record<string, unknown>)['Idempotency-Key']).toBe('decision-key')
+    expect((mock.history.post[1]?.headers as Record<string, unknown>)['Idempotency-Key']).toBe('submit-key')
+  })
+
   it('requires rejection reason and confirmation, then sends current version and idempotency key', async () => {
     const rejected = { ...PREVIEW, status: 'REJECTED', rejectionReason: '补充视频', reviewedAt: '2026-11-28T00:01:00Z' }
     mock.onGet(AUDIT_URL).replyOnce(200, ok(PREVIEW))

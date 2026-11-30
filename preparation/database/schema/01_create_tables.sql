@@ -320,11 +320,26 @@ CREATE TABLE IF NOT EXISTS progress_events (
   CONSTRAINT ck_progress_events_delta CHECK (watched_delta_sec >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE IF NOT EXISTS course_reviews (
+CREATE TABLE IF NOT EXISTS course_ratings (
   id CHAR(36) NOT NULL,
   course_id CHAR(36) NOT NULL,
   user_id CHAR(36) NOT NULL,
   rating TINYINT UNSIGNED NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_course_ratings_user_course (user_id, course_id),
+  KEY idx_course_ratings_course_time (course_id, created_at, id),
+  KEY idx_course_ratings_user_time (user_id, created_at),
+  CONSTRAINT fk_course_ratings_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_course_ratings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT ck_course_ratings_rating CHECK (rating BETWEEN 1 AND 10)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS course_comments (
+  id CHAR(36) NOT NULL,
+  course_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  parent_id CHAR(36) NULL,
   content TEXT NOT NULL,
   moderation_status ENUM('VISIBLE','HIDDEN') NOT NULL DEFAULT 'VISIBLE',
   moderation_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -332,45 +347,29 @@ CREATE TABLE IF NOT EXISTS course_reviews (
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
-  UNIQUE KEY uk_course_reviews_user_course (user_id, course_id),
-  KEY idx_course_reviews_public (course_id, moderation_status, created_at, id),
-  KEY idx_course_reviews_user_time (user_id, created_at),
-  CONSTRAINT fk_course_reviews_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_course_reviews_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT ck_course_reviews_rating CHECK (rating BETWEEN 1 AND 5),
-  CONSTRAINT ck_course_reviews_content CHECK (CHAR_LENGTH(TRIM(content)) BETWEEN 1 AND 500)
+  KEY idx_course_comments_public (course_id, parent_id, moderation_status, created_at, id),
+  KEY idx_course_comments_user_time (user_id, created_at),
+  KEY idx_course_comments_parent_time (parent_id, created_at, id),
+  CONSTRAINT fk_course_comments_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_course_comments_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_course_comments_parent FOREIGN KEY (parent_id) REFERENCES course_comments(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT ck_course_comments_content CHECK (CHAR_LENGTH(TRIM(content)) BETWEEN 1 AND 1000)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE IF NOT EXISTS review_replies (
+CREATE TABLE IF NOT EXISTS course_comment_moderation_records (
   id CHAR(36) NOT NULL,
-  review_id CHAR(36) NOT NULL,
-  lecturer_id CHAR(36) NOT NULL,
-  content TEXT NOT NULL,
-  version BIGINT UNSIGNED NOT NULL DEFAULT 0,
-  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_review_replies_review (review_id),
-  KEY idx_review_replies_lecturer_time (lecturer_id, updated_at),
-  CONSTRAINT fk_review_replies_review FOREIGN KEY (review_id) REFERENCES course_reviews(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_review_replies_lecturer FOREIGN KEY (lecturer_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT ck_review_replies_content CHECK (CHAR_LENGTH(TRIM(content)) BETWEEN 1 AND 1000)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-CREATE TABLE IF NOT EXISTS review_moderation_records (
-  id CHAR(36) NOT NULL,
-  review_id CHAR(36) NOT NULL,
+  comment_id CHAR(36) NOT NULL,
   operator_id CHAR(36) NOT NULL,
   action ENUM('HIDE','RESTORE') NOT NULL,
   reason VARCHAR(1000) NOT NULL,
   request_id VARCHAR(64) NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
-  KEY idx_review_moderation_review_time (review_id, created_at, id),
-  KEY idx_review_moderation_operator_time (operator_id, created_at),
-  CONSTRAINT fk_review_moderation_review FOREIGN KEY (review_id) REFERENCES course_reviews(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_review_moderation_operator FOREIGN KEY (operator_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT ck_review_moderation_reason CHECK (CHAR_LENGTH(TRIM(reason)) BETWEEN 1 AND 1000)
+  KEY idx_course_comment_moderation_comment_time (comment_id, created_at, id),
+  KEY idx_course_comment_moderation_operator_time (operator_id, created_at),
+  CONSTRAINT fk_course_comment_moderation_comment FOREIGN KEY (comment_id) REFERENCES course_comments(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_course_comment_moderation_operator FOREIGN KEY (operator_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT ck_course_comment_moderation_reason CHECK (CHAR_LENGTH(TRIM(reason)) BETWEEN 1 AND 1000)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS quizzes (

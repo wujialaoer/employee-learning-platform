@@ -75,7 +75,7 @@ onMounted(() => {
   <el-drawer
     :model-value="modelValue"
     title="课程学员明细"
-    :size="860"
+    :size="'min(860px, 94vw)'"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <p class="course-title">{{ courseTitle }}</p>
@@ -117,8 +117,55 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.course-title { margin: 0 0 16px; font-weight: 600; }
-.filters { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 10px; margin-bottom: 16px; }
-.error { color: #b91c1c; }
-@media (max-width: 700px) { .filters { grid-template-columns: 1fr; } }
+.course-title {
+  margin: 0 0 16px;
+  color: var(--elp-navy, #101d3f);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px auto;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 12px;
+  background: var(--elp-surface-soft, #f8fafc);
+}
+
+.error {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+.filters + p[role='status'] {
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
+}
+
+:deep(.el-table) {
+  overflow: hidden;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 11px;
+}
+
+:deep(.el-pagination) {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+@media (max-width: 700px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

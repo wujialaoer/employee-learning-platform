@@ -6,6 +6,12 @@ import { getVideoStatus } from '@/api/media/status'
 import type { CourseVideoItem } from '@/api/management/types'
 
 const props = defineProps<{ courseId: string; videoId: string }>()
+const statusLabels: Record<string, string> = {
+  UPLOADING: '上传中',
+  PROCESSING: '处理中',
+  READY: '已就绪',
+  FAILED: '处理失败',
+}
 const video = ref<CourseVideoItem | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
@@ -59,7 +65,9 @@ onBeforeUnmount(() => {
 <template>
   <section class="processing-status" aria-live="polite">
     <p v-if="loading && !video">正在读取视频处理状态……</p>
-    <p v-else-if="video">状态：{{ video.status }}</p>
+    <p v-else-if="video">
+      状态：<span class="status-pill" :class="`status-pill--${video.status.toLowerCase()}`">{{ statusLabels[video.status] ?? video.status }}<span class="sr-only">{{ video.status }}</span></span>
+    </p>
     <p v-if="video?.failureReason" class="error" role="alert">{{ video.failureReason }}</p>
     <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
 
@@ -70,53 +78,102 @@ onBeforeUnmount(() => {
       <div><dt>宽高</dt><dd>{{ video.width && video.height ? `${video.width}×${video.height}` : '—' }}</dd></div>
     </dl>
 
-    <button v-if="errorMessage || video?.status === 'FAILED'" type="button" @click="retry">重新查询</button>
+    <button v-if="errorMessage || video?.status === 'FAILED'" class="retry" type="button" @click="retry">重新查询</button>
   </section>
 </template>
 
 <style scoped>
 .processing-status {
   display: grid;
-  gap: 6px;
-  margin-top: 8px;
-  color: #6b7280;
-  font-size: 13px;
+  gap: 7px;
+  min-width: 0;
+  color: var(--elp-muted, #64748b);
+  font-size: 11px;
 }
 
 .processing-status p {
   margin: 0;
+  line-height: 1.6;
 }
 
 .error {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #fef2f2;
   color: #b91c1c;
 }
 
 .metadata {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
   margin: 0;
 }
 
 .metadata div {
-  display: flex;
-  gap: 4px;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
 .metadata dt {
-  font-weight: 600;
+  color: #94a3b8;
+  font-size: 10px;
 }
 
 .metadata dd {
   margin: 0;
+  overflow: hidden;
+  color: #475569;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-button {
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.status-pill--processing {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status-pill--ready {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status-pill--failed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.retry {
   justify-self: start;
   padding: 6px 10px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 8px;
+  background: var(--elp-surface, #fff);
+  color: var(--elp-primary-dark, #1d4ed8);
+  font-size: 11px;
   cursor: pointer;
+}
+
+.retry:hover {
+  border-color: #93c5fd;
+  background: var(--elp-primary-soft, #eff6ff);
+}
+
+.retry:focus-visible {
+  outline: 3px solid rgb(37 99 235 / 20%);
+  outline-offset: 2px;
 }
 </style>

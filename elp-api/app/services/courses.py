@@ -81,6 +81,7 @@ IDEMPOTENCY_KEY_MAX_LENGTH = 128
 IDEMPOTENCY_RETENTION = timedelta(hours=24)
 RECENT_COURSE_LIMIT = 5
 AUDIT_RECORD_LIMIT = 50
+COURSE_CREATE_DEADLOCK_ATTEMPTS = 3
 
 # 列表与详情共用同一读取模型：课程作者字段 + 分类/讲师引用 + §9.3 聚合数量。
 # 数量字段是计数，不是完成百分比（AGENTS §4.4）。
@@ -166,7 +167,7 @@ SELECT COUNT(*) AS course_count,
         )
         pending_reply = self._row(
             "SELECT COUNT(*) AS pending_reply_count"
-            " FROM v_lecturer_pending_replies WHERE lecturer_id = :scope_lecturer_id",
+            " FROM v_lecturer_pending_comment_replies WHERE lecturer_id = :scope_lecturer_id",
             {"scope_lecturer_id": access.user_id},
         )
         rows = self._rows(
@@ -293,9 +294,9 @@ SELECT COUNT(*) AS course_count,
         summary = _validated_text(
             "summary", payload.summary, SUMMARY_MIN_LENGTH, SUMMARY_MAX_LENGTH
         )
-        lecturer_id = self._resolve_lecturer(current, access, payload.lecturerId)
-        self._require_usable_category(payload.categoryId, keeping=None)
-
+        # 幂等重放必须先于分类/讲师当前状态校验：首次响应创建后，即使分类停用、
+        # 目标讲师停用，相同请求仍应返回首次 201 快照而不是新的 400。
+        lecturer_id = _lecturer_id_for_request(current, access, payload.lecturerId)
         fingerprint = _request_fingerprint(
             {
                 "title": title,
@@ -306,65 +307,85 @@ SELECT COUNT(*) AS course_count,
             }
         )
         user_id = current.user.id
-        replayed = self._replay_or_conflict(user_id, key, fingerprint)
-        if replayed is not None:
-            return replayed
 
-        created_at = utc_now()
-        course = Course(
-            id=str(uuid4()),
-            lecturer_id=lecturer_id,
-            category_id=payload.categoryId,
-            title=title,
-            summary=summary,
-            status="DRAFT",
-            sensitivity=payload.sensitivity,
-            approved_version=None,
-            version=0,
-            cover_status="PENDING",
-            cover_object_key=None,
-            source_video_id=None,
-            submitted_at=None,
-            reviewed_at=None,
-            rejection_reason=None,
-            published_at=None,
-            created_at=created_at,
-            updated_at=created_at,
-        )
-        try:
-            self.db.add(course)
-            self.db.flush()
-            self._write_operation_log(
-                operator_id=user_id,
-                action="COURSE_CREATE",
-                target_id=course.id,
-                detail={
-                    "version": int(course.version),
-                    "status": "DRAFT",
-                    "categoryId": payload.categoryId,
-                    "lecturerId": lecturer_id,
-                    "sensitivity": payload.sensitivity,
-                },
-                request_id=request_id,
-            )
-            detail = self._detail(course.id, access)
-            self._store_idempotency(
-                user_id=user_id,
-                key=key,
-                fingerprint=fingerprint,
-                detail=detail,
-                http_status=201,
-                created_at=created_at,
-            )
-            # 提交也在同一映射保护内：延迟到提交阶段的数据库错误同样不得泄漏 SQL。
-            self.db.commit()
-        except DBAPIError as exc:
-            self.db.rollback()
-            recovered = self._recover_concurrent_claim(exc, user_id, key, fingerprint)
-            if recovered is not None:
-                return recovered
-            raise _mapped_or_original(exc) from exc
-        return CourseWriteResult(detail=detail, replayed=False, http_status=201)
+        for attempt in range(COURSE_CREATE_DEADLOCK_ATTEMPTS):
+            try:
+                replayed = self._replay_or_conflict(user_id, key, fingerprint)
+                if replayed is not None:
+                    return replayed
+                if access.is_administrator:
+                    self._require_usable_lecturer(lecturer_id)
+                self._require_usable_category(payload.categoryId, keeping=None)
+
+                created_at = utc_now()
+                course = Course(
+                    id=str(uuid4()),
+                    lecturer_id=lecturer_id,
+                    category_id=payload.categoryId,
+                    title=title,
+                    summary=summary,
+                    status="DRAFT",
+                    sensitivity=payload.sensitivity,
+                    approved_version=None,
+                    version=0,
+                    cover_status="PENDING",
+                    cover_object_key=None,
+                    source_video_id=None,
+                    submitted_at=None,
+                    reviewed_at=None,
+                    rejection_reason=None,
+                    published_at=None,
+                    created_at=created_at,
+                    updated_at=created_at,
+                )
+                self.db.add(course)
+                self.db.flush()
+                self._write_operation_log(
+                    operator_id=user_id,
+                    action="COURSE_CREATE",
+                    target_id=course.id,
+                    detail={
+                        "version": int(course.version),
+                        "status": "DRAFT",
+                        "categoryId": payload.categoryId,
+                        "lecturerId": lecturer_id,
+                        "sensitivity": payload.sensitivity,
+                    },
+                    request_id=request_id,
+                )
+                detail = self._detail(course.id, access)
+                self._store_idempotency(
+                    user_id=user_id,
+                    key=key,
+                    fingerprint=fingerprint,
+                    detail=detail,
+                    http_status=201,
+                    created_at=created_at,
+                )
+                # 提交也在同一映射保护内：延迟到提交阶段的数据库错误同样不得泄漏 SQL。
+                self.db.commit()
+            except DBAPIError as exc:
+                self.db.rollback()
+                if _is_deadlock(exc):
+                    # 1213 会回滚整个事务。先用当前读重查幂等结果：若并发请求已提交，
+                    # 直接返回首次快照；否则在有界次数内重试完整创建事务。
+                    try:
+                        recovered = self._replay_or_conflict(user_id, key, fingerprint)
+                    except DBAPIError as replay_exc:
+                        if attempt + 1 < COURSE_CREATE_DEADLOCK_ATTEMPTS:
+                            continue
+                        raise _mapped_or_original(replay_exc) from replay_exc
+                    if recovered is not None:
+                        return recovered
+                    if attempt + 1 < COURSE_CREATE_DEADLOCK_ATTEMPTS:
+                        continue
+                recovered = self._recover_concurrent_claim(exc, user_id, key, fingerprint)
+                if recovered is not None:
+                    return recovered
+                raise _mapped_or_original(exc) from exc
+            return CourseWriteResult(detail=detail, replayed=False, http_status=201)
+
+        raise AuthError(500, "INTERNAL_ERROR", "Course creation retry exhausted")
 
     def update(
         self,
@@ -440,7 +461,7 @@ SELECT COUNT(*) AS course_count,
 
         try:
             self.db.flush()
-            if "sensitivity" in changed and next_sensitivity == "NORMAL":
+            if next_sensitivity == "NORMAL":
                 schedule_refresh_jobs(self.db, course.id)
             if audit_required:
                 self._write_audit_record(
@@ -727,14 +748,7 @@ UPDATE media_jobs
 
     def _require_usable_category(self, category_id: str, *, keeping: str | None) -> None:
         """分类必须存在；新建或改选必须落在启用分类上（保留原停用分类除外）。"""
-        row = (
-            self.db.execute(
-                text("SELECT id, name, enabled FROM course_categories WHERE id = :category_id"),
-                {"category_id": category_id},
-            )
-            .mappings()
-            .first()
-        )
+        row = lock_category_row(self.db, category_id)
         if row is None:
             raise validation_error("categoryId", "Category does not exist")
         if not _bool(row["enabled"]) and category_id != keeping:
@@ -743,11 +757,12 @@ UPDATE media_jobs
     def _resolve_lecturer(
         self, current: CurrentSession, access: CourseAccess, requested: str | None
     ) -> str:
-        """讲师请求由服务端强制当前用户；管理员可指定具备讲师角色的启用账号。"""
-        if not access.is_administrator:
-            return current.user.id
-        if requested is None:
-            raise validation_error("lecturerId", "Administrator must assign a lecturer")
+        """规范化管理员指定的讲师，并校验账号当前可用状态。"""
+        lecturer_id = _lecturer_id_for_request(current, access, requested)
+        self._require_usable_lecturer(lecturer_id)
+        return lecturer_id
+
+    def _require_usable_lecturer(self, lecturer_id: str) -> None:
         row = (
             self.db.execute(
                 text(
@@ -757,7 +772,7 @@ UPDATE media_jobs
                     "          WHERE ur.user_id = u.id AND r.code = 'lecturer') AS is_lecturer"
                     " FROM users u WHERE u.id = :lecturer_id"
                 ),
-                {"lecturer_id": requested},
+                {"lecturer_id": lecturer_id},
             )
             .mappings()
             .first()
@@ -768,7 +783,6 @@ UPDATE media_jobs
             raise validation_error("lecturerId", "Lecturer account is disabled")
         if not _bool(row["is_lecturer"]):
             raise validation_error("lecturerId", "Target user is not a lecturer")
-        return requested
 
     def _replay_or_conflict(
         self, user_id: str, key: str, fingerprint: str
@@ -926,6 +940,33 @@ VALUES (:id, :course_id, :operator_id, 'EDIT', :from_status, :to_status, NULL,
         )
 
 
+def lock_category_row(db: Session, category_id: str) -> Mapping[str, Any] | None:
+    """以当前读锁定分类行，避免提交/审核沿用 REPEATABLE READ 旧快照。
+
+    MariaDB 在行已随并发事务变化时可能对锁定读返回 1020；该错误只回滚当前语句，
+    重试一次即可取得最新版本并继续持有共享锁。
+    """
+    for attempt in range(2):
+        try:
+            return cast(
+                "Mapping[str, Any] | None",
+                db.execute(
+                    text(
+                        "SELECT id, name, enabled FROM course_categories"
+                        " WHERE id = :category_id LOCK IN SHARE MODE"
+                    ),
+                    {"category_id": category_id},
+                )
+                .mappings()
+                .first(),
+            )
+        except DBAPIError as exc:
+            if attempt == 0 and _is_record_changed(exc):
+                continue
+            raise
+    return None
+
+
 def run_mapped_write(db: Session, statement: str, params: dict[str, Any]) -> int:
     """执行一条参数化写语句，并把数据库 SIGNAL/CHECK 映射为 §16 业务错误。
 
@@ -956,6 +997,17 @@ def _count_sql(clauses: list[str]) -> str:
         " JOIN course_categories category ON category.id = c.category_id"
     )
     return _filtered_sql(base, clauses, "")
+
+
+def _lecturer_id_for_request(
+    current: CurrentSession, access: CourseAccess, requested: str | None
+) -> str:
+    """只规范化请求中的讲师归属，不读取或校验讲师当前状态。"""
+    if not access.is_administrator:
+        return current.user.id
+    if requested is None:
+        raise validation_error("lecturerId", "Administrator must assign a lecturer")
+    return requested
 
 
 def _require_idempotency_key(value: str | None) -> str:
@@ -1008,6 +1060,20 @@ def _is_duplicate_key(exc: DBAPIError) -> bool:
     if args and str(args[0]) in {"1062", "23000"}:
         return True
     return "Duplicate entry" in str(exc)
+
+
+def _is_deadlock(exc: DBAPIError) -> bool:
+    args = getattr(exc.orig, "args", ())
+    if args and str(args[0]) == "1213":
+        return True
+    return "Deadlock found" in str(exc)
+
+
+def _is_record_changed(exc: DBAPIError) -> bool:
+    args = getattr(exc.orig, "args", ())
+    if args and str(args[0]) == "1020":
+        return True
+    return "Record has changed since last read" in str(exc)
 
 
 def _mapped_or_original(exc: DBAPIError) -> BaseException:

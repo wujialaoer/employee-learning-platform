@@ -95,6 +95,11 @@ class FakeS3WithTimestamps(FakeS3):
             }
         ]
 
+    def head_object(self, *, Bucket: str, Key: str) -> dict[str, datetime]:
+        assert Bucket == "test-bucket"
+        modified = self.items[Key]
+        return {"LastModified": modified.replace(tzinfo=UTC)}
+
 
 def seed_editable(db: Session) -> dict[str, str]:
     seeded = seed_course(
@@ -157,6 +162,88 @@ def test_expired_upload_quota_waits_for_object_cleanup_confirmation(
     }
     assert used_bytes(db, lecturer_id) == before - 2048
     assert cleanup_orphan_objects(db, settings, client=client)["deleted"] == 0
+
+
+def test_expired_upload_cleanup_rechecks_state_after_candidate_snapshot(
+    db: Session,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seeded = seed_editable(db)
+    lecturer_id = user_id_of(db, LECTURER_A)
+    video_id = str(uuid4())
+    upload_key = f"raw/{lecturer_id}/{video_id}/upload.mp4"
+    final_key = f"raw/{lecturer_id}/{video_id}/media.mp4"
+    created_at = utc_now() - timedelta(hours=25)
+    db.execute(
+        text(
+            "INSERT INTO videos (id, chapter_id, title, object_key, file_name, size_bytes,"
+            " content_type, status, enabled, sort_order, version, created_at, updated_at)"
+            " VALUES (:id, :chapter_id, 'racing', :object_key, 'upload.mp4', 2048,"
+            " 'video/mp4', 'UPLOADING', 1, 2, 0, :created_at, :created_at)"
+        ),
+        {
+            "id": video_id,
+            "chapter_id": seeded["chapterId"],
+            "object_key": upload_key,
+            "created_at": created_at,
+        },
+    )
+    db.commit()
+
+    original_execute = Session.execute
+    raced = False
+
+    def execute_with_upload_complete(self, statement, *args, **kwargs):
+        nonlocal raced
+        result = original_execute(self, statement, *args, **kwargs)
+        if self is db and not raced and "WHERE v.status = 'UPLOADING'" in str(statement):
+            raced = True
+            # 模拟 upload-complete 在候选快照之后、清理当前读之前提交。
+            with Session(db.get_bind()) as other:
+                other.execute(
+                    text(
+                        "UPDATE videos SET object_key = :final_key, status = 'PROCESSING',"
+                        " version = version + 1 WHERE id = :video_id"
+                    ),
+                    {"final_key": final_key, "video_id": video_id},
+                )
+                other.execute(
+                    text(
+                        "INSERT INTO media_jobs"
+                        " (id, type, course_id, video_id, resource_id, content_version, status,"
+                        "  created_at, updated_at)"
+                        " VALUES (:id, 'VIDEO_METADATA', NULL, :video_id, :video_id, 1,"
+                        "  'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))"
+                    ),
+                    {"id": str(uuid4()), "video_id": video_id},
+                )
+                other.commit()
+        return result
+
+    monkeypatch.setattr(Session, "execute", execute_with_upload_complete)
+
+    assert cleanup_expired_uploads(db, settings) == 0
+    assert raced is True
+    assert tuple(
+        db.execute(
+            text("SELECT status, object_key FROM videos WHERE id = :video_id"),
+            {"video_id": video_id},
+        ).one()
+    ) == ("PROCESSING", final_key)
+    assert (
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE video_id = :video_id"),
+            {"video_id": video_id},
+        ).scalar_one()
+        == "PENDING"
+    )
+    assert (
+        db.execute(
+            text("SELECT COUNT(*) FROM operation_logs WHERE action = 'UPLOAD_EXPIRED_CLEANUP'")
+        ).scalar_one()
+        == 0
+    )
 
 
 def test_orphan_cleanup_deletes_known_logged_and_unreferenced_objects_safely(
@@ -237,6 +324,45 @@ def test_sensitive_cleanup_registration_deletes_only_known_derived_objects(
     assert cleanup_orphan_objects(db, settings, client=client)["deleted"] == 0
 
 
+def test_sensitive_cleanup_success_is_scoped_to_registration_generation(
+    db: Session, settings: Settings
+) -> None:
+    seeded = seed_editable(db)
+    lecturer_id = user_id_of(db, LECTURER_A)
+    derived = f"derived/{seeded['courseId']}/{seeded['videoId']}/transcript.json"
+    first_registration = utc_now() - timedelta(hours=3)
+    second_registration = utc_now() - timedelta(hours=1)
+
+    def register(created_at: datetime) -> None:
+        db.execute(
+            text(
+                "INSERT INTO operation_logs"
+                " (id, operator_id, action, target_type, target_id, detail_json, request_id,"
+                "  created_at)"
+                " VALUES (:id, :operator, 'COURSE_SENSITIVE_CLEANUP', 'course', :course,"
+                "         :detail, 'test-sensitive-generation', :created)"
+            ),
+            {
+                "id": str(uuid4()),
+                "operator": lecturer_id,
+                "course": seeded["courseId"],
+                "detail": json.dumps({"derivedObjectKeys": [derived], "retryable": True}),
+                "created": created_at,
+            },
+        )
+        db.commit()
+
+    register(first_registration)
+    first_client = FakeS3WithTimestamps([(derived, first_registration - timedelta(minutes=1))])
+    assert cleanup_orphan_objects(db, settings, client=first_client)["deleted"] == 1
+
+    # 同键对象被重新生成，并产生第二代清理登记；第一代成功记录不得抑制它。
+    register(second_registration)
+    second_client = FakeS3WithTimestamps([(derived, second_registration - timedelta(minutes=1))])
+    assert cleanup_orphan_objects(db, settings, client=second_client)["deleted"] == 1
+    assert second_client.deleted == [derived]
+
+
 def test_failed_raw_quota_is_not_released_when_delete_fails(
     db: Session, settings: Settings
 ) -> None:
@@ -290,9 +416,7 @@ def test_heartbeat_file_is_atomic_and_cleared(settings: Settings) -> None:
     assert not path.exists()
 
 
-def test_fresh_unregistered_raw_object_is_not_deleted(
-    db: Session, settings: Settings
-) -> None:
+def test_fresh_unregistered_raw_object_is_not_deleted(db: Session, settings: Settings) -> None:
     """D-045 M8：清理快照不得误删并发新上传；仅登记键或超过保留期的对象可删。"""
     seeded = seed_editable(db)
     lecturer_id = user_id_of(db, LECTURER_A)

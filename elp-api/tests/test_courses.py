@@ -53,14 +53,14 @@ from tests.test_courses_support import (
     reload,
     seed_ai_question_log,
     seed_category,
+    seed_comment,
+    seed_comment_reply,
     seed_course,
     seed_course_learning_record,
     seed_curriculum,
     seed_learning_assist,
     seed_learning_session,
     seed_media_job,
-    seed_review,
-    seed_review_reply,
     seed_video_progress,
     table_count,
     user_id_of,
@@ -270,7 +270,7 @@ def test_dashboard_counts_only_own_courses(actors: Any, db: Session) -> None:
     assert_no_percentage(data)
 
 
-def test_dashboard_pending_reply_counts_visible_unanswered_own_reviews(
+def test_dashboard_pending_reply_counts_visible_unanswered_own_comments(
     actors: Any, db: Session
 ) -> None:
     lecturer = actors.login(LECTURER_A)
@@ -278,22 +278,26 @@ def test_dashboard_pending_reply_counts_visible_unanswered_own_reviews(
     own = seed_course(db, lecturer_id=lecturer.user_id, category_id=category_id, title="本人课程")
     other = seed_course(db, lecturer_id=user_id_of(db, LECTURER_B), category_id=category_id)
 
-    seed_review(db, course_id=own["courseId"], user_id=user_id_of(db, EMPLOYEE))
-    seed_review(db, course_id=own["courseId"], user_id=user_id_of(db, ADMIN))
-    answered = seed_review(db, course_id=own["courseId"], user_id=user_id_of(db, LECTURER_B))
-    seed_review_reply(db, review_id=answered, lecturer_id=lecturer.user_id)
-    seed_review(
+    seed_comment(db, course_id=own["courseId"], user_id=user_id_of(db, EMPLOYEE))
+    seed_comment(db, course_id=own["courseId"], user_id=user_id_of(db, ADMIN))
+    answered = seed_comment(db, course_id=own["courseId"], user_id=user_id_of(db, LECTURER_B))
+    seed_comment_reply(db, comment_id=answered, lecturer_id=lecturer.user_id)
+    seed_comment(
         db,
         course_id=own["courseId"],
         user_id=user_id_of(db, MULTI_ROLE),
         moderation_status="HIDDEN",
     )
-    seed_review(db, course_id=other["courseId"], user_id=user_id_of(db, EMPLOYEE))
+    seed_comment(db, course_id=other["courseId"], user_id=user_id_of(db, EMPLOYEE))
 
     data = assert_ok(read_dashboard(lecturer))
     assert data["summary"]["pendingReplyCount"] == 2
     assert data["summary"]["courseCount"] == 1
-    assert table_count(db, "course_reviews") == 5
+    assert table_count(
+        db,
+        "course_comments",
+        where="parent_id IS NULL",
+    ) == 5
 
 
 def test_dashboard_recent_courses_order_and_fields(actors: Any, db: Session) -> None:
@@ -851,6 +855,52 @@ def test_patch_requires_current_version(actors: Any, db: Session) -> None:
     fresh = assert_ok(patch_course(lecturer, course_id, {"title": "最新改名", "version": current}))
     assert fresh["version"] == current + 1
     assert course_version(db, course_id) == current + 1
+
+
+def test_course_title_update_reschedules_learning_assist(actors: Any, db: Session) -> None:
+    lecturer = actors.login(LECTURER_A)
+    category_id = seed_category(db)
+    seeded = seed_course(
+        db,
+        lecturer_id=lecturer.user_id,
+        category_id=category_id,
+        with_curriculum=True,
+    )
+    course_id = seeded["courseId"]
+    before = course_version(db, course_id)
+    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
+    old_job_id = seed_media_job(
+        db,
+        course_id=course_id,
+        job_type="LEARNING_ASSIST",
+        status="PENDING",
+        content_version=before,
+    )
+
+    data = assert_ok(patch_course(lecturer, course_id, {"title": "课程新标题", "version": before}))
+    reload(db)
+    rows = db.execute(
+        text(
+            "SELECT id, status, content_version FROM media_jobs"
+            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST' ORDER BY created_at"
+        ),
+        {"course_id": course_id},
+    ).all()
+    assert data["version"] == before + 1
+    assert rows[0][0] == old_job_id
+    assert rows[0][1] == "CANCELLED"
+    assert rows[1][1] == "PENDING"
+    assert rows[1][2] == data["version"]
+    content = db.execute(
+        text(
+            "SELECT status, source_version, summary FROM learning_assist_contents"
+            " WHERE course_id = :course_id"
+        ),
+        {"course_id": course_id},
+    ).one()
+    assert content[0] == "PENDING"
+    assert content[1] == data["version"]
+    assert content[2] is None
 
 
 def test_reads_do_not_advance_version_and_stale_followup_patch_conflicts(

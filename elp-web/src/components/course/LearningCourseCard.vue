@@ -34,24 +34,54 @@ function formatTime(value: string): string {
 
 <template>
   <article class="learning-card">
-    <div class="cover" aria-label="课程封面">
+    <button
+      type="button"
+      class="cover"
+      :aria-label="`查看《${item.courseTitle}》课程详情（${item.status === 'COMPLETED' ? '已完成' : '学习中'}${item.sensitivity === 'SENSITIVE' ? '，敏感课程' : ''}）`"
+      @click="emit('detail', item.courseId)"
+    >
       <img v-if="item.cover.url && !coverFailed" :src="item.cover.url" alt="" @error="coverFailed = true" />
-      <span v-else>暂无封面</span>
+      <span v-else class="cover-placeholder">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z" />
+          <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5v-16Z" />
+        </svg>
+        暂无封面
+      </span>
       <span class="status-badge" :class="item.status === 'COMPLETED' ? 'done' : 'doing'">
         {{ item.status === 'COMPLETED' ? '已完成' : '学习中' }}
       </span>
-      <div class="cover-overlay" aria-hidden="true">
+      <span v-if="item.sensitivity === 'SENSITIVE'" class="sensitivity-badge">敏感</span>
+      <span class="cover-overlay" aria-hidden="true">
         <span>{{ item.status === 'COMPLETED' ? '复习课程' : '继续学习' }}</span>
-      </div>
-    </div>
+      </span>
+    </button>
+
     <div class="copy">
-      <h2>{{ item.courseTitle }}</h2>
-      <p class="muted">{{ item.category.name }} · {{ item.lecturer.displayName }}</p>
-      <p class="muted">
-        {{ item.status === 'COMPLETED' ? '已完成' : '学习中' }} ·
-        已完成视频 {{ item.completedVideoCount }} / 有效视频 {{ item.totalVideoCount }}
+      <h2 :title="item.courseTitle">{{ item.courseTitle }}</h2>
+      <p class="course-meta">
+        <span>{{ item.category.name }}</span>
+        <span class="meta-dot" aria-hidden="true">·</span>
+        <span>{{ item.lecturer.displayName }}</span>
       </p>
-      <p class="muted">最近学习：{{ formatTime(item.lastLearnedAt) }}</p>
+
+      <div class="learning-count">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8 12 2.5 2.5L16 9" />
+        </svg>
+        <span>已完成视频 {{ item.completedVideoCount }} / 有效视频 {{ item.totalVideoCount }}</span>
+      </div>
+
+      <p class="recent-time">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span>最近学习：</span>
+        <time :datetime="item.lastLearnedAt">{{ formatTime(item.lastLearnedAt) }}</time>
+      </p>
+
       <div class="actions">
         <el-button type="primary" size="small" @click="emit('action', item.courseId)">
           {{ item.action === 'REVIEW' ? '复习课程' : '继续学习' }}
@@ -64,32 +94,100 @@ function formatTime(value: string): string {
 
 <style scoped>
 .learning-card {
-  position: relative;
   display: flex;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  background: #fff;
-  transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: var(--elp-radius, 16px);
+  background: var(--elp-surface, #fff);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--elp-navy, #101d3f) 4%, transparent);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-.learning-card:hover {
-  border-color: #bfdbfe;
-  box-shadow: 0 10px 24px rgb(15 23 42 / 10%);
-  transform: translateY(-2px);
+.learning-card:hover,
+.learning-card:focus-within {
+  border-color: color-mix(in srgb, var(--elp-primary, #2563eb) 35%, var(--elp-border, #e5eaf2));
+  box-shadow: var(--elp-shadow, 0 12px 32px rgba(15, 23, 42, 0.08));
+  transform: translateY(-3px);
 }
 
 .cover {
   position: relative;
   display: grid;
-  flex: 0 0 150px;
-  height: 100px;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  flex-shrink: 0;
   place-items: center;
   overflow: hidden;
-  border-radius: 8px;
-  background: #f3f4f6;
-  color: #9ca3af;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--elp-bg, #f5f7fb);
+  color: var(--elp-muted, #64748b);
+  cursor: pointer;
+}
+
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.learning-card:hover .cover img {
+  transform: scale(1.025);
+}
+
+.cover-placeholder {
+  display: grid;
+  place-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.cover-placeholder svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  opacity: 0.65;
+}
+
+.status-badge,
+.sensitivity-badge {
+  position: absolute;
+  top: 11px;
+  z-index: 2;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--elp-surface, #fff) 55%, transparent);
+  border-radius: 999px;
+  color: var(--elp-surface, #fff);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--elp-navy, #101d3f) 14%, transparent);
+}
+
+.status-badge {
+  left: 11px;
+}
+
+.status-badge.doing {
+  background: var(--elp-primary, #2563eb);
+}
+
+.status-badge.done {
+  background: var(--elp-navy, #101d3f);
+}
+
+.sensitivity-badge {
+  right: 11px;
+  background: var(--elp-primary-dark, #1d4ed8);
 }
 
 .cover-overlay {
@@ -97,30 +195,13 @@ function formatTime(value: string): string {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgb(17 24 39 / 45%);
-  color: #fff;
-  font-size: 13px;
-  letter-spacing: 2px;
+  background: color-mix(in srgb, var(--elp-navy, #101d3f) 48%, transparent);
+  color: var(--elp-surface, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
   opacity: 0;
   transition: opacity 0.2s ease;
-}
-
-.status-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  color: #fff;
-}
-
-.status-badge.doing {
-  background: #2563eb;
-}
-
-.status-badge.done {
-  background: #059669;
 }
 
 .learning-card:hover .cover-overlay,
@@ -128,42 +209,117 @@ function formatTime(value: string): string {
   opacity: 1;
 }
 
-.cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .copy {
+  display: flex;
   min-width: 0;
   flex: 1;
+  flex-direction: column;
+  padding: 15px;
 }
 
 .copy h2 {
+  display: -webkit-box;
+  min-height: 46px;
   margin: 0;
-  font-size: 17px;
+  overflow: hidden;
+  color: var(--elp-text, #172033);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.muted {
+.course-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 7px 0 0;
-  color: #6b7280;
-  font-size: 13px;
+  overflow: hidden;
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.course-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta-dot {
+  flex-shrink: 0;
+}
+
+.learning-count {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--elp-primary, #2563eb) 7%, var(--elp-surface, #fff));
+  color: var(--elp-primary-dark, #1d4ed8);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.learning-count svg,
+.recent-time svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.recent-time {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 11px 0 0;
+  color: var(--elp-muted, #64748b);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.recent-time time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: auto;
+  padding-top: 15px;
 }
 
-@media (max-width: 720px) {
-  .learning-card {
-    flex-direction: column;
+.cover:focus-visible,
+.actions :deep(.el-button:focus-visible) {
+  outline: 3px solid color-mix(in srgb, var(--elp-primary, #2563eb) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.cover:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learning-card,
+  .cover img,
+  .cover-overlay {
+    transition: none;
   }
 
-  .cover {
-    flex-basis: auto;
-    width: 100%;
+  .learning-card:hover,
+  .learning-card:focus-within,
+  .learning-card:hover .cover img {
+    transform: none;
   }
 }
 </style>

@@ -51,9 +51,9 @@ EXPECTED_COUNTS = {
     "course_learning_records": 4,
     "video_progress": 5,
     "progress_events": 10,
-    "course_reviews": 4,
-    "review_replies": 2,
-    "review_moderation_records": 3,
+    "course_ratings": 4,
+    "course_comments": 6,
+    "course_comment_moderation_records": 3,
     "course_audit_records": 10,
     "operation_logs": 3,
     "media_jobs": 20,
@@ -126,22 +126,14 @@ def collect_counts(cursor: Any) -> dict[str, int]:
         "course_learning_records": count_courses(cursor, "course_learning_records"),
         "video_progress": count_courses(cursor, "video_progress"),
         "progress_events": count_courses(cursor, "progress_events"),
-        "course_reviews": count_courses(cursor, "course_reviews"),
-        "review_replies": int(
+        "course_ratings": count_courses(cursor, "course_ratings"),
+        "course_comments": count_courses(cursor, "course_comments"),
+        "course_comment_moderation_records": int(
             scalar(
                 cursor,
-                "SELECT COUNT(*) FROM review_replies rr "
-                "JOIN course_reviews r ON r.id = rr.review_id "
-                f"WHERE r.course_id IN ({placeholders})",
-                course_ids,
-            )
-        ),
-        "review_moderation_records": int(
-            scalar(
-                cursor,
-                "SELECT COUNT(*) FROM review_moderation_records mr "
-                "JOIN course_reviews r ON r.id = mr.review_id "
-                f"WHERE r.course_id IN ({placeholders})",
+                "SELECT COUNT(*) FROM course_comment_moderation_records mr "
+                "JOIN course_comments c ON c.id = mr.comment_id "
+                f"WHERE c.course_id IN ({placeholders})",
                 course_ids,
             )
         ),
@@ -458,12 +450,12 @@ def consistency_counts(cursor: Any) -> dict[str, int]:
         scalar(
             cursor,
             """
-            SELECT COUNT(*) FROM review_replies rr
-            JOIN course_reviews r ON r.id = rr.review_id
-            JOIN courses c ON c.id = r.course_id
-            WHERE r.course_id IN ("""
+            SELECT COUNT(*) FROM course_comments reply
+            JOIN course_comments parent ON parent.id = reply.parent_id
+            JOIN courses c ON c.id = parent.course_id
+            WHERE parent.course_id IN ("""
             + placeholders
-            + """) AND c.lecturer_id <> rr.lecturer_id
+            + """) AND reply.parent_id IS NOT NULL AND c.lecturer_id <> reply.user_id
             """,
             course_ids,
         )
@@ -473,27 +465,27 @@ def consistency_counts(cursor: Any) -> dict[str, int]:
             cursor,
             """
             WITH ranked AS (
-              SELECT mr.review_id, mr.action,
+              SELECT mr.comment_id, mr.action,
                      ROW_NUMBER() OVER (
-                       PARTITION BY mr.review_id
+                       PARTITION BY mr.comment_id
                        ORDER BY mr.created_at DESC, mr.id DESC
                      ) AS position,
-                     COUNT(*) OVER (PARTITION BY mr.review_id) AS record_count
-              FROM review_moderation_records mr
-              JOIN course_reviews r ON r.id = mr.review_id
-              WHERE r.course_id IN ("""
+                     COUNT(*) OVER (PARTITION BY mr.comment_id) AS record_count
+              FROM course_comment_moderation_records mr
+              JOIN course_comments c ON c.id = mr.comment_id
+              WHERE c.course_id IN ("""
             + placeholders
             + """)
             )
-            SELECT COUNT(*) FROM course_reviews r
+            SELECT COUNT(*) FROM course_comments c
             LEFT JOIN ranked latest
-              ON latest.review_id = r.id AND latest.position = 1
-            WHERE r.course_id IN ("""
+              ON latest.comment_id = c.id AND latest.position = 1
+            WHERE c.course_id IN ("""
             + placeholders
-            + """)
+            + """) AND c.parent_id IS NULL
               AND (
-                r.moderation_version <> COALESCE(latest.record_count, 0)
-                OR r.moderation_status <> CASE
+                c.moderation_version <> COALESCE(latest.record_count, 0)
+                OR c.moderation_status <> CASE
                   WHEN latest.action = 'HIDE' THEN 'HIDDEN'
                   WHEN latest.action = 'RESTORE' THEN 'VISIBLE'
                   ELSE 'VISIBLE'
@@ -548,11 +540,11 @@ def collect_reconciliation(cursor: Any) -> list[dict[str, Any]]:
               (SELECT COUNT(*) FROM course_learning_records
                WHERE course_id = %s AND status = 'COMPLETED')
                 AS completed_course_count,
-              (SELECT COUNT(*) FROM course_reviews
-               WHERE course_id = %s AND moderation_status = 'VISIBLE')
-                AS review_count,
-              (SELECT ROUND(AVG(rating), 1) FROM course_reviews
-               WHERE course_id = %s AND moderation_status = 'VISIBLE')
+              (SELECT COUNT(*) FROM course_ratings
+               WHERE course_id = %s)
+                AS rating_count,
+              (SELECT ROUND(AVG(rating), 1) FROM course_ratings
+               WHERE course_id = %s)
                 AS average_rating
             """,
             (course_id,) * 6,
@@ -560,7 +552,7 @@ def collect_reconciliation(cursor: Any) -> list[dict[str, Any]]:
         base = cursor.fetchone()
         cursor.execute(
             """
-            SELECT learner_count, valid_video_count, review_count, average_rating
+            SELECT learner_count, valid_video_count, rating_count, average_rating
             FROM v_course_catalog WHERE course_id = %s
             """,
             (course_id,),
@@ -576,7 +568,7 @@ def collect_reconciliation(cursor: Any) -> list[dict[str, Any]]:
                 "validVideoCount": int(view[1]),
                 "completedVideoCount": int(base[2]),
                 "completedCourseCount": int(base[3]),
-                "visibleReviewCount": int(base[4]),
+                "ratingCount": int(base[4]),
                 "averageRating": base_average,
                 "viewMatchesBaseTables": (
                     int(base[0]) == int(view[0])

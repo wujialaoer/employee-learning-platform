@@ -16,6 +16,8 @@ from app.models.video import Video
 from app.services.range_parser import ByteRange, InvalidRange, parse_range
 from app.services.session import AuthError
 
+_DISCARD_CHUNK_SIZE = 64 * 1024
+
 
 class RangeNotSatisfiable(Exception):
     def __init__(self, total_size: int) -> None:
@@ -57,11 +59,15 @@ class _BoundedBody(RawIOBase):
 
 def _discard(source: StreamingBody, length: int) -> None:
     remaining = length
-    while remaining:
-        chunk = source.read(remaining)
-        if not chunk:
-            raise AuthError(500, "INTERNAL_ERROR", "Video object changed while streaming")
-        remaining -= len(chunk)
+    try:
+        while remaining:
+            chunk = source.read(min(remaining, _DISCARD_CHUNK_SIZE))
+            if not chunk:
+                raise AuthError(500, "INTERNAL_ERROR", "Video object changed while streaming")
+            remaining -= len(chunk)
+    except Exception:
+        source.close()
+        raise
 
 
 def _client(settings: Settings) -> Any:
@@ -117,19 +123,23 @@ def open_video_stream(
         raise
 
     body = response["Body"]
-    content_length = int(response["ContentLength"])
-    if selected is not None:
-        expected = selected.end - selected.start + 1
-        expected_range = f"bytes {selected.start}-{selected.end}/{total_size}"
-        reported_range = response.get("ContentRange")
-        if reported_range not in {None, expected_range}:
-            raise AuthError(500, "INTERNAL_ERROR", "Video object changed while streaming")
-        if content_length == total_size and expected < total_size:
-            _discard(body, selected.start)
-        elif content_length != expected:
-            raise AuthError(500, "INTERNAL_ERROR", "Video object changed while streaming")
-        body = StreamingBody(cast("IO[bytes]", _BoundedBody(body, expected)), expected)
-        content_length = expected
+    try:
+        content_length = int(response["ContentLength"])
+        if selected is not None:
+            expected = selected.end - selected.start + 1
+            expected_range = f"bytes {selected.start}-{selected.end}/{total_size}"
+            reported_range = response.get("ContentRange")
+            if reported_range not in {None, expected_range}:
+                raise AuthError(500, "INTERNAL_ERROR", "Video object changed while streaming")
+            if content_length == total_size and expected < total_size:
+                _discard(body, selected.start)
+            elif content_length != expected:
+                raise AuthError(500, "INTERNAL_ERROR", "Video object changed while streaming")
+            body = StreamingBody(cast("IO[bytes]", _BoundedBody(body, expected)), expected)
+            content_length = expected
+    except Exception:
+        body.close()
+        raise
 
     headers = {
         "Accept-Ranges": "bytes",

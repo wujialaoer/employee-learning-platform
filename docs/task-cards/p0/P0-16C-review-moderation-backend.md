@@ -1,5 +1,7 @@
 # P0-16C 管理员评价处置后端
 
+> 历史任务卡：CR-12 已改为根评论隐藏/恢复且不影响评分聚合；当前实现见 `admin_comments.py`、`comment_moderation.py` 和 `docs/evidence/cr12-final-report.md`。
+
 | 项目 | 内容 |
 |---|---|
 | 父任务 | P0-16 评价、回复与处置后端 |

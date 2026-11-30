@@ -311,21 +311,177 @@ onMounted(() => { void loadQuiz() })
 </template>
 
 <style scoped>
-.quiz-settings { display: grid; gap: 16px; }
-.heading, .questions-heading, .question-heading, .config-footer, .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.heading h2, .questions-heading h3, .question-heading h4 { margin: 0; }
-.muted, .status { margin: 0; color: #6b7280; font-size: 13px; }
-.config-form { display: grid; gap: 10px; padding: 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
-.config-form label { font-weight: 600; }
-.config-form input[type='text'], .config-form textarea { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; }
-.switch-label { display: flex; align-items: center; gap: 8px; }
-.question-item { display: grid; gap: 10px; padding: 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
-.question-heading h4 { white-space: pre-wrap; }
-.option-list { display: grid; gap: 6px; margin: 0; padding-left: 22px; }
-.option-list li { display: flex; align-items: center; gap: 10px; white-space: pre-wrap; }
-.dialog-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 35%); }
-.confirm-dialog { width: min(560px, 100%); padding: 22px; border-radius: 10px; background: #fff; }
-.confirm-dialog h2 { margin-top: 0; }
-.dialog-actions { justify-content: flex-end; margin-top: 18px; }
-.error { color: #b91c1c; }
+.quiz-settings {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.heading,
+.questions-heading,
+.question-heading,
+.config-footer,
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.heading h2,
+.questions-heading h3,
+.question-heading h4 {
+  margin: 0;
+  color: var(--elp-navy, #101d3f);
+}
+
+.heading h2 {
+  font-size: 19px;
+}
+
+.questions-heading h3,
+.question-heading h4 {
+  font-size: 15px;
+}
+
+.muted,
+.status {
+  margin: 0;
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.config-form {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 14px;
+  background: var(--elp-surface-soft, #f8fafc);
+}
+
+.config-form label {
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.config-form input[type='text'],
+.config-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 10px;
+  background: var(--elp-surface, #fff);
+  color: var(--elp-text, #172033);
+  font-size: 13px;
+}
+
+.config-form input[type='text']:focus,
+.config-form textarea:focus {
+  border-color: #93c5fd;
+  outline: 3px solid rgb(37 99 235 / 10%);
+}
+
+.switch-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.config-footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--elp-border, #e5eaf2);
+}
+
+.question-item {
+  display: grid;
+  gap: 11px;
+  padding: 17px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 14px;
+  background: var(--elp-surface, #fff);
+  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
+}
+
+.question-heading {
+  align-items: flex-start;
+}
+
+.question-heading h4 {
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.question-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.option-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid #edf1f6;
+  border-radius: 9px;
+  background: var(--elp-surface-soft, #f8fafc);
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 46%);
+  backdrop-filter: blur(3px);
+}
+
+.confirm-dialog {
+  width: min(560px, 100%);
+  padding: 24px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 18px;
+  background: var(--elp-surface, #fff);
+  box-shadow: 0 24px 64px rgb(15 23 42 / 20%);
+}
+
+.confirm-dialog h2 {
+  margin: 0;
+  color: var(--elp-navy, #101d3f);
+  font-size: 20px;
+}
+
+.confirm-dialog p {
+  color: var(--elp-muted, #64748b);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.error {
+  color: #b91c1c;
+}
 </style>

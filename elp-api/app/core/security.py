@@ -1,11 +1,13 @@
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import threading
 from datetime import UTC, datetime, timedelta
 
 PRE_CSRF_TTL_SECONDS = 900
+_PRE_CSRF_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,}\.[0-9]+\.[A-Za-z0-9_-]{43}")
 
 # A configured deployment secret keeps signatures stable across API workers. The random
 # process-local fallback is only for local/test environments without configured secrets.
@@ -101,6 +103,8 @@ def issue_pre_csrf(
 
 
 def _parse_pre_csrf(token: str, key: bytes, now: datetime) -> tuple[bool, int]:
+    if not token.isascii() or not _PRE_CSRF_PATTERN.fullmatch(token):
+        return False, 0
     parts = token.split(".")
     if len(parts) != 3 or len(token) > 512:
         return False, 0

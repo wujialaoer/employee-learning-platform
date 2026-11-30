@@ -25,6 +25,7 @@ from app.services.progress_events import (
 from app.services.progress_repository import (
     apply_progress,
     ensure_progress,
+    lock_course_summary,
     update_course_summary,
 )
 from app.services.session import AuthError, CurrentSession
@@ -420,6 +421,12 @@ def test_course_summary_lock_serializes_cross_video_completion(
 
     def worker(video_id: str) -> None:
         with database() as thread_db:
+            lock_course_summary(
+                thread_db,
+                user_id=employee.user_id,
+                course_id=seeded["courseId"],
+                now=now,
+            )
             state = ensure_progress(
                 thread_db,
                 user_id=employee.user_id,

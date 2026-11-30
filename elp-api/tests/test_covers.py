@@ -136,6 +136,8 @@ def test_cover_token_roundtrip_and_tamper_detection() -> None:
     assert parsed is not None
     assert parsed.course_id == "course-1"
     assert parsed.course_version == 2
+    assert "course-1" not in token
+    assert "covers/" not in token
     assert verify_cover_token(token + "tamper", "secret") is None
 
 
@@ -184,6 +186,12 @@ def test_dynamic_cover_etag_304_and_gone(
     )
 
     class FakeS3:
+        def head_object(self, *, Bucket: str, Key: str):
+            assert (
+                Bucket == application.state.settings.minio_bucket and Key == "covers/test/cover.jpg"
+            )
+            return {"ETag": '"object-revision-1"'}
+
         def get_object(self, *, Bucket: str, Key: str):
             assert (
                 Bucket == application.state.settings.minio_bucket and Key == "covers/test/cover.jpg"
@@ -257,8 +265,8 @@ def test_course_responses_return_signed_ready_cover_urls(actors: Any, db: Sessio
 
     learner = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}"))
     management = assert_ok(owner.client.get(f"/api/v1/management/courses/{seeded['courseId']}"))
-    assert learner["course"]["cover"]["url"].startswith("/api/v1/files/course-covers/cov_")
-    assert management["cover"]["url"].startswith("/api/v1/files/course-covers/cov_")
+    assert learner["course"]["cover"]["url"].startswith("/api/v1/files/course-covers/cov2_")
+    assert management["cover"]["url"].startswith("/api/v1/files/course-covers/cov2_")
 
 
 def test_refresh_is_idempotent_and_requires_valid_video(actors: Any, db: Session) -> None:
@@ -384,6 +392,69 @@ def test_cover_failure_preserves_existing_ready_cover(
     ).one()
     assert row[0] == "READY"
     assert row[1] == "covers/old.jpg"
+
+
+def test_refresh_returns_existing_running_status(actors: Any, db: Session) -> None:
+    owner = actors.login(LECTURER_A)
+    seeded = seed_cover_course(db, curriculum=True)
+    version = int(
+        db.execute(
+            text("SELECT version FROM courses WHERE id = :id"), {"id": seeded["courseId"]}
+        ).scalar_one()
+    )
+    running_job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="COVER_EXTRACT",
+        video_id=seeded["videoId"],
+        status="RUNNING",
+        content_version=version,
+    )
+    db.commit()
+
+    data = assert_ok(
+        owner.client.post(
+            f"/api/v1/management/courses/{seeded['courseId']}/cover/refresh",
+            headers=owner.headers({"Idempotency-Key": "running-refresh"}),
+        ),
+        status_code=202,
+    )
+    assert data == {"jobId": running_job_id, "status": "RUNNING"}
+
+
+def test_refresh_creates_new_job_after_success(actors: Any, db: Session) -> None:
+    owner = actors.login(LECTURER_A)
+    seeded = seed_cover_course(db, curriculum=True)
+    version = int(
+        db.execute(
+            text("SELECT version FROM courses WHERE id = :id"), {"id": seeded["courseId"]}
+        ).scalar_one()
+    )
+    succeeded_job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="COVER_EXTRACT",
+        video_id=seeded["videoId"],
+        status="SUCCEEDED",
+        content_version=version,
+    )
+    db.commit()
+
+    data = assert_ok(
+        owner.client.post(
+            f"/api/v1/management/courses/{seeded['courseId']}/cover/refresh",
+            headers=owner.headers({"Idempotency-Key": "succeeded-refresh"}),
+        ),
+        status_code=202,
+    )
+    assert data["status"] == "PENDING"
+    assert data["jobId"] != succeeded_job_id
+    assert (
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :id"), {"id": succeeded_job_id}
+        ).scalar_one()
+        == "SUCCEEDED"
+    )
 
 
 def test_refresh_creates_new_job_after_terminal_failure(actors: Any, db: Session) -> None:

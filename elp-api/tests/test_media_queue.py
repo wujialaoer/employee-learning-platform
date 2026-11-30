@@ -19,6 +19,7 @@ from app.services.media_queue import (
     complete_job,
     fail_job,
     is_sensitive_job,
+    lock_ai_job,
     recover_expired_leases,
 )
 from tests.test_courses_support import (
@@ -88,8 +89,9 @@ def test_claim_is_atomic_and_completed_job_is_not_reclaimed(
     assert claim_job(db, settings) is None
     complete_job(db, job_id)
     assert (
-        db.execute(text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id})
-        .scalar_one()
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
+        ).scalar_one()
         == "SUCCEEDED"
     )
 
@@ -125,8 +127,9 @@ def test_retry_uses_backoff_and_permanent_failure_is_terminal(
     assert claim_job(db, settings) is None
     fail_job(db, job_id, "again", permanent=True)
     assert (
-        db.execute(text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id})
-        .scalar_one()
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
+        ).scalar_one()
         == "FAILED"
     )
 
@@ -192,10 +195,50 @@ def test_cancelled_job_ignores_late_complete_and_fail(db: Session, settings: Set
     complete_job(db, job_id)
     fail_job(db, job_id, "late", permanent=True)
     assert (
-        db.execute(text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id})
-        .scalar_one()
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
+        ).scalar_one()
         == "CANCELLED"
     )
+
+
+def test_stale_attempt_cannot_complete_fail_or_lock_reclaimed_job(
+    db: Session, settings: Settings
+) -> None:
+    seeded = seed_course_with_video(db)
+    job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="VIDEO_METADATA",
+        video_id=seeded["videoId"],
+    )
+    first = claim_job(db, settings)
+    assert first is not None and first.attempt_count == 1
+
+    with Session(db.get_bind()) as other:
+        other.execute(
+            text("UPDATE media_jobs SET available_at = :now WHERE id = :job_id"),
+            {"job_id": job_id, "now": utc_now() - timedelta(seconds=1)},
+        )
+        other.commit()
+        assert recover_expired_leases(other, settings) == 1
+        other.execute(
+            text("UPDATE media_jobs SET available_at = :now WHERE id = :job_id"),
+            {"job_id": job_id, "now": utc_now() - timedelta(seconds=1)},
+        )
+        other.commit()
+        second = claim_job(other, settings)
+        assert second is not None and second.attempt_count == 2
+
+    assert complete_job(db, job_id) is False
+    assert fail_job(db, job_id, "late", permanent=True) is False
+    assert lock_ai_job(db, first) == (False, False)
+    db.rollback()
+    row = db.execute(
+        text("SELECT status, attempt_count, last_error FROM media_jobs WHERE id = :job_id"),
+        {"job_id": job_id},
+    ).one()
+    assert tuple(row) == ("RUNNING", 2, "WORKER_LEASE_EXPIRED")
 
 
 def test_assist_claim_waits_for_active_asr(db: Session, settings: Settings) -> None:

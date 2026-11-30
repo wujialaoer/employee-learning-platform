@@ -57,6 +57,17 @@ const actionLabels: Record<AuditAction, string> = {
   REPUBLISH: '重新上架',
   SUBMIT: '重新提交审核',
 }
+const auditActionLabels: Record<string, string> = {
+  ...actionLabels,
+  EDIT: '下架编辑',
+}
+const statusLabels: Record<CoursePreviewData['status'], string> = {
+  DRAFT: '草稿',
+  PENDING_REVIEW: '待审核',
+  PUBLISHED: '已发布',
+  REJECTED: '已驳回',
+  OFFLINE: '已下架',
+}
 
 function newKey(): string {
   return newIdempotencyKey()
@@ -191,8 +202,7 @@ function formatTime(value: string | null): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(date)
 }
 
@@ -213,16 +223,19 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="page-stack">
-    <div class="page-heading">
-      <div>
+  <main class="page-stack audit-detail-page">
+    <header class="page-heading">
+      <div class="page-heading-copy">
+        <span class="page-eyebrow">平台管理 / 课程审核</span>
         <h1>课程审核详情</h1>
         <p class="muted">预览不写入学习进度；学习辅助处理中或失败不影响课程审核。</p>
       </div>
-      <el-button @click="router.push('/admin/course-audits')">返回审核列表</el-button>
-    </div>
+      <div class="page-actions">
+        <el-button @click="router.push('/admin/course-audits')">返回审核列表</el-button>
+      </div>
+    </header>
 
-    <p class="status" role="status" aria-live="polite">{{ statusText }}</p>
+    <p class="page-status" role="status" aria-live="polite">{{ statusText }}</p>
     <el-alert v-if="errorMessage" type="error" :closable="false" show-icon title="操作或加载失败" :description="errorMessage" />
     <el-alert
       v-if="validationErrors.length"
@@ -237,27 +250,19 @@ onMounted(() => {
         </li>
       </ul>
     </el-alert>
-    <el-skeleton v-if="loading && !preview" :rows="8" animated />
+    <el-skeleton v-if="loading && !preview" :rows="10" animated />
 
-    <template v-else-if="preview">
-      <el-card><CoursePreviewHeader :preview="preview" /></el-card>
-
-      <el-card class="action-card">
-        <template #header>审核操作</template>
-        <div class="metadata">
-          <span>当前版本：{{ preview.version }}</span>
-          <span>提交时间：{{ formatTime(preview.submittedAt) }}</span>
-          <span>审核时间：{{ formatTime(preview.reviewedAt) }}</span>
+    <div v-else-if="preview" v-loading="loading" class="audit-content">
+      <section class="surface-panel identity-panel" aria-labelledby="audit-identity-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="audit-identity-title">审核身份与课程信息</h2>
+            <p>当前状态：{{ statusLabels[preview.status] }} · 课程版本 {{ preview.version }}</p>
+          </div>
+          <span class="version-badge">版本 {{ preview.version }}</span>
         </div>
-        <div class="actions">
-          <el-button v-if="preview.status === 'PENDING_REVIEW'" type="success" :disabled="submitting" @click="openAction('APPROVE')">审核通过</el-button>
-          <el-button v-if="preview.status === 'PENDING_REVIEW'" type="danger" :disabled="submitting" @click="openAction('REJECT')">驳回课程</el-button>
-          <el-button v-if="preview.status === 'PUBLISHED'" type="danger" :disabled="submitting" @click="openAction('OFFLINE')">下架课程</el-button>
-          <el-button v-if="canRepublish" type="success" :disabled="submitting" @click="openAction('REPUBLISH')">重新上架</el-button>
-          <el-button v-if="canResubmit" type="primary" :disabled="submitting" @click="openAction('SUBMIT')">重新提交审核</el-button>
-          <span v-if="preview.status === 'OFFLINE' && !canRepublish && !canResubmit" class="muted">当前状态不允许操作。</span>
-        </div>
-      </el-card>
+        <CoursePreviewHeader :preview="preview" />
+      </section>
 
       <div class="preview-grid">
         <el-card>
@@ -275,12 +280,24 @@ onMounted(() => {
         </el-card>
       </div>
 
-      <el-card>
-        <template #header>视频元数据</template>
-        <el-table :data="preview.videos" stripe>
+      <section class="table-panel" aria-labelledby="video-metadata-title">
+        <div class="table-toolbar table-heading">
+          <div>
+            <h2 id="video-metadata-title">视频元数据</h2>
+            <p>只读展示视频处理状态、时长、分辨率与文件大小。</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <el-table :data="preview.videos" stripe>
           <el-table-column prop="title" label="视频" min-width="160" />
           <el-table-column prop="fileName" label="文件" min-width="160" />
-          <el-table-column prop="status" label="状态" width="120" />
+          <el-table-column label="状态" width="120">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 'READY' ? 'success' : row.status === 'FAILED' ? 'danger' : 'info'" size="small">
+                {{ row.status }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="时长 / 分辨率" min-width="150">
             <template #default="{ row }">
               {{ row.durationSec ?? '—' }} 秒 / {{ row.width ?? '—' }} × {{ row.height ?? '—' }}
@@ -288,16 +305,30 @@ onMounted(() => {
           </el-table-column>
           <el-table-column prop="sizeBytes" label="大小（字节）" min-width="130" />
         </el-table>
-      </el-card>
+        </div>
+      </section>
 
-      <el-card>
-        <template #header>审核记录（只读）</template>
-        <el-empty v-if="preview.auditRecords.length === 0" description="暂无审核记录" />
-        <el-table v-else :data="preview.auditRecords" stripe>
-          <el-table-column prop="action" label="动作" width="120" />
+      <section class="table-panel" aria-labelledby="audit-records-title">
+        <div class="table-toolbar table-heading">
+          <div>
+            <h2 id="audit-records-title">审核记录（只读）</h2>
+            <p>审核与状态变更记录不可修改或删除。</p>
+          </div>
+        </div>
+        <div v-if="preview.auditRecords.length === 0" class="page-empty table-empty">
+          <strong>暂无审核记录</strong>
+          <p>课程提交审核后，记录会显示在这里。</p>
+        </div>
+        <div v-else class="table-scroll">
+          <el-table :data="preview.auditRecords" stripe>
+          <el-table-column label="动作" width="120">
+            <template #default="{ row }">{{ auditActionLabels[row.action] ?? row.action }}</template>
+          </el-table-column>
           <el-table-column prop="operator.displayName" label="操作人" min-width="120" />
           <el-table-column label="状态变化" min-width="180">
-            <template #default="{ row }">{{ row.fromStatus ?? '—' }} → {{ row.toStatus }}</template>
+            <template #default="{ row }">
+              {{ row.fromStatus ? statusLabels[row.fromStatus] : '—' }} → {{ statusLabels[row.toStatus] }}
+            </template>
           </el-table-column>
           <el-table-column prop="courseVersion" label="课程版本" width="100" />
           <el-table-column prop="reason" label="原因" min-width="200" show-overflow-tooltip />
@@ -305,44 +336,204 @@ onMounted(() => {
             <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
           </el-table-column>
         </el-table>
-      </el-card>
-    </template>
+        </div>
+      </section>
 
-    <div v-if="action" class="dialog-backdrop">
-      <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="audit-action-title">
-        <h2 id="audit-action-title">确认{{ actionLabels[action] }}</h2>
-        <p>课程：{{ preview?.title }}；当前版本：{{ preview?.version }}。</p>
-        <el-form label-position="top">
-          <el-form-item v-if="action !== 'APPROVE' && action !== 'SUBMIT'" label="原因（驳回必填）">
-            <el-input v-model="actionReason" type="textarea" :rows="3" maxlength="1000" show-word-limit />
-          </el-form-item>
-          <el-checkbox v-model="confirmed">我已核对课程内容，并确认执行本次操作。</el-checkbox>
-        </el-form>
-        <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
-        <div class="dialog-actions">
-          <el-button :disabled="submitting" @click="closeAction">取消</el-button>
-          <el-button :type="action === 'REJECT' || action === 'OFFLINE' ? 'danger' : 'primary'" :loading="submitting" @click="submitAction">
-            确认{{ actionLabels[action] }}
-          </el-button>
+      <section class="surface-panel action-card" aria-labelledby="audit-actions-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="audit-actions-title">审核操作</h2>
+            <p>所有操作均为高风险操作，会在提交时按当前版本再次校验。</p>
+          </div>
+        </div>
+        <div class="metadata">
+          <span>当前版本：{{ preview.version }}</span>
+          <span>提交时间：{{ formatTime(preview.submittedAt) }}</span>
+          <span>审核时间：{{ formatTime(preview.reviewedAt) }}</span>
+        </div>
+        <div class="actions">
+          <el-button v-if="preview.status === 'PENDING_REVIEW'" type="success" :disabled="submitting" @click="openAction('APPROVE')">审核通过</el-button>
+          <el-button v-if="preview.status === 'PENDING_REVIEW'" type="danger" :disabled="submitting" @click="openAction('REJECT')">驳回课程</el-button>
+          <el-button v-if="preview.status === 'PUBLISHED'" type="danger" :disabled="submitting" @click="openAction('OFFLINE')">下架课程</el-button>
+          <el-button v-if="canRepublish" type="success" :disabled="submitting" @click="openAction('REPUBLISH')">重新上架</el-button>
+          <el-button v-if="canResubmit" type="primary" :disabled="submitting" @click="openAction('SUBMIT')">重新提交审核</el-button>
+          <span v-if="preview.status === 'OFFLINE' && !canRepublish && !canResubmit" class="muted">当前状态不允许操作。</span>
         </div>
       </section>
     </div>
+
+    <el-dialog
+      v-if="action"
+      :model-value="true"
+      :title="`确认${actionLabels[action]}`"
+      width="min(560px, calc(100vw - 32px))"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!submitting"
+      :show-close="!submitting"
+      @close="closeAction"
+    >
+      <el-form label-position="top" @submit.prevent="submitAction">
+        <p class="dialog-course">课程：{{ preview?.title }}；当前版本：{{ preview?.version }}。</p>
+        <el-form-item v-if="action !== 'APPROVE' && action !== 'SUBMIT'" label="原因（驳回必填）">
+          <el-input
+            v-model="actionReason"
+            type="textarea"
+            :rows="3"
+            maxlength="1000"
+            show-word-limit
+            :disabled="submitting"
+          />
+        </el-form-item>
+        <el-checkbox v-model="confirmed" :disabled="submitting">我已核对课程内容，并确认执行本次操作。</el-checkbox>
+        <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="submitting" @click="closeAction">取消</el-button>
+        <el-button
+          :type="action === 'REJECT' || action === 'OFFLINE' ? 'danger' : 'primary'"
+          :loading="submitting"
+          :disabled="submitting"
+          @click="submitAction"
+        >
+          确认{{ actionLabels[action] }}
+        </el-button>
+      </template>
+    </el-dialog>
   </main>
 </template>
 
 <style scoped>
-.page-stack { display: grid; gap: 18px; max-width: 1360px; margin: 0 auto; padding: 24px 18px; }
-.page-heading, .actions, .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.page-heading { justify-content: space-between; }
-.page-heading h1 { margin: 0; }
-.muted, .status { margin: 0; color: #6b7280; font-size: 13px; }
-.metadata { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 16px; }
-.preview-grid { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(0, 2fr); gap: 18px; }
-.validation-list { margin: 8px 0 0; padding-left: 20px; }
-.dialog-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 35%); }
-.confirm-dialog { width: min(560px, 100%); padding: 22px; border-radius: 10px; background: #fff; }
-.confirm-dialog h2 { margin-top: 0; }
-.dialog-actions { justify-content: flex-end; margin-top: 18px; }
-.error { color: #b91c1c; }
-@media (max-width: 860px) { .preview-grid { grid-template-columns: 1fr; } }
+.page-eyebrow {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--elp-primary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.page-status {
+  min-height: 20px;
+  margin: 0;
+  color: var(--elp-muted);
+  font-size: 13px;
+}
+
+.audit-content {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.identity-panel,
+.action-card {
+  min-width: 0;
+  padding: 22px;
+}
+
+.version-badge {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--elp-primary-soft);
+  color: var(--elp-primary-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 2fr);
+  gap: 18px;
+  min-width: 0;
+}
+
+.table-heading {
+  align-items: center;
+}
+
+.table-heading h2 {
+  margin: 0;
+  color: var(--elp-navy);
+  font-size: 18px;
+}
+
+.table-heading p {
+  margin: 6px 0 0;
+  color: var(--elp-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.table-empty {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.table-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-bottom: 16px;
+  color: var(--elp-muted);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.dialog-course {
+  margin: 0 0 18px;
+  color: var(--elp-muted);
+  line-height: 1.7;
+}
+
+.error {
+  margin: 14px 0 0;
+  color: var(--elp-danger);
+  font-size: 13px;
+}
+
+.validation-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+@media (max-width: 860px) {
+  .preview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .identity-panel,
+  .action-card {
+    padding: 18px;
+  }
+
+  .panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
 </style>

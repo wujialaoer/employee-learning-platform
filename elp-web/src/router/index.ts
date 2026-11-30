@@ -42,12 +42,13 @@ function fromQuery(fullPath: string): Record<string, string> {
 /**
  * 创建应用路由。守卫顺序（API §3.1～§3.3、§4.1；前端规划 §4.6）：
  *
- * 1. `/login` 已登录时按服务端 `homePath` 分流（强制改密期间进改密页）；
- * 2. 公开路由（`/`、`/403`、`/404`）直接放行；
- * 3. 受保护路由先恢复服务端会话，未登录进入 `/login?redirect={安全站内路径}`；
- * 4. `mustChangePassword=true` 时除 `/change-password`、`/profile` 与状态页外统一跳改密页；
- * 5. 未匹配路由进入 `/404`；已注册 P1 路由仍执行权限与强制改密检查；
- * 6. 已登录但权限代码并集不满足路由元数据时进入 `/403`。
+ * 1. `/` 先恢复服务端会话，已登录进入 `homePath`，未登录进入登录页；
+ * 2. `/login` 已登录或可恢复会话时按服务端 `homePath` 分流（强制改密期间进改密页）；
+ * 3. 公开状态页（`/403`、`/404`、`/network-error`）直接放行；
+ * 4. 受保护路由先恢复服务端会话，未登录进入 `/login?redirect={安全站内路径}`；
+ * 5. `mustChangePassword=true` 时除 `/change-password`、`/profile` 与状态页外统一跳改密页；
+ * 6. 未匹配路由进入 `/404`；已注册 P1 路由仍执行权限与强制改密检查；
+ * 7. 已登录但权限代码并集不满足路由元数据时进入 `/403`。
  *
  * 守卫只做展示层分流，不替代后端“角色 + 资源归属 + 状态”校验；
  * 会话恢复失败或账号停用一律清理内存会话并回登录页。
@@ -58,7 +59,24 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   router.beforeEach(async (to) => {
     const userStore = useUserStore()
 
+    if (to.path === '/') {
+      if (!userStore.isAuthenticated) {
+        const restored = await userStore.restoreSession()
+        if (restored.status === 'error' && restored.code === 'NETWORK_ERROR') {
+          return { name: 'network-error' }
+        }
+      }
+      if (!userStore.isAuthenticated) return toLoginLocation('/', userStore.homePath)
+      if (userStore.mustChangePassword) return { path: '/change-password' }
+      return userStore.homePath === '/' ? { path: '/employee/dashboard' } : userStore.homePath
+    }
+
     if (to.name === 'login') {
+      const arrivedFromGuard = typeof to.query.redirect === 'string'
+      const explicitLogout = to.query.reason === 'logout'
+      if (!userStore.isAuthenticated && !arrivedFromGuard && !explicitLogout) {
+        await userStore.restoreSession()
+      }
       if (userStore.isAuthenticated) {
         return userStore.mustChangePassword ? { path: '/change-password' } : userStore.homePath
       }

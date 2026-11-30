@@ -26,6 +26,7 @@ from tests.test_courses_support import (
     build_application,
     isolated_database,
     isolated_engine,
+    move_course_status,
     seed_category,
     seed_course,
     table_count,
@@ -181,6 +182,85 @@ def test_save_and_query_return_consistent_sequence_and_version(
     assert_no_percentage(queried.json())
 
 
+def test_short_video_completes_after_zero_delta_seed_and_first_ended_event(
+    db: Session, actors: ActorFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_course(
+        db,
+        lecturer_id=user_id_of(db, LECTURER_A),
+        category_id=seed_category(db, name=f"短视频进度分类-{uuid4()}"),
+        status="DRAFT",
+        with_curriculum=True,
+        video_status="PROCESSING",
+    )
+    db.execute(
+        text(
+            "UPDATE videos SET status = 'READY', duration_sec = 10, width = 640,"
+            " height = 360 WHERE id = :video_id"
+        ),
+        {"video_id": seeded["videoId"]},
+    )
+    db.commit()
+    move_course_status(db, course_id=seeded["courseId"], status="PUBLISHED")
+    session_id = create_learning_session(
+        employee, seeded["courseId"], seeded["videoId"]
+    ).json()["data"]["sessionId"]
+    clock = [utc_now() + timedelta(seconds=30)]
+    monkeypatch.setattr("app.services.progress_events.utc_now", lambda: clock[0])
+    url = progress_url(seeded["courseId"], seeded["videoId"])
+
+    seed = employee.client.put(
+        url,
+        json=event_payload(session_id, 1, position=0, delta=0),
+        headers=employee.headers(),
+    )
+    assert seed.status_code == 200, seed.text
+    assert seed.json()["data"]["validWatchedSec"] == 0
+    assert seed.json()["data"]["completed"] is False
+
+    clock[0] += timedelta(seconds=10)
+    ended = employee.client.put(
+        url,
+        json=event_payload(session_id, 2, position=10, delta=10),
+        headers=employee.headers(),
+    )
+    assert ended.status_code == 200, ended.text
+    data = ended.json()["data"]
+    assert data["processingResult"] == "APPLIED"
+    assert data["validWatchedSec"] == 10
+    assert data["completed"] is True
+    assert data["lastSequence"] == 2 and data["nextSequence"] == 3
+
+
+def test_fractional_position_rounding_is_clamped_but_large_overrun_is_rejected(
+    db: Session, actors: ActorFactory
+) -> None:
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_progress_course(db)
+    session_id = create_learning_session(
+        employee, seeded["courseId"], seeded["videoId"]
+    ).json()["data"]["sessionId"]
+    url = progress_url(seeded["courseId"], seeded["videoId"])
+
+    accepted = employee.client.put(
+        url,
+        json=event_payload(session_id, 1, position=600.5, delta=0),
+        headers=employee.headers(),
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["data"]["positionSec"] == 600
+    assert_error(
+        employee.client.put(
+            url,
+            json=event_payload(session_id, 2, position=602, delta=0),
+            headers=employee.headers(),
+        ),
+        400,
+        "INVALID_REQUEST",
+    )
+
+
 def test_duplicate_stale_and_ahead_events(
     db: Session, actors: ActorFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -334,7 +414,7 @@ def test_dto_rejects_client_controlled_fields_and_invalid_values(
     assert_error(
         employee.client.put(
             url,
-            json=event_payload(session_id, 1, position=601),
+            json=event_payload(session_id, 1, position=602),
             headers=employee.headers(),
         ),
         400,

@@ -76,6 +76,7 @@ def claim_job(db: Session, settings: Settings) -> MediaJob | None:
         return None
     job.status = "RUNNING"
     job.attempt_count = int(job.attempt_count) + 1
+    job._claim_attempt = int(job.attempt_count)  # type: ignore[attr-defined]
     job.started_at = now
     job.available_at = now + timedelta(seconds=settings.media_job_lease_seconds)
     job.updated_at = now
@@ -83,48 +84,118 @@ def claim_job(db: Session, settings: Settings) -> MediaJob | None:
     return job
 
 
-def complete_job(db: Session, job_id: str) -> None:
-    # FOR UPDATE 是当前读，避免 REPEATABLE READ 快照或 identity map 返回旧 RUNNING。
-    current = db.execute(
-        text("SELECT status FROM media_jobs WHERE id = :job_id FOR UPDATE"),
+def claimed_attempt(job: MediaJob) -> int:
+    """Return the attempt token captured when this worker claimed the job."""
+    token = getattr(job, "_claim_attempt", None)
+    if token is not None:
+        return int(token)
+    return int(job.attempt_count)
+
+
+def _session_claim_attempt(db: Session, job_id: str) -> int | None:
+    """Recover the claim token for legacy callers that only pass a job id."""
+    for candidate in db.identity_map.values():
+        if isinstance(candidate, MediaJob) and candidate.id == job_id:
+            token = getattr(candidate, "_claim_attempt", None)
+            if token is not None:
+                return int(token)
+    return None
+
+
+def _current_job_attempt(db: Session, job_id: str) -> tuple[str | None, int | None, int | None]:
+    row = db.execute(
+        text(
+            "SELECT status, attempt_count, max_attempts FROM media_jobs"
+            " WHERE id = :job_id FOR UPDATE"
+        ),
         {"job_id": job_id},
-    ).scalar_one_or_none()
-    if current != "RUNNING":
-        # 取消、租约恢复或终态后的迟到完成必须幂等退出，且不得提交处理器未完成的写入。
+    ).one_or_none()
+    if row is None:
+        return None, None, None
+    return str(row[0]), int(row[1]), int(row[2])
+
+
+def complete_job(
+    db: Session,
+    job_id: str,
+    *,
+    attempt_count: int | None = None,
+    commit: bool = True,
+) -> bool:
+    # FOR UPDATE 是当前读，避免 REPEATABLE READ 快照或 identity map 返回旧 RUNNING。
+    current, current_attempt, _ = _current_job_attempt(db, job_id)
+    expected = attempt_count if attempt_count is not None else _session_claim_attempt(db, job_id)
+    if current != "RUNNING" or (expected is not None and current_attempt != expected):
+        # 取消、租约恢复、新 attempt 或终态后的迟到完成必须幂等退出，且不得提交
+        # 处理器此前未完成的写入。
         db.rollback()
-        return
+        return False
     now = utc_now()
-    db.execute(
+    result = db.execute(
         text(
             "UPDATE media_jobs SET status = 'SUCCEEDED', finished_at = :now, updated_at = :now"
-            " WHERE id = :job_id AND status = 'RUNNING'"
+            " WHERE id = :job_id AND status = 'RUNNING' AND attempt_count = :attempt_count"
         ),
-        {"job_id": job_id, "now": now},
+        {"job_id": job_id, "now": now, "attempt_count": current_attempt},
     )
-    db.commit()
-
-
-def fail_job(db: Session, job_id: str, reason: str, *, permanent: bool = False) -> None:
-    job = db.scalar(
-        select(MediaJob)
-        .where(MediaJob.id == job_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if job is None or job.status != "RUNNING":
+    changed = getattr(result, "rowcount", 0) == 1
+    if changed and commit:
+        db.commit()
+    elif not changed:
         db.rollback()
-        return
+    return changed
+
+
+def fail_job(
+    db: Session,
+    job_id: str,
+    reason: str,
+    *,
+    permanent: bool = False,
+    attempt_count: int | None = None,
+    commit: bool = True,
+) -> bool:
+    current, current_attempt, max_attempts = _current_job_attempt(db, job_id)
+    expected = attempt_count if attempt_count is not None else _session_claim_attempt(db, job_id)
+    if (
+        current != "RUNNING"
+        or current_attempt is None
+        or max_attempts is None
+        or (expected is not None and current_attempt != expected)
+    ):
+        db.rollback()
+        return False
     now = utc_now()
-    job.last_error = reason[:2000]
-    job.updated_at = now
-    if permanent or int(job.attempt_count) >= int(job.max_attempts):
-        job.status = "FAILED"
-        job.finished_at = now
+    if permanent or current_attempt >= max_attempts:
+        status = "FAILED"
+        available_at = now
+        finished_at = now
     else:
-        job.status = "RETRY_WAIT"
-        job.available_at = now + _backoff(int(job.attempt_count))
-        job.finished_at = None
-    db.commit()
+        status = "RETRY_WAIT"
+        available_at = now + _backoff(current_attempt)
+        finished_at = None
+    result = db.execute(
+        text(
+            "UPDATE media_jobs SET status = :status, last_error = :reason,"
+            " available_at = :available_at, finished_at = :finished_at, updated_at = :now"
+            " WHERE id = :job_id AND status = 'RUNNING' AND attempt_count = :attempt_count"
+        ),
+        {
+            "job_id": job_id,
+            "status": status,
+            "reason": reason[:2000],
+            "available_at": available_at,
+            "finished_at": finished_at,
+            "now": now,
+            "attempt_count": current_attempt,
+        },
+    )
+    changed = getattr(result, "rowcount", 0) == 1
+    if changed and commit:
+        db.commit()
+    elif not changed:
+        db.rollback()
+    return changed
 
 
 def cancel_job(db: Session, job_id: str) -> None:
@@ -168,12 +239,18 @@ def lock_ai_job(db: Session, job: MediaJob) -> tuple[bool, bool]:
             text("SELECT sensitivity FROM courses WHERE id = :course_id FOR UPDATE"),
             {"course_id": course_id},
         ).scalar_one_or_none()
-    status = db.execute(
-        text("SELECT status FROM media_jobs WHERE id = :job_id FOR UPDATE"),
+    status_row = db.execute(
+        text("SELECT status, attempt_count FROM media_jobs WHERE id = :job_id FOR UPDATE"),
         {"job_id": job.id},
-    ).scalar_one_or_none()
-    db.expire(job, ["status"])
-    return status == "RUNNING", sensitivity == "SENSITIVE"
+    ).one_or_none()
+    expected_attempt = claimed_attempt(job)
+    running = (
+        status_row is not None
+        and str(status_row[0]) == "RUNNING"
+        and int(status_row[1]) == expected_attempt
+    )
+    db.expire(job, ["status", "attempt_count"])
+    return running, sensitivity == "SENSITIVE"
 
 
 def is_sensitive_job(db: Session, job: MediaJob) -> bool:

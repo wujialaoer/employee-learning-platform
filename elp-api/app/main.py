@@ -74,7 +74,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=active_settings.cors_allowed_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key", "Range", "If-Range"],
+        allow_headers=[
+            "Content-Type",
+            "X-CSRF-Token",
+            "Idempotency-Key",
+            "Range",
+            "If-Range",
+            "If-None-Match",
+        ],
     )
     application.add_middleware(
         TrustedHostMiddleware,
@@ -133,9 +140,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        original = getattr(exc, "orig", None)
+        arguments = getattr(original, "args", ())
+        error_code = arguments[0] if arguments and isinstance(arguments[0], int) else None
         logger.exception(
             "unhandled_exception",
-            extra={"requestId": str(request.state.request_id)},
+            extra={"requestId": str(request.state.request_id), "exceptionCode": error_code},
         )
         payload = error_response(
             "INTERNAL_ERROR",

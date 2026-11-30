@@ -30,7 +30,8 @@ export interface LearningSummary {
 export interface LearnerCapabilities {
   canLearn: boolean
   canViewDetail: boolean
-  canReview: boolean
+  canRate: boolean
+  canComment: boolean
   canTakeQuiz: boolean
 }
 
@@ -46,7 +47,7 @@ export interface CourseCatalogItem {
   totalDurationSec: number
   learnerCount: number
   averageRating: number | null
-  reviewCount: number
+  ratingCount: number
   quizEnabled: boolean
   learning: LearningSummary
   learningAssist: { status: 'DISABLED' | 'PENDING' | 'PROCESSING' | 'READY' | 'EMPTY' | 'FAILED' }
@@ -81,7 +82,7 @@ export interface CourseDetailHeader {
   totalDurationSec: number
   learnerCount: number
   averageRating: number | null
-  reviewCount: number
+  ratingCount: number
   publishedAt: string
 }
 
@@ -109,7 +110,9 @@ export interface CourseDetailData {
   learningAssist: { status: 'DISABLED' | 'PENDING' | 'PROCESSING' | 'READY' | 'EMPTY' | 'FAILED' }
   viewerCapabilities: {
     canLearn: boolean
-    canReview: boolean
+    canRate: boolean
+    canComment: boolean
+    canReplyComments: boolean
     canTakeQuiz: boolean
     canManageCourse: boolean
   }

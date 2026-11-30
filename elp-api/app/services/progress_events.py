@@ -21,6 +21,7 @@ from app.services.progress_repository import (
     apply_progress,
     ensure_progress,
     event_by_id,
+    lock_course_summary,
     response_snapshot,
     update_course_summary,
 )
@@ -210,9 +211,21 @@ def apply_progress_event(
     if video is None or str(video["status"]) != "PUBLISHED":
         raise AuthError(404, "NOT_FOUND", "Video not found")
     duration = int(video["duration_sec"])
-    if event.position_sec < 0 or event.position_sec > duration or event.watched_delta_sec < 0:
+    # Browser media duration can be fractional while the frozen metadata column is
+    # an integer.  Accept sub-second rounding/truncation drift, then clamp the
+    # applied position to the authoritative duration instead of returning a 400.
+    position_tolerance = Decimal("1")
+    if (
+        event.position_sec < 0
+        or event.position_sec > Decimal(duration) + position_tolerance
+        or event.watched_delta_sec < 0
+    ):
         raise AuthError(400, "INVALID_REQUEST", "Invalid progress values")
 
+    # Serialize all videos of this user/course before locking video_progress.  The
+    # summary update then uses current reads and cannot overwrite a newer cross-video
+    # completion with an older transaction snapshot.
+    lock_course_summary(db, user_id=user_id, course_id=course_id, now=now)
     state = ensure_progress(
         db,
         user_id=user_id,

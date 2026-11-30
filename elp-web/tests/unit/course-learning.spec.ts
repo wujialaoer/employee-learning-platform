@@ -19,7 +19,7 @@ const DETAIL = {
     id: COURSE_ID, title: '学习课程', sensitivity: 'NORMAL', summary: '简介',
     category: { id: 'category-1', name: '技术' }, lecturer: { id: 'lecturer-1', displayName: '讲师' },
     cover: { status: 'PLACEHOLDER', url: null }, videoCount: 2, totalDurationSec: 1200,
-    learnerCount: 3, averageRating: null, reviewCount: 0, publishedAt: '2026-11-28T00:00:00Z',
+    learnerCount: 3, averageRating: null, ratingCount: 0, publishedAt: '2026-11-28T00:00:00Z',
   },
   learning: {
     status: 'IN_PROGRESS', completedVideoCount: 1, totalVideoCount: 2,
@@ -36,7 +36,7 @@ const DETAIL = {
   ],
   quiz: null,
   learningAssist: { status: 'READY' },
-  viewerCapabilities: { canLearn: true, canReview: true, canTakeQuiz: false, canManageCourse: false },
+  viewerCapabilities: { canLearn: true, canRate: true, canComment: true, canReplyComments: true, canTakeQuiz: false, canManageCourse: false },
 }
 const SESSION = {
   sessionId: 'session-1', sessionKey: '11111111-1111-4111-8111-111111111111', nextSequence: 5,
@@ -109,6 +109,15 @@ async function until(check: () => boolean, describeState: () => string): Promise
 beforeEach(() => {
   mock.reset()
   mock.resetHistory()
+  mock.onGet(/\/courses\/[^/]+\/rating$/).reply(200, ok({
+    summary: {
+      averageRating: null,
+      ratingCount: 0,
+      ratingDistribution: Object.fromEntries(Array.from({ length: 10 }, (_, index) => [String(index + 1), 0])),
+    },
+    myRating: null,
+  }))
+  mock.onGet(/\/courses\/[^/]+\/comments$/).reply(200, ok({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 0 }))
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: new MemoryStorage() })
 })
 
@@ -128,6 +137,10 @@ describe('course learning page and player', () => {
     mock.onPost(SESSION_URL).reply(200, ok(SESSION))
     const root = await mount(CourseLearnView)
     await until(() => root.textContent?.includes('视频一') === true, () => root.textContent ?? '')
+    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('.player-shell')).not.toBeNull()
+    expect(root.querySelector('.learning-side-panel')).not.toBeNull()
+    expect(root.querySelector('.ai-launcher')).not.toBeNull()
     const video = root.querySelector('video')!
     expect(video.getAttribute('src')).toBe(`/api/v1/courses/${COURSE_ID}/videos/video-1/stream`)
     expect(video.getAttribute('aria-label')).toBe('学习视频：视频一')
@@ -157,7 +170,22 @@ describe('course learning page and player', () => {
     expect(root.textContent).toContain('课程测验（选做）')
     expect(root.textContent).toContain('不影响视频学习和进度保存')
     expect(root.textContent).not.toContain('实时 AI 问答')
+    expect(root.textContent).not.toContain('AI 学习')
+    expect(root.querySelector('.assist-panel-slot')).toBeNull()
     expect(root.querySelector('video')?.getAttribute('src')).toContain('/stream')
+  })
+
+  it('retries learning session creation after a failed page load', async () => {
+    mock.onGet(DETAIL_URL).reply(200, ok(DETAIL))
+    mock.onPost(SESSION_URL).networkErrorOnce()
+    mock.onPost(SESSION_URL).reply(200, ok(SESSION))
+    const root = await mount(CourseLearnView)
+    await until(() => root.textContent?.includes('重试加载') === true, () => root.textContent ?? '')
+
+    const retry = [...root.querySelectorAll('button')].find((button) => button.textContent?.includes('重试加载'))
+    retry?.click()
+    await until(() => root.querySelector('video') !== null, () => root.textContent ?? '')
+    expect(mock.history.post.length).toBeGreaterThanOrEqual(2)
   })
 
   it('starts completed videos from zero and can explicitly continue the last position', async () => {
@@ -244,6 +272,25 @@ describe('course learning page and player', () => {
     video.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
     expect(root.textContent).toContain('空格/K')
+  })
+
+  it('clamps fractional browser overrun to the authoritative video duration', async () => {
+    const sample = vi.fn()
+    const root = await mount(VideoPlayer, '/', undefined, {
+      courseId: COURSE_ID,
+      video: { ...DETAIL.chapters[0].videos[0], durationSec: 600 },
+      initialPositionSec: 0,
+      onSample: sample,
+      onSave: vi.fn(),
+    })
+    const video = root.querySelector('video')!
+    Object.defineProperty(video, 'duration', { configurable: true, value: 600.8 })
+    video.currentTime = 600.8
+    video.dispatchEvent(new Event('timeupdate'))
+
+    expect(sample).toHaveBeenLastCalledWith({
+      videoId: 'video-1', positionSec: 600, watchedDeltaSec: 600,
+    })
   })
 
   it('keeps a stable session key in sessionStorage', () => {

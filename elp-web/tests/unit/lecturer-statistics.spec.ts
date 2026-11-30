@@ -18,20 +18,20 @@ const OVERVIEW = {
   dateRange: { from: '2026-11-01', to: '2026-11-28' },
   metrics: {
     learnerCount: 12, learningSessionCount: 30, inProgressLearnerCount: 5,
-    completedLearnerCount: 7, completedVideoCount: 42, reviewCount: 9, averageRating: 4.6,
+    completedLearnerCount: 7, completedVideoCount: 42, ratingCount: 9, averageRating: 4.6,
   },
   learningStatusDistribution: { notStartedCount: 8, inProgressCount: 12, completedCount: 10 },
   courseRankings: [{
     courseId: 'course-1', courseTitle: '<img src=x onerror="window.attacked=1">',
     lecturer: { id: 'lecturer-1', displayName: '讲师' }, learnerCount: 12,
     inProgressLearnerCount: 5, completedLearnerCount: 7, completedVideoCount: 42,
-    reviewCount: 9, averageRating: 4.6,
+    ratingCount: 9, averageRating: 4.6,
   }],
   completedCourseComparison: [{
     courseId: 'course-1', courseTitle: '示例课程', completedLearnerCount: 7,
     previousCompletedLearnerCount: 4,
   }],
-  reviewSummary: { visibleCount: 9, hiddenCount: 2 },
+  commentSummary: { visibleCount: 9, hiddenCount: 2 },
 }
 const TRENDS = {
   items: [{ date: '2026-11-28', learnerCount: 12, learningSessionCount: 30, completedVideoCount: 42 }],
@@ -104,6 +104,8 @@ describe('lecturer statistics', () => {
     expect(root.textContent?.toLowerCase()).not.toContain('progresspercent')
     expect(root.textContent?.toLowerCase()).not.toContain('completionrate')
     expect(root.querySelector('[role="status"]')?.getAttribute('aria-live')).toBe('polite')
+    expect(root.querySelector('.statistics-filter-panel .filter-toolbar')).not.toBeNull()
+    expect(root.querySelector('.overview-section .metric-grid')).not.toBeNull()
   })
 
   it('sends date, course and category filters and supports reset', async () => {
@@ -137,5 +139,46 @@ describe('lecturer statistics', () => {
     refresh?.click()
     await until(() => root.textContent?.includes('当前区间暂无课程排行') === true, () => root.textContent ?? '')
     expect(root.textContent).toContain('当前区间暂无学习数据')
+  })
+
+  it('loads every page of course filter options', async () => {
+    mock.onGet(OVERVIEW_URL).reply(200, ok(OVERVIEW))
+    mock.onGet(TRENDS_URL).reply(200, ok(TRENDS))
+    mock.onGet(COURSES_URL).reply((config) => {
+      const page = Number(new URLSearchParams(config.params).get('page') ?? '1')
+      return [200, ok({
+        items: [{ courseId: `course-${page}`, courseTitle: page === 1 ? '课程一' : '课程二' }],
+        total: 2, page, pageSize: 100, totalPages: 2,
+      })]
+    })
+    const root = await mount()
+    await until(() => mock.history.get.filter((request) => request.url === COURSES_URL).length === 2, () => 'course options were not paginated')
+
+    const requests = mock.history.get.filter((request) => request.url === COURSES_URL)
+    expect(requests.map((request) => Object.fromEntries(request.params ?? []).page)).toEqual(['1', '2'])
+    const courseSelect = root.querySelector<HTMLElement>('.filter-toolbar .el-select')
+    courseSelect?.querySelector<HTMLInputElement>('input')?.click()
+    await nextTick()
+    expect(document.body.textContent).toContain('课程二')
+  })
+
+  it('shows course option failures and retries the option request', async () => {
+    mock.onGet(OVERVIEW_URL).reply(200, ok(OVERVIEW))
+    mock.onGet(TRENDS_URL).reply(200, ok(TRENDS))
+    let attempts = 0
+    mock.onGet(COURSES_URL).reply(() => {
+      attempts += 1
+      if (attempts === 1) return Promise.reject(new Error('Network Error'))
+      return [200, ok({
+        items: [{ courseId: 'course-1', courseTitle: '课程一' }], total: 1, page: 1, pageSize: 100, totalPages: 1,
+      })]
+    })
+    const root = await mount()
+    await until(() => root.textContent?.includes('筛选选项加载失败') === true, () => root.textContent ?? '')
+    const retry = [...root.querySelectorAll('button')].find((button) => button.textContent?.trim() === '重试筛选选项')
+    expect(retry).toBeDefined()
+    retry?.click()
+    await until(() => root.textContent?.includes('筛选选项加载失败') === false, () => root.textContent ?? '')
+    expect(mock.history.get.filter((request) => request.url === COURSES_URL)).toHaveLength(2)
   })
 })

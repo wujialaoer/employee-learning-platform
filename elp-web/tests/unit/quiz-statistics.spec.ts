@@ -30,6 +30,12 @@ function ok(data: unknown) {
   return { code: 'OK', message: 'success', data, requestId: 'req_quiz_statistics' }
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
 let host: HTMLElement | null = null
 let app: ReturnType<typeof createApp> | null = null
 
@@ -165,5 +171,58 @@ describe('QuizStatisticsPanel', () => {
     await nextTick()
     expect(root.textContent).toContain('开始日期不得晚于结束日期')
     expect(mock.history.get).toHaveLength(0)
+  })
+
+  it('disables refresh, filters and pagination while a reload is pending', async () => {
+    const pending = deferred<[number, ReturnType<typeof ok>]>()
+    mock.onGet(URL).replyOnce(200, ok(STATISTICS))
+    mock.onGet(URL).reply(() => pending.promise)
+    const root = mount()
+    await until(() => root.textContent?.includes('学员成绩明细') === true, () => root.textContent ?? '')
+
+    const sortInput = root.querySelector<HTMLInputElement>('.quiz-sort-select input')!
+    sortInput.click()
+    await nextTick()
+    ;[...document.querySelectorAll('.el-select-dropdown__item')].find((item) => item.textContent?.includes('按最近成绩'))?.click()
+    await until(() => mock.history.get.length === 2, () => 'missing reload request')
+
+    expect(button('刷新测验统计').disabled).toBe(true)
+    expect(root.querySelector<HTMLInputElement>('[name="dateFrom"]')?.disabled).toBe(true)
+    expect(root.querySelector<HTMLSelectElement>('[name="courseId"]')?.disabled).toBe(true)
+    expect(root.querySelector<HTMLButtonElement>('.el-pagination .btn-next')?.disabled).toBe(true)
+    expect(root.querySelector<HTMLElement>('.quiz-sort-select .el-select__wrapper')?.classList.contains('is-disabled')).toBe(true)
+
+    pending.resolve([200, ok(STATISTICS)])
+    await until(() => button('刷新测验统计').disabled === false, () => root.textContent ?? '')
+  })
+
+  it('ignores a superseded slow response after a newer filter request', async () => {
+    const stale = deferred<[number, ReturnType<typeof ok>]>()
+    const latest = deferred<[number, ReturnType<typeof ok>]>()
+    let calls = 0
+    mock.onGet(URL).reply(() => {
+      calls += 1
+      return calls === 1 ? stale.promise : latest.promise
+    })
+    const root = mount()
+    await until(() => calls === 1, () => `calls=${calls}`)
+
+    await fill('quizId', 'newer-filter')
+    root.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await until(() => calls === 2, () => `calls=${calls}`)
+
+    latest.resolve([200, ok({
+      ...STATISTICS,
+      items: [{ ...STATISTICS.items[0], learner: { id: 'learner-2', displayName: '最新学员' } }],
+    })])
+    await until(() => root.textContent?.includes('最新学员') === true, () => root.textContent ?? '')
+    stale.resolve([200, ok({
+      ...STATISTICS,
+      items: [{ ...STATISTICS.items[0], learner: { id: 'learner-1', displayName: '过期学员' } }],
+    })])
+    await nextTick()
+    await nextTick()
+    expect(root.textContent).toContain('最新学员')
+    expect(root.textContent).not.toContain('过期学员')
   })
 })

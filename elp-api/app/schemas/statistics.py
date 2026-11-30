@@ -47,7 +47,7 @@ class Metrics(BaseModel):
     inProgressLearnerCount: int
     completedLearnerCount: int
     completedVideoCount: int
-    reviewCount: int
+    ratingCount: int
     averageRating: float | None
 
 
@@ -65,7 +65,7 @@ class CourseRanking(BaseModel):
     inProgressLearnerCount: int
     completedLearnerCount: int
     completedVideoCount: int
-    reviewCount: int
+    ratingCount: int
     averageRating: float | None
 
 
@@ -76,7 +76,7 @@ class CompletedCourseComparison(BaseModel):
     previousCompletedLearnerCount: int
 
 
-class ReviewSummary(BaseModel):
+class CommentSummary(BaseModel):
     visibleCount: int
     hiddenCount: int
 
@@ -88,7 +88,7 @@ class StatisticsOverviewData(BaseModel):
     learningStatusDistribution: LearningStatusDistribution
     courseRankings: list[CourseRanking]
     completedCourseComparison: list[CompletedCourseComparison]
-    reviewSummary: ReviewSummary
+    commentSummary: CommentSummary
 
 
 class TrendItem(BaseModel):

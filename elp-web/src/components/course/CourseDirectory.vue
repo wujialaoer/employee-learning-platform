@@ -72,8 +72,8 @@ const statusLabels = {
 .video-row:hover,
 .video-row:focus-visible,
 .video-row.selected {
-  border-color: #409eff;
-  outline: 2px solid #409eff;
+  border-color: var(--elp-primary, #2563eb);
+  outline: 2px solid var(--elp-primary, #2563eb);
   outline-offset: 2px;
 }
 

@@ -31,7 +31,7 @@ const COURSE: CourseCatalogItem = {
   totalDurationSec: 1200,
   learnerCount: 5,
   averageRating: 4.5,
-  reviewCount: 2,
+  ratingCount: 2,
   quizEnabled: false,
   learning: {
     status: 'IN_PROGRESS',
@@ -42,7 +42,7 @@ const COURSE: CourseCatalogItem = {
     action: 'CONTINUE',
   },
   learningAssist: { status: 'PENDING' },
-  capabilities: { canLearn: true, canViewDetail: true, canReview: true, canTakeQuiz: false },
+  capabilities: { canLearn: true, canViewDetail: true, canRate: true, canComment: true, canTakeQuiz: false },
 }
 
 const DETAIL: CourseDetailData = {
@@ -58,7 +58,7 @@ const DETAIL: CourseDetailData = {
     totalDurationSec: 1200,
     learnerCount: 5,
     averageRating: 4.5,
-    reviewCount: 2,
+    ratingCount: 2,
     publishedAt: '2026-11-01T00:00:00Z',
   },
   learning: COURSE.learning,
@@ -75,7 +75,7 @@ const DETAIL: CourseDetailData = {
   ],
   quiz: null,
   learningAssist: { status: 'PENDING' },
-  viewerCapabilities: { canLearn: true, canReview: true, canTakeQuiz: false, canManageCourse: false },
+  viewerCapabilities: { canLearn: true, canRate: true, canComment: true, canReplyComments: true, canTakeQuiz: false, canManageCourse: false },
 }
 
 function envelope<T>(data: T) {
@@ -174,6 +174,9 @@ describe('course center and detail', () => {
     const root = await openPage(CourseCenterView, '/courses')
     await waitStatus('共 1 门课程')
 
+    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('.filter-panel.surface-panel')).not.toBeNull()
+    expect(root.querySelector('.table-pagination')).not.toBeNull()
     expect(root.textContent).toContain('Python 入门')
     expect(root.textContent).toContain('继续学习')
     expect(root.textContent).toContain('已完成视频 1 / 有效视频 2')
@@ -186,11 +189,64 @@ describe('course center and detail', () => {
     const root = await openPage(CourseDetailView, `/courses/${COURSE_ID}`)
     await waitStatus('课程详情已加载')
 
+    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('.detail-toolbar')).toBeNull()
+    expect(root.querySelector('.course-overview')).not.toBeNull()
     expect(root.textContent).toContain('第一章')
     expect(root.textContent).toContain('视频二')
     expect(root.textContent).toContain('学习中')
     expect(root.textContent).toContain('继续学习')
-    expect(root.textContent).not.toMatch(/编辑课程|审核|下架|回复评价|测验/)
+    expect(root.textContent).not.toMatch(/编辑课程|审核|下架|回复评论|测验/)
+  })
+
+  it('ignores a stale detail response after the route changes and keeps the latest request loading', async () => {
+    const latestCourseId = '10000000-0000-4000-8000-000000000002'
+    let resolveStale!: (response: [number, unknown]) => void
+    let resolveLatest!: (response: [number, unknown]) => void
+    mock.onGet(`/courses/${COURSE_ID}`).reply(() => new Promise<[number, unknown]>((resolve) => {
+      resolveStale = resolve
+    }))
+    mock.onGet(`/courses/${latestCourseId}`).reply(() => new Promise<[number, unknown]>((resolve) => {
+      resolveLatest = resolve
+    }))
+    const root = await openPage(CourseDetailView, `/courses/${COURSE_ID}`)
+    await until(() => mock.history.get.length === 1, () => 'missing initial detail request')
+
+    await router?.push(`/courses/${latestCourseId}`)
+    await until(() => mock.history.get.length === 2, () => 'missing latest detail request')
+    resolveStale([200, envelope(DETAIL)])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(statusText()).toContain('正在加载课程详情')
+    expect(root.querySelector('.el-skeleton')).not.toBeNull()
+    expect(root.textContent).not.toContain('Python 入门')
+
+    resolveLatest([200, envelope({
+      ...DETAIL,
+      course: { ...DETAIL.course, id: latestCourseId, title: '最新课程' },
+    })])
+    await waitStatus('课程详情已加载')
+    expect(root.textContent).toContain('最新课程')
+    expect(root.textContent).not.toContain('Python 入门')
+  })
+
+  it('keeps the selected video when starting learning from the detail page', async () => {
+    mock.onGet(`/courses/${COURSE_ID}`).reply(200, envelope(DETAIL))
+    const root = await openPage(CourseDetailView, `/courses/${COURSE_ID}`)
+    await waitStatus('课程详情已加载')
+    const firstVideo = [...root.querySelectorAll<HTMLButtonElement>('.video-row')]
+      .find((button) => button.textContent?.includes('视频一'))
+    firstVideo?.click()
+    await nextTick()
+    const start = [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === '继续学习')
+    start?.click()
+    await until(
+      () => router?.currentRoute.value.path === `/courses/${COURSE_ID}/learn`,
+      () => router?.currentRoute.value.fullPath ?? '',
+    )
+    expect(router?.currentRoute.value.query.video).toBe('video-1')
   })
 
   it('shows the optional quiz entry only when configured and the viewer can take it', async () => {

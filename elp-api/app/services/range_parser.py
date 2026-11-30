@@ -26,6 +26,15 @@ class InvalidRange(ValueError):
     pass
 
 
+def _decimal(value: str) -> int:
+    try:
+        return int(value)
+    except ValueError as exc:
+        # Python 对超长十进制串会直接抛 ValueError；HTTP Range 的恶意输入
+        # 必须收敛为 416，而不是穿透成 500。
+        raise InvalidRange from exc
+
+
 def parse_range(
     value: str | None,
     total_size: int,
@@ -46,16 +55,16 @@ def parse_range(
     if not first and not last:
         raise InvalidRange
     if not first:
-        suffix = int(last)
+        suffix = _decimal(last)
         if suffix <= 0:
             raise InvalidRange
         start = max(total_size - suffix, 0)
         end = total_size - 1
     else:
-        start = int(first)
+        start = _decimal(first)
         if start >= total_size:
             raise InvalidRange
-        end = total_size - 1 if not last else min(int(last), total_size - 1)
+        end = total_size - 1 if not last else min(_decimal(last), total_size - 1)
         if end < start:
             raise InvalidRange
     return ByteRange(start=start, end=end)

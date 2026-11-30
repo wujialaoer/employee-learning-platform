@@ -13,10 +13,15 @@ const URL = '/courses/course-1/learning-assist'
 let host: HTMLElement | null = null
 let app: ReturnType<typeof createApp> | null = null
 
-function mount(): HTMLElement {
+function mount(onSeek?: (videoId: string, startSec: number) => void): HTMLElement {
   host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp({ render: () => h(LearningAssistPanel, { courseId: 'course-1' }) })
+  app = createApp({
+    render: () => h(LearningAssistPanel, {
+      courseId: 'course-1',
+      onSeek,
+    }),
+  })
   app.mount(host)
   return host
 }
@@ -87,6 +92,42 @@ describe('LearningAssistPanel', () => {
     expect(root.textContent).toContain('来源：第一章')
     expect(root.textContent).toContain('AI 生成内容仅供参考')
     expect(root.querySelector('img')).toBeNull()
+  })
+
+  it('renders timestamped sources and requests a video seek', async () => {
+    const onSeek = vi.fn()
+    mock.onGet(URL).reply(200, {
+      code: 'OK',
+      message: 'success',
+      data: {
+        courseId: 'course-1',
+        status: 'READY',
+        summary: '摘要',
+        questions: [{
+          id: 'question-1',
+          question: '问题',
+          answer: '答案',
+          source: {
+            chapterId: 'chapter-1',
+            videoId: 'video-1',
+            title: '第一章',
+            startSec: 83.4,
+            endSec: 95.2,
+          },
+        }],
+        disclaimer: 'AI 生成内容仅供参考',
+        generatedAt: '2026-11-28T00:00:00Z',
+      },
+      requestId: 'req_assist',
+    })
+    const root = mount(onSeek)
+    await until(() => root.textContent?.includes('预置问答') === true, () => root.textContent ?? '')
+    const tab = [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent?.trim() === '预置问答')
+    tab?.click()
+    await until(() => root.textContent?.includes('01:23–01:35') === true, () => root.textContent ?? '')
+    root.querySelector<HTMLButtonElement>('.source-time')?.click()
+    expect(onSeek).toHaveBeenCalledWith('video-1', 83.4)
   })
 
   it('loads through the course-scoped API', async () => {

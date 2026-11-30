@@ -19,6 +19,8 @@ from tests.test_courses_support import (
     build_application,
     isolated_database,
     isolated_engine,
+    seed_category,
+    seed_course,
     user_id_of,
 )
 from tests.test_statistics_overview import (
@@ -97,6 +99,28 @@ def test_lecturer_scope_and_missing_common_course(db: Session, actors: ActorFact
         403,
         "FORBIDDEN",
     )
+
+
+def test_lecturer_course_filter_returns_empty_after_common_course_check(
+    db: Session, actors: ActorFactory
+) -> None:
+    seeded = seed_statistics_data(db)
+    empty_course = seed_course(
+        db,
+        lecturer_id=user_id_of(db, LECTURER_A),
+        category_id=seed_category(db, name="讲师甲无记录课程"),
+        status="PUBLISHED",
+    )
+    response = actors.login(LECTURER_A).client.get(
+        f"/api/v1/management/statistics/learners/{user_id_of(db, EMPLOYEE)}",
+        params={"courseId": empty_course["courseId"]},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["items"] == []
+    assert data["total"] == 0
+    assert data["totalPages"] == 0
+    assert seeded["courseA"] != empty_course["courseId"]
 
 
 def test_learner_detail_filters_and_pagination(db: Session, actors: ActorFactory) -> None:

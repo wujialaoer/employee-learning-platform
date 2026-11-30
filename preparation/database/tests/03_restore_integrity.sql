@@ -36,7 +36,7 @@ BEGIN
   FROM information_schema.VIEWS
   WHERE TABLE_SCHEMA = DATABASE();
 
-  IF table_count <> 26 OR column_count <> 250 OR trigger_count <> 52 OR view_count <> 6 THEN
+  IF table_count <> 26 OR column_count <> 248 OR trigger_count <> 52 OR view_count <> 6 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'RESTORE_SCHEMA_BASELINE_MISMATCH';
   END IF;
 
@@ -117,17 +117,20 @@ BEGIN
     UNION ALL
     SELECT e.id FROM progress_events e LEFT JOIN videos v ON v.id = e.video_id WHERE v.id IS NULL
     UNION ALL
-    SELECT r.id FROM course_reviews r LEFT JOIN courses c ON c.id = r.course_id WHERE c.id IS NULL
+    SELECT r.id FROM course_ratings r LEFT JOIN courses c ON c.id = r.course_id WHERE c.id IS NULL
     UNION ALL
-    SELECT r.id FROM course_reviews r LEFT JOIN users u ON u.id = r.user_id WHERE u.id IS NULL
+    SELECT r.id FROM course_ratings r LEFT JOIN users u ON u.id = r.user_id WHERE u.id IS NULL
     UNION ALL
-    SELECT r.id FROM review_replies r LEFT JOIN course_reviews cr ON cr.id = r.review_id WHERE cr.id IS NULL
+    SELECT c.id FROM course_comments c LEFT JOIN courses course ON course.id = c.course_id WHERE course.id IS NULL
     UNION ALL
-    SELECT r.id FROM review_replies r LEFT JOIN users u ON u.id = r.lecturer_id WHERE u.id IS NULL
+    SELECT c.id FROM course_comments c LEFT JOIN users u ON u.id = c.user_id WHERE u.id IS NULL
     UNION ALL
-    SELECT r.id FROM review_moderation_records r LEFT JOIN course_reviews cr ON cr.id = r.review_id WHERE cr.id IS NULL
+    SELECT c.id FROM course_comments c LEFT JOIN course_comments parent ON parent.id = c.parent_id
+    WHERE c.parent_id IS NOT NULL AND parent.id IS NULL
     UNION ALL
-    SELECT r.id FROM review_moderation_records r LEFT JOIN users u ON u.id = r.operator_id WHERE u.id IS NULL
+    SELECT r.id FROM course_comment_moderation_records r LEFT JOIN course_comments c ON c.id = r.comment_id WHERE c.id IS NULL
+    UNION ALL
+    SELECT r.id FROM course_comment_moderation_records r LEFT JOIN users u ON u.id = r.operator_id WHERE u.id IS NULL
     UNION ALL
     SELECT q.id FROM quizzes q LEFT JOIN courses c ON c.id = q.course_id WHERE c.id IS NULL
     UNION ALL

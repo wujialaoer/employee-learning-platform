@@ -39,7 +39,7 @@ _CATALOG_SELECT = """
 SELECT vc.course_id, vc.title, vc.summary, vc.lecturer_id, vc.lecturer_name,
        vc.category_id, vc.category_name, vc.cover_status, vc.cover_object_key,
        vc.published_at, vc.valid_video_count, vc.total_duration_sec,
-       vc.learner_count, vc.review_count, vc.average_rating, c.sensitivity,
+       vc.learner_count, vc.rating_count, vc.average_rating, c.sensitivity,
        c.version AS course_version, c.source_video_id,
        (SELECT clr.status FROM course_learning_records clr
          WHERE clr.user_id = :user_id AND clr.course_id = vc.course_id) AS learning_status,
@@ -59,7 +59,8 @@ SELECT vc.course_id, vc.title, vc.summary, vc.lecturer_id, vc.lecturer_name,
            AND v.status = 'READY' AND (vp.id IS NULL OR vp.status <> 'COMPLETED')
          ORDER BY ch.sort_order, v.sort_order, v.id LIMIT 1) AS next_video_id,
        (SELECT lac.status FROM learning_assist_contents lac
-         WHERE lac.course_id = vc.course_id) AS assist_status
+         WHERE lac.course_id = vc.course_id) AS assist_status,
+       (SELECT q.enabled FROM quizzes q WHERE q.course_id = vc.course_id) AS quiz_enabled
   FROM v_course_catalog vc
   JOIN courses c ON c.id = vc.course_id
  WHERE c.status = 'PUBLISHED'
@@ -71,7 +72,7 @@ _ORDER_BY: dict[str, str] = {
         "last_learned_at IS NULL, last_learned_at DESC, vc.published_at DESC, vc.course_id DESC"
     ),
     "rating": (
-        "vc.average_rating IS NULL, vc.average_rating DESC, vc.review_count DESC,"
+        "vc.average_rating IS NULL, vc.average_rating DESC, vc.rating_count DESC,"
         " vc.published_at DESC"
     ),
 }
@@ -155,7 +156,12 @@ def _filters(query: CourseListQuery) -> tuple[list[str], dict[str, object]]:
     return clauses, params
 
 
-def _catalog_item(row: Any, can_review: bool) -> CourseCatalogItem:
+def _catalog_item(
+    row: Any,
+    can_interact: bool,
+    can_take_quiz: bool,
+) -> CourseCatalogItem:
+    quiz_enabled = bool(row["quiz_enabled"])
     return CourseCatalogItem(
         id=str(row["course_id"]),
         title=str(row["title"]),
@@ -176,15 +182,16 @@ def _catalog_item(row: Any, can_review: bool) -> CourseCatalogItem:
         totalDurationSec=int(row["total_duration_sec"] or 0),
         learnerCount=int(row["learner_count"] or 0),
         averageRating=None if row["average_rating"] is None else float(row["average_rating"]),
-        reviewCount=int(row["review_count"] or 0),
-        quizEnabled=False,
+        ratingCount=int(row["rating_count"] or 0),
+        quizEnabled=quiz_enabled,
         learning=learning_summary(row),
         learningAssist=assist_data(str(row["sensitivity"]), row["assist_status"]),
         capabilities=LearnerCapabilities(
             canLearn=True,
             canViewDetail=True,
-            canReview=can_review,
-            canTakeQuiz=False,
+            canRate=can_interact,
+            canComment=can_interact,
+            canTakeQuiz=quiz_enabled and can_take_quiz,
         ),
     )
 
@@ -214,7 +221,14 @@ def list_course_catalog(
     rows = db.execute(text(statement), params).mappings().all()
     permissions = permissions_for_roles(role.code for role in current.user.roles)
     return CourseListData(
-        items=[_catalog_item(row, "review:create" in permissions) for row in rows],
+        items=[
+            _catalog_item(
+                row,
+                can_interact="review:create" in permissions,
+                can_take_quiz="quiz:take" in permissions,
+            )
+            for row in rows
+        ],
         total=total,
         page=query.page,
         pageSize=query.pageSize,

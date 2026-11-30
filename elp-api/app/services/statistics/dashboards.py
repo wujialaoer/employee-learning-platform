@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import text
@@ -13,12 +13,12 @@ from app.schemas.statistics import (
     AdminAuditRecord,
     AdminDashboardData,
     AdminDashboardSummary,
+    CommentSummary,
     CompletedCourseComparison,
     CourseRanking,
     LearningStatusDistribution,
     LecturerRef,
     Metrics,
-    ReviewSummary,
     StatisticsOverviewData,
     StatisticsQuery,
     StatisticsTrendData,
@@ -52,9 +52,9 @@ def admin_dashboard(db: Session, current: CurrentSession) -> AdminDashboardData:
                 " (SELECT COUNT(*) FROM courses WHERE status='PUBLISHED')"
                 " AS published_course_count,"
                 " (SELECT COUNT(DISTINCT user_id) FROM learning_sessions) AS learner_count,"
-                # pendingModerationCount = 已隐藏且未恢复的评价数（数据库文档 §5.4 口径，
-                # D-046 裁决；与 API 文档原 VISIBLE 口径冲突，已同步修正 API 文档）。
-                " (SELECT COUNT(*) FROM course_reviews WHERE moderation_status='HIDDEN')"
+                # pendingModerationCount = 已隐藏且未恢复的根评论数（D-046 口径）。
+                " (SELECT COUNT(*) FROM course_comments"
+                " WHERE parent_id IS NULL AND moderation_status='HIDDEN')"
                 "   AS pending_moderation_count"
             )
         )
@@ -122,7 +122,7 @@ def statistics_overview(
                WHERE ls.started_at >= :from AND ls.started_at < :to) AS session_count,
              (SELECT COUNT(DISTINCT clr.user_id) FROM course_learning_records clr
                JOIN scoped_courses s ON s.id=clr.course_id
-               WHERE clr.started_at >= :from AND clr.started_at < :to
+               WHERE clr.started_at < :to
                  AND (clr.completed_at IS NULL OR clr.completed_at >= :to))
                AS in_progress_count,
              (SELECT COUNT(DISTINCT clr.user_id) FROM course_learning_records clr
@@ -137,12 +137,10 @@ def statistics_overview(
                 WHERE ch.enabled=1 AND v.enabled=1 AND v.status='READY'
                   AND vp.completed_at >= :from AND vp.completed_at < :to
               ) completed_videos) AS completed_video_count,
-             (SELECT COUNT(*) FROM course_reviews r JOIN scoped_courses s ON s.id=r.course_id
-               WHERE r.moderation_status='VISIBLE'
-                 AND r.created_at >= :from AND r.created_at < :to) AS review_count,
-             (SELECT AVG(r.rating) FROM course_reviews r JOIN scoped_courses s ON s.id=r.course_id
-               WHERE r.moderation_status='VISIBLE'
-                 AND r.created_at >= :from AND r.created_at < :to) AS average_rating
+             (SELECT COUNT(*) FROM course_ratings r JOIN scoped_courses s ON s.id=r.course_id
+               WHERE r.created_at >= :from AND r.created_at < :to) AS rating_count,
+             (SELECT AVG(r.rating) FROM course_ratings r JOIN scoped_courses s ON s.id=r.course_id
+               WHERE r.created_at >= :from AND r.created_at < :to) AS average_rating
             """
             ),
             params,
@@ -187,8 +185,8 @@ def statistics_overview(
                AS visible_count,
              COALESCE(SUM(CASE WHEN r.moderation_status='HIDDEN' THEN 1 ELSE 0 END),0)
                AS hidden_count
-            FROM course_reviews r JOIN scoped_courses s ON s.id=r.course_id
-            WHERE r.created_at >= :from AND r.created_at < :to
+            FROM course_comments r JOIN scoped_courses s ON s.id=r.course_id
+            WHERE r.parent_id IS NULL AND r.created_at >= :from AND r.created_at < :to
             """
             ),
             params,
@@ -209,7 +207,7 @@ def statistics_overview(
             inProgressLearnerCount=int(metrics_row["in_progress_count"]),
             completedLearnerCount=int(metrics_row["completed_learner_count"]),
             completedVideoCount=int(metrics_row["completed_video_count"]),
-            reviewCount=int(metrics_row["review_count"]),
+            ratingCount=int(metrics_row["rating_count"]),
             averageRating=_rating(metrics_row["average_rating"]),
         ),
         learningStatusDistribution=LearningStatusDistribution(
@@ -219,7 +217,7 @@ def statistics_overview(
         ),
         courseRankings=rankings,
         completedCourseComparison=comparisons,
-        reviewSummary=ReviewSummary(
+        commentSummary=CommentSummary(
             visibleCount=int(review_row["visible_count"]),
             hiddenCount=int(review_row["hidden_count"]),
         ),
@@ -295,7 +293,7 @@ def _rankings(db: Session, cte: str, params: dict[str, Any]) -> list[CourseRanki
              COALESCE(p.in_progress_count,0) AS in_progress_count,
              COALESCE(c.completed_count,0) AS completed_count,
              COALESCE(v.completed_video_count,0) AS completed_video_count,
-             COALESCE(r.review_count,0) AS review_count, r.average_rating
+             COALESCE(r.rating_count,0) AS rating_count, r.average_rating
             FROM scoped_courses s
             LEFT JOIN (
              SELECT course_id, COUNT(DISTINCT user_id) AS learner_count
@@ -305,7 +303,7 @@ def _rankings(db: Session, cte: str, params: dict[str, Any]) -> list[CourseRanki
             LEFT JOIN (
              SELECT course_id, COUNT(DISTINCT user_id) AS in_progress_count
              FROM course_learning_records
-             WHERE started_at >= :from AND started_at < :to
+             WHERE started_at < :to
                AND (completed_at IS NULL OR completed_at >= :to)
              GROUP BY course_id
             ) p ON p.course_id=s.id
@@ -325,9 +323,9 @@ def _rankings(db: Session, cte: str, params: dict[str, Any]) -> list[CourseRanki
              GROUP BY vp.course_id
             ) v ON v.course_id=s.id
             LEFT JOIN (
-             SELECT course_id, COUNT(*) AS review_count, AVG(rating) AS average_rating
-             FROM course_reviews WHERE moderation_status='VISIBLE'
-               AND created_at >= :from AND created_at < :to
+             SELECT course_id, COUNT(*) AS rating_count, AVG(rating) AS average_rating
+             FROM course_ratings
+             WHERE created_at >= :from AND created_at < :to
              GROUP BY course_id
             ) r ON r.course_id=s.id
             ORDER BY learner_count DESC, s.id ASC LIMIT 10
@@ -391,7 +389,7 @@ def _ranking(row: Any) -> CourseRanking:
         inProgressLearnerCount=int(row["in_progress_count"]),
         completedLearnerCount=int(row["completed_count"]),
         completedVideoCount=int(row["completed_video_count"]),
-        reviewCount=int(row["review_count"]),
+        ratingCount=int(row["rating_count"]),
         averageRating=_rating(row["average_rating"]),
     )
 
@@ -416,4 +414,4 @@ def _audit_record(row: Any) -> AdminAuditRecord:
 def _rating(value: object) -> float | None:
     if value is None:
         return None
-    return float(Decimal(str(value)).quantize(Decimal("0.1")))
+    return float(Decimal(str(value)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))

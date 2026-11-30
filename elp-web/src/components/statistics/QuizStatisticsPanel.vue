@@ -29,6 +29,7 @@ const filters = reactive({
   dateFrom: shanghaiDate(-29),
   dateTo: shanghaiDate(0),
 })
+let requestGeneration = 0
 
 function shanghaiDate(offset: number): string {
   const date = new Date()
@@ -50,16 +51,17 @@ function formatDateTime(value: string): string {
 }
 
 async function loadStatistics(): Promise<void> {
-  if (loading.value) return
   if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) {
     errorMessage.value = '开始日期不得晚于结束日期。'
+    statusText.value = '请修正日期范围后重试。'
     return
   }
+  const generation = ++requestGeneration
   loading.value = true
   errorMessage.value = ''
   statusText.value = '正在加载测验统计……'
   try {
-    data.value = await getQuizStatistics({
+    const result = await getQuizStatistics({
       courseId: filters.courseId || undefined,
       quizId: filters.quizId || undefined,
       userId: filters.userId || undefined,
@@ -69,12 +71,15 @@ async function loadStatistics(): Promise<void> {
       page: page.value,
       pageSize: pageSize.value,
     })
-    statusText.value = `汇总按全量筛选计算；当前显示第 ${data.value.page} 页，共 ${data.value.total} 名学员。`
+    if (generation !== requestGeneration) return
+    data.value = result
+    statusText.value = `汇总按全量筛选计算；当前显示第 ${result.page} 页，共 ${result.total} 名学员。`
   } catch (error) {
+    if (generation !== requestGeneration) return
     errorMessage.value = describeQuizError(error).message
     statusText.value = '测验统计加载失败，请重试。'
   } finally {
-    loading.value = false
+    if (generation === requestGeneration) loading.value = false
   }
 }
 
@@ -122,7 +127,7 @@ onMounted(() => { void loadStatistics() })
           本区独立统计，不计入视频学习人数、完成人数或完成视频数。
         </p>
       </div>
-      <el-button :loading="loading" @click="loadStatistics">刷新测验统计</el-button>
+      <el-button :loading="loading" :disabled="loading" @click="loadStatistics">刷新测验统计</el-button>
     </div>
 
     <form class="filters" @submit.prevent="applyFilters">
@@ -211,6 +216,7 @@ onMounted(() => { void loadStatistics() })
             :current-page="page"
             :page-size="pageSize"
             :total="data.total"
+            :disabled="loading"
             layout="prev, pager, next, total"
             @current-change="changePage"
           />
@@ -221,21 +227,170 @@ onMounted(() => { void loadStatistics() })
 </template>
 
 <style scoped>
-.quiz-statistics { display: grid; gap: 16px; padding: 20px; border: 2px solid #dbeafe; border-radius: 12px; background: #f8fbff; }
-.heading, .table-heading, .filter-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.heading h2, .table-heading h3, .distribution h3 { margin: 0; }
-.muted, .status { margin: 0; color: #6b7280; font-size: 13px; }
-.error { margin: 0; color: #b91c1c; font-size: 13px; }
-.filters { display: grid; gap: 12px; padding: 14px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
-.filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.filter-grid label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
-.filter-grid input, .filter-grid select { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
-.filter-actions { justify-content: flex-start; }
-.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.statistics-grid { display: grid; grid-template-columns: minmax(220px, 0.7fr) minmax(0, 2fr); gap: 16px; }
-.distribution, .learners { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 14px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
-.quiz-sort-select { width: 190px; }
-.page-size { width: 150px; }
-@media (max-width: 1100px) { .filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .statistics-grid { grid-template-columns: 1fr; } }
-@media (max-width: 760px) { .filter-grid, .metrics { grid-template-columns: 1fr; } }
+.quiz-statistics {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: var(--elp-radius, 16px);
+  background: var(--elp-surface, #fff);
+  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
+}
+
+.heading,
+.table-heading,
+.filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.heading h2,
+.table-heading h3,
+.distribution h3 {
+  margin: 0;
+  color: var(--elp-navy, #101d3f);
+}
+
+.heading h2 {
+  font-size: 19px;
+}
+
+.table-heading h3,
+.distribution h3 {
+  font-size: 15px;
+}
+
+.muted,
+.status {
+  margin: 0;
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.error {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+.filters {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 13px;
+  background: var(--elp-surface-soft, #f8fafc);
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.filter-grid label {
+  display: grid;
+  gap: 7px;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.filter-grid input,
+.filter-grid select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 9px;
+  background: var(--elp-surface, #fff);
+  color: var(--elp-text, #172033);
+  font-size: 12px;
+}
+
+.filter-grid input:focus,
+.filter-grid select:focus {
+  border-color: #93c5fd;
+  outline: 3px solid rgb(37 99 235 / 10%);
+}
+
+.filter-actions {
+  justify-content: flex-start;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.statistics-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.7fr) minmax(0, 2fr);
+  gap: 16px;
+}
+
+.distribution,
+.learners {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 13px;
+  background: var(--elp-surface, #fff);
+}
+
+.distribution :deep(.el-table),
+.learners :deep(.el-table) {
+  overflow: hidden;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 10px;
+}
+
+.quiz-sort-select {
+  width: 190px;
+}
+
+.page-size {
+  width: 150px;
+}
+
+.learners :deep(.el-pagination) {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 1100px) {
+  .filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .statistics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .quiz-statistics {
+    padding: 16px;
+  }
+
+  .filter-grid,
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

@@ -23,24 +23,49 @@ async function checkHealth(): Promise<void> {
 </script>
 
 <template>
-  <section class="page-stack">
-    <el-alert
-      title="企业员工学习平台候选版"
-      type="success"
-      :closable="false"
-      description="P0 核心学习闭环与 P1 增强功能已实现；请使用企业分配的账号登录，人工浏览器验收仍在进行。"
-    />
+    <main class="page-stack scaffold-page">
+      <header class="page-heading">
+        <div class="page-heading-copy">
+          <h1>企业员工学习平台</h1>
+          <p>课程学习、教学管理与学习数据统计的统一入口。</p>
+        </div>
+        <div class="page-actions">
+          <el-button type="primary" :loading="loading" @click="checkHealth">检查服务状态</el-button>
+        </div>
+      </header>
 
-    <el-card>
-      <template #header>企业员工学习平台</template>
-      <p class="muted">Vue 3 + TypeScript + FastAPI + MariaDB + MinIO</p>
-      <el-button type="primary" :loading="loading" @click="checkHealth">检查 API 健康状态</el-button>
-      <el-alert v-if="errorMessage" class="spacer" :title="errorMessage" type="error" :closable="false" />
-      <el-descriptions v-if="health" class="spacer" :column="1" border>
-        <el-descriptions-item label="API">{{ health.status }}</el-descriptions-item>
-        <el-descriptions-item label="数据库">{{ health.database }}</el-descriptions-item>
-        <el-descriptions-item label="对象存储">{{ health.objectStorage }}</el-descriptions-item>
-      </el-descriptions>
-    </el-card>
-  </section>
+      <el-alert
+        title="平台服务状态"
+        type="info"
+        :closable="false"
+        description="登录状态与业务访问由服务端会话统一校验。"
+      />
+
+      <section class="surface-panel health-panel">
+        <div class="panel-heading">
+          <div>
+            <h2>运行环境</h2>
+            <p>Vue 3 + TypeScript + FastAPI + MariaDB + MinIO</p>
+          </div>
+        </div>
+        <el-alert v-if="errorMessage" class="spacer" :title="errorMessage" type="error" :closable="false" />
+        <el-descriptions v-if="health" class="spacer" :column="1" border>
+          <el-descriptions-item label="API">{{ health.status }}</el-descriptions-item>
+          <el-descriptions-item label="数据库">{{ health.database }}</el-descriptions-item>
+          <el-descriptions-item label="对象存储">{{ health.objectStorage }}</el-descriptions-item>
+        </el-descriptions>
+      </section>
+    </main>
 </template>
+
+<style scoped>
+.health-panel {
+  padding: 22px;
+}
+
+@media (max-width: 640px) {
+  .health-panel {
+    padding: 16px;
+  }
+}
+</style>

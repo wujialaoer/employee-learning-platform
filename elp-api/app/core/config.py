@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     ai_enabled: bool = False
     ai_base_url: str = ""
     ai_api_key: str = ""
-    ai_model: str = ""
+    ai_model: str = "glm-5.3-flash"
     ai_timeout_seconds: int = Field(default=60, ge=1)
     asr_enabled: bool = False
     asr_provider: Literal["remote", "local"] = "remote"
@@ -115,6 +115,25 @@ class Settings(BaseSettings):
             raise ValueError("TRUSTED_HOSTS must not contain *")
         if "*" in self.cors_allowed_origins:
             raise ValueError("CORS_ALLOWED_ORIGINS must not contain *")
+        if self.api_workers != 1:
+            raise ValueError(
+                "API_WORKERS must be 1 until rate limits and CSRF replay state are shared"
+            )
+        if self.app_env == "production":
+            if not self.session_cookie_secure:
+                raise ValueError("SESSION_COOKIE_SECURE must be true in production")
+            public_endpoints = [self.minio_public_endpoint, *self.cors_allowed_origins]
+            if any(not endpoint.startswith("https://") for endpoint in public_endpoints):
+                raise ValueError("Production public endpoints must use HTTPS")
+            if self.ai_enabled and self.ai_base_url and not self.ai_base_url.startswith("https://"):
+                raise ValueError("AI_BASE_URL must use HTTPS in production")
+            if (
+                self.asr_enabled
+                and self.asr_provider == "remote"
+                and self.asr_base_url
+                and not self.asr_base_url.startswith("https://")
+            ):
+                raise ValueError("ASR_BASE_URL must use HTTPS in production")
         if self.trust_proxy_headers and (
             not self.forwarded_allow_ips.strip() or self.forwarded_allow_ips.strip() == "*"
         ):

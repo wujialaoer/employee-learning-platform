@@ -34,12 +34,91 @@ const rows = computed(() => props.items.map((item) => ({
 </template>
 
 <style scoped>
-.admin-trend h2 { margin: 0 0 12px; font-size: 18px; }
-.empty { color: #6b7280; }
-.bars { display: grid; gap: 8px; margin-bottom: 16px; }
-.bar-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 48px; align-items: center; gap: 10px; }
-.date { color: #6b7280; font-size: 13px; }
-.track { height: 14px; overflow: hidden; border-radius: 7px; background: #e5e7eb; }
-.bar { display: block; height: 100%; border-radius: 7px; background: #409eff; }
-.bar-row strong { text-align: right; }
+.admin-trend {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.admin-trend h2 {
+  margin: 0;
+  color: var(--elp-navy, #101d3f);
+  font-size: 18px;
+}
+
+.empty {
+  padding: 28px 18px;
+  border: 1px dashed var(--elp-border, #e5eaf2);
+  border-radius: 12px;
+  background: var(--elp-surface-soft, #f8fafc);
+  color: var(--elp-muted, #64748b);
+  font-size: 13px;
+  text-align: center;
+}
+
+.bars {
+  display: grid;
+  gap: 9px;
+  padding: 16px;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 13px;
+  background: var(--elp-surface-soft, #f8fafc);
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.date {
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
+}
+
+.track {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #60a5fa, var(--elp-primary, #2563eb));
+  transition: width 0.25s ease;
+}
+
+.bar-row strong {
+  color: var(--elp-navy, #101d3f);
+  font-size: 12px;
+  text-align: right;
+}
+
+.admin-trend :deep(.el-table) {
+  overflow: hidden;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 12px;
+}
+
+@media (max-width: 640px) {
+  .bar-row {
+    grid-template-columns: 82px minmax(0, 1fr) 34px;
+    gap: 7px;
+  }
+
+  .date,
+  .bar-row strong {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}
 </style>

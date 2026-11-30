@@ -1,7 +1,7 @@
 import MockAdapter from 'axios-mock-adapter'
 import ElementPlus from 'element-plus'
 import { createPinia, setActivePinia } from 'pinia'
-import { createApp, h, type Component, type VNode } from 'vue'
+import { createApp, h, nextTick, type Component, type VNode } from 'vue'
 import { createMemoryHistory } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -130,6 +130,9 @@ describe('learning dashboard UI', () => {
     }))
     const root = await openPage(DashboardView, '/employee/dashboard')
     await waitStatus('学习工作台已加载')
+    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('.dashboard-sidebar')).toBeNull()
+    expect(root.querySelector('.welcome-hero')).toBeNull()
     expect(root.textContent).toContain('还没有学习记录')
     expect(root.textContent).toContain('前往课程中心')
     expect(root.textContent).not.toMatch(/progressPercent|completionRate|完成百分比/)
@@ -163,6 +166,9 @@ describe('my learning UI', () => {
     mock.onGet('/me/learning/courses').reply(200, envelope({ items: [ITEM], total: 1, page: 1, pageSize: 20, totalPages: 1 }))
     const root = await openPage(MyLearningView, '/my-learning')
     await waitStatus('共 1 门课程')
+    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('.filter-panel.surface-panel')).not.toBeNull()
+    expect(root.querySelector('.table-pagination')).not.toBeNull()
     expect(root.textContent).toContain('学习课程')
     expect(root.textContent).toContain('继续学习')
     expect(root.textContent).not.toMatch(/必修任务|截止日期|完成百分比/)
@@ -182,6 +188,74 @@ describe('my learning UI', () => {
     await until(() => mock.history.get.filter((entry) => entry.url === '/me/learning/courses').length === 2, () => 'tab not reloaded')
     const request = mock.history.get.filter((entry) => entry.url === '/me/learning/courses')[1]
     expect(Object.fromEntries(request?.params ?? [])).toMatchObject({ tab: 'completed' })
+  })
+
+  it('ignores stale tab and page responses after a newer selection loads', async () => {
+    let resolveStalePage!: (response: [number, unknown]) => void
+    let resolveStaleTab!: (response: [number, unknown]) => void
+    mock.onGet('/categories').reply(200, envelope([ITEM.category]))
+    mock.onGet('/me/learning/courses').reply((config) => {
+      const params = new URLSearchParams(config.params)
+      const tab = params.get('tab')
+      const page = params.get('page')
+      if (tab === 'learning' && page === '1') {
+        return [200, envelope({ items: [ITEM], total: 21, page: 1, pageSize: 20, totalPages: 2 })]
+      }
+      if (tab === 'learning' && page === '2') {
+        return new Promise<[number, unknown]>((resolve) => { resolveStalePage = resolve })
+      }
+      if (tab === 'completed' && page === '1') {
+        return new Promise<[number, unknown]>((resolve) => { resolveStaleTab = resolve })
+      }
+      return [200, envelope({
+        items: [{ ...ITEM, courseTitle: '已完成第二页', status: 'COMPLETED', action: 'REVIEW' }],
+        total: 21,
+        page: 2,
+        pageSize: 20,
+        totalPages: 2,
+      })]
+    })
+    const root = await openPage(MyLearningView, '/my-learning')
+    await waitStatus('共 21 门课程')
+
+    root.querySelector<HTMLButtonElement>('.el-pagination .btn-next')?.click()
+    await until(
+      () => mock.history.get.filter((entry) => entry.url === '/me/learning/courses').length === 2,
+      () => 'missing stale page request',
+    )
+    const completed = [...root.querySelectorAll('label')].find((label) => label.textContent?.includes('已完成'))
+    completed?.querySelector('input')?.click()
+    await until(
+      () => mock.history.get.filter((entry) => entry.url === '/me/learning/courses').length === 3,
+      () => 'missing stale tab request',
+    )
+    await nextTick()
+    root.querySelector<HTMLButtonElement>('.el-pagination .btn-next')?.click()
+    await until(() => root.textContent?.includes('已完成第二页') === true, () => root.textContent ?? '')
+
+    resolveStaleTab([200, envelope({
+      items: [{ ...ITEM, courseTitle: '旧已完成第一页', status: 'COMPLETED', action: 'REVIEW' }],
+      total: 21,
+      page: 1,
+      pageSize: 20,
+      totalPages: 2,
+    })])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+    resolveStalePage([200, envelope({
+      items: [{ ...ITEM, courseTitle: '旧学习第二页' }],
+      total: 21,
+      page: 2,
+      pageSize: 20,
+      totalPages: 2,
+    })])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(root.textContent).toContain('已完成第二页')
+    expect(root.textContent).not.toContain('旧已完成第一页')
+    expect(root.textContent).not.toContain('旧学习第二页')
+    expect(statusText()).toContain('共 21 门课程')
   })
 
   it('API rejects invalid tab values through backend validation', async () => {

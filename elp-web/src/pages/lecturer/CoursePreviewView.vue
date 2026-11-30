@@ -68,6 +68,10 @@ function goBack(): void {
   void router.push('/lecturer/courses')
 }
 
+function goEdit(): void {
+  if (preview.value) void router.push(`/lecturer/courses/${preview.value.id}/edit`)
+}
+
 watch(
   () => route.params.courseId,
   () => {
@@ -86,13 +90,17 @@ onMounted(() => {
 
 <template>
   <main class="page-stack preview-page">
-    <div class="page-heading">
-      <div>
-        <h1>课程预览</h1>
+    <header class="page-heading">
+      <div class="page-heading-copy">
+        <span class="page-eyebrow">课程预览</span>
+        <h1>{{ preview?.title || '课程预览' }}</h1>
         <p class="muted">只读预览，不创建学习会话、不保存进度、不计入学习统计。</p>
       </div>
-      <el-button @click="goBack">返回课程列表</el-button>
-    </div>
+      <div class="page-actions">
+        <el-button @click="goBack">返回课程列表</el-button>
+        <el-button v-if="preview?.capabilities.canEdit" type="primary" plain @click="goEdit">编辑课程</el-button>
+      </div>
+    </header>
 
     <p class="page-status" role="status" aria-live="polite">{{ statusText }}</p>
     <el-alert
@@ -106,74 +114,214 @@ onMounted(() => {
       <el-button type="primary" plain :loading="loading" @click="loadPreview">重新加载</el-button>
     </el-alert>
 
-    <el-skeleton v-if="loading && !preview" :rows="8" animated />
+    <div v-if="loading && !preview" class="surface-panel skeleton-panel">
+      <el-skeleton :rows="8" animated aria-label="正在加载课程预览" />
+    </div>
 
     <template v-else-if="preview">
-      <el-card>
+      <section class="preview-hero" aria-label="课程预览信息">
         <CoursePreviewHeader :preview="preview" />
-      </el-card>
+      </section>
       <div class="preview-grid">
-        <el-card class="directory-card">
+        <section class="surface-panel directory-card" aria-label="章节目录">
           <CoursePreviewDirectory
             :chapters="preview.chapters"
             :videos="preview.videos"
             :selected-video-id="selectedVideoId"
             @select="selectedVideoId = $event"
           />
-        </el-card>
-        <el-card class="player-card">
+        </section>
+        <section class="surface-panel player-card" aria-label="视频预览">
           <CoursePreviewPlayer :course-id="preview.id" :video="selectedVideo" />
-        </el-card>
+        </section>
       </div>
     </template>
   </main>
 </template>
 
 <style scoped>
-.page-stack {
-  display: grid;
-  gap: 18px;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 24px 18px;
+.preview-page {
+  min-width: 0;
 }
 
-.page-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+.page-eyebrow {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--elp-primary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
 }
 
-.page-heading h1 {
+.page-status {
+  min-height: 20px;
   margin: 0;
+  color: var(--elp-muted);
+  font-size: 13px;
 }
 
-.muted,
-.page-status {
-  margin: 6px 0 0;
-  color: #6b7280;
-  font-size: 14px;
+.skeleton-panel,
+.directory-card,
+.player-card {
+  min-width: 0;
+  padding: 22px;
 }
 
-.page-status {
-  min-height: 22px;
+.preview-hero {
+  min-width: 0;
+}
+
+.preview-hero :deep(.preview-header) {
+  gap: 22px;
+  padding: 22px;
+  border: 1px solid var(--elp-border);
+  border-radius: var(--elp-radius);
+  background:
+    radial-gradient(circle at 100% 0%, rgb(37 99 235 / 8%), transparent 38%),
+    var(--elp-surface);
+  box-shadow: var(--elp-shadow-soft);
+}
+
+.preview-hero :deep(.cover) {
+  flex-basis: 230px;
+  height: 145px;
+  border-radius: 12px;
+  background: var(--elp-bg);
+  color: var(--elp-muted);
+}
+
+.preview-hero :deep(.title-row h1) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.preview-hero :deep(.summary) {
+  color: var(--elp-text);
+  line-height: 1.75;
+}
+
+.preview-hero :deep(.el-descriptions) {
+  border-color: var(--elp-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.preview-hero :deep(.el-descriptions__label) {
+  background: var(--elp-surface-soft);
+}
+
+.preview-hero :deep(.rejection) {
+  color: var(--elp-danger);
 }
 
 .preview-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 2fr);
-  gap: 18px;
-}
-
-.directory-card,
-.player-card {
   min-width: 0;
+  grid-template-columns: minmax(270px, 0.78fr) minmax(0, 1.65fr);
+  gap: 20px;
+  align-items: start;
 }
 
-@media (max-width: 860px) {
+.directory-card :deep(.directory h2),
+.player-card :deep(.player h2) {
+  margin: 0 0 16px;
+  color: var(--elp-navy);
+  font-size: 18px;
+}
+
+.directory-card :deep(.empty) {
+  color: var(--elp-muted);
+}
+
+.directory-card :deep(.chapter h3) {
+  color: var(--elp-navy);
+}
+
+.directory-card :deep(.video-item) {
+  border-color: var(--elp-border);
+  border-radius: 10px;
+  background: var(--elp-surface);
+  color: var(--elp-text);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.directory-card :deep(.video-item:hover),
+.directory-card :deep(.video-item:focus-visible) {
+  border-color: var(--elp-primary);
+  outline-color: var(--elp-primary);
+  background: var(--elp-primary-soft);
+}
+
+.directory-card :deep(.video-item.selected) {
+  border-color: var(--elp-primary);
+  background: var(--elp-primary-soft);
+  color: var(--elp-primary-dark);
+}
+
+.directory-card :deep(.video-item small) {
+  color: var(--elp-muted);
+}
+
+.player-card :deep(.player-state) {
+  min-height: 220px;
+  border-color: var(--elp-border);
+  border-radius: 12px;
+  background: var(--elp-surface-soft);
+  color: var(--elp-muted);
+}
+
+.player-card :deep(.video) {
+  border-radius: 12px;
+  background: var(--elp-navy-deep);
+}
+
+@media (max-width: 900px) {
   .preview-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .preview-hero :deep(.preview-header) {
+    flex-direction: column;
+  }
+
+  .preview-hero :deep(.cover) {
+    flex-basis: auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+}
+
+@media (max-width: 480px) {
+  .skeleton-panel,
+  .directory-card,
+  .player-card,
+  .preview-hero :deep(.preview-header) {
+    padding: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .directory-card :deep(.video-item) {
+    transition: none;
   }
 }
 </style>

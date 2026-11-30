@@ -134,6 +134,53 @@ describe('GET /auth/csrf', () => {
     expect(storedWriters.setItem).not.toHaveBeenCalled()
   })
 
+  it('coalesces concurrent pre-login token requests into one HTTP call', async () => {
+    let release: (value: [number, unknown]) => void = () => undefined
+    mock.onGet(CSRF_URL).reply(
+      () =>
+        new Promise<[number, unknown]>((resolve) => {
+          release = resolve
+        }),
+    )
+    const userStore = useUserStore()
+
+    const first = fetchCsrfToken(userStore)
+    const second = fetchCsrfToken(userStore)
+    await vi.waitFor(() => expect(requests(CSRF_URL)).toHaveLength(1))
+
+    release([200, envelope({ csrfToken: 'shared-token', expiresAt: '2026-11-26T08:15:00Z' })])
+    const [firstData, secondData] = await Promise.all([first, second])
+
+    expect(firstData.csrfToken).toBe('shared-token')
+    expect(secondData.csrfToken).toBe('shared-token')
+    expect(userStore.csrfToken).toBe('shared-token')
+    expect(requests(CSRF_URL)).toHaveLength(1)
+  })
+
+  it('does not let a delayed pre-login token overwrite a newly established session', async () => {
+    let release: (value: [number, unknown]) => void = () => undefined
+    mock.onGet(CSRF_URL).reply(
+      () =>
+        new Promise<[number, unknown]>((resolve) => {
+          release = resolve
+        }),
+    )
+    mock.onPost(LOGIN_URL).reply(200, envelope(loginPayload()))
+    const userStore = useUserStore()
+
+    const pendingToken = fetchCsrfToken(userStore)
+    const pendingAssertion = expect(pendingToken).rejects.toBeDefined()
+    await login({ username: 'employee', password: 'Passw0rd!' }, userStore)
+    release([200, envelope({ csrfToken: 'stale-pre-login-token', expiresAt: '2026-11-26T08:15:00Z' })])
+    await pendingAssertion
+
+    expect(userStore.isAuthenticated).toBe(true)
+    expect(userStore.csrfToken).toBe('session-token')
+    mock.onPost('/write-echo').reply(200, { code: 'OK' })
+    await apiClient.post('/write-echo', { value: 1 })
+    expect(csrfHeader(requests('/write-echo').at(-1))).toBe('session-token')
+  })
+
   it('fails with a stable code when the response carries no token', async () => {
     mock.onGet(CSRF_URL).reply(200, envelope({ csrfToken: '', expiresAt: '2026-11-26T08:15:00Z' }))
     const userStore = useUserStore()
@@ -175,6 +222,29 @@ describe('POST /auth/login', () => {
     expect(storedWriters.setItem).not.toHaveBeenCalled()
     expect(requests(LOGIN_URL)[0]?.url).not.toContain('Passw0rd!')
     expect(requests(LOGIN_URL)[0]?.params).toBeUndefined()
+  })
+
+  it('does not install a login response after the session was cleared while the request was pending', async () => {
+    let release: (value: [number, unknown]) => void = () => undefined
+    mock.onPost(LOGIN_URL).reply(
+      () =>
+        new Promise<[number, unknown]>((resolve) => {
+          release = resolve
+        }),
+    )
+    const userStore = useUserStore()
+
+    const pendingLogin = login({ username: 'employee', password: 'Passw0rd!' }, userStore)
+    const pendingAssertion = expect(pendingLogin).rejects.toMatchObject<ApiError>({
+      code: 'SESSION_SUPERSEDED',
+    })
+    await vi.waitFor(() => expect(requests(LOGIN_URL)).toHaveLength(1))
+    userStore.clearSession()
+    release([200, envelope(loginPayload())])
+    await pendingAssertion
+
+    expect(userStore.isAuthenticated).toBe(false)
+    expect(userStore.csrfToken).toBe('')
   })
 
   it('keeps the forced password change flag from the server', async () => {

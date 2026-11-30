@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from typing import Any
 from uuid import uuid4
 
@@ -28,6 +30,7 @@ from tests.test_courses_support import (
     seed_category,
     seed_course,
     seed_course_learning_record,
+    seed_curriculum,
     seed_video_progress,
     table_count,
     user_id_of,
@@ -99,6 +102,10 @@ def course_version(db: Session, course_id: str) -> int:
 
 def submit_url(course_id: str) -> str:
     return f"/api/v1/management/courses/{course_id}/submit"
+
+
+def chapter_url(course_id: str, chapter_id: str) -> str:
+    return f"/api/v1/management/courses/{course_id}/chapters/{chapter_id}"
 
 
 def decision_url(course_id: str) -> str:
@@ -199,6 +206,145 @@ def test_submit_rejects_unready_enabled_video(
     codes = {issue["code"] for issue in body["data"]["issues"]}
     assert ("VIDEO_PROCESSING" if video_status != "FAILED" else "VIDEO_FAILED") in codes
     assert table_count(db, "course_audit_records") == 0
+
+
+def test_disabled_chapter_processing_video_does_not_block_submit(
+    db: Session, actors: ActorFactory
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_audit_course(db)
+    seed_curriculum(
+        db,
+        course_id=seeded["courseId"],
+        chapter_title="停用章节",
+        chapter_sort_order=2,
+        chapter_enabled=False,
+        video_status="PROCESSING",
+    )
+
+    response = lecturer.client.post(
+        submit_url(seeded["courseId"]),
+        json={"version": course_version(db, seeded["courseId"])},
+        headers=lecturer.headers({"Idempotency-Key": str(uuid4())}),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["status"] == "PENDING_REVIEW"
+
+
+def test_disabling_cover_source_chapter_allows_structured_readiness_error(
+    db: Session, actors: ActorFactory
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_audit_course(db)
+    course_id = seeded["courseId"]
+    db.execute(
+        text(
+            "UPDATE courses SET source_video_id = :video_id, cover_status = 'READY',"
+            " cover_object_key = 'covers/test.jpg' WHERE id = :course_id"
+        ),
+        {"video_id": seeded["videoId"], "course_id": course_id},
+    )
+    db.commit()
+
+    disabled = lecturer.client.patch(
+        chapter_url(course_id, seeded["chapterId"]),
+        json={"enabled": False, "version": 0},
+        headers=lecturer.headers(),
+    )
+    assert disabled.status_code == 200, disabled.text
+    response = lecturer.client.post(
+        submit_url(course_id),
+        json={"version": course_version(db, course_id)},
+        headers=lecturer.headers({"Idempotency-Key": str(uuid4())}),
+    )
+    body = assert_error(response, 422, "COURSE_NOT_READY")
+    codes = {issue["code"] for issue in body["data"]["issues"]}
+    assert "NO_ENABLED_CHAPTERS" in codes
+    assert "COVER_SOURCE_NOT_READY" not in codes
+    status = db.execute(
+        text("SELECT status FROM courses WHERE id=:id"), {"id": course_id}
+    ).scalar_one()
+    assert status == "DRAFT"
+
+
+def test_submit_rejects_disabled_category_with_structured_issue(
+    db: Session, actors: ActorFactory
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_audit_course(db)
+    category_id = db.execute(
+        text("SELECT category_id FROM courses WHERE id=:id"), {"id": seeded["courseId"]}
+    ).scalar_one()
+    db.execute(
+        text("UPDATE course_categories SET enabled=0, version=version+1 WHERE id=:id"),
+        {"id": category_id},
+    )
+    db.commit()
+
+    response = lecturer.client.post(
+        submit_url(seeded["courseId"]),
+        json={"version": seeded["version"]},
+        headers=lecturer.headers({"Idempotency-Key": str(uuid4())}),
+    )
+    body = assert_error(response, 422, "COURSE_NOT_READY")
+    assert {issue["code"] for issue in body["data"]["issues"]} == {"COURSE_CATEGORY_DISABLED"}
+    status = db.execute(
+        text("SELECT status FROM courses WHERE id=:id"), {"id": seeded["courseId"]}
+    ).scalar_one()
+    assert status == "DRAFT"
+
+
+def test_submit_category_lock_uses_current_read_after_concurrent_disable(
+    db: Session,
+    database: sessionmaker[Session],
+    actors: ActorFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    seeded = seed_audit_course(db)
+    category_id = db.execute(
+        text("SELECT category_id FROM courses WHERE id=:id"), {"id": seeded["courseId"]}
+    ).scalar_one()
+    entered = Event()
+    release = Event()
+    from app.services import course_audit as course_audit_service
+
+    original_require_ready = course_audit_service._require_ready
+
+    def synchronized_require_ready(session: Session, course: Any) -> None:
+        entered.set()
+        assert release.wait(timeout=10)
+        original_require_ready(session, course)
+
+    monkeypatch.setattr(course_audit_service, "_require_ready", synchronized_require_ready)
+
+    with database() as locker:
+        locker.execute(
+            text("SELECT id FROM course_categories WHERE id=:id FOR UPDATE"),
+            {"id": category_id},
+        )
+        locker.execute(
+            text("UPDATE course_categories SET enabled=0, version=version+1 WHERE id=:id"),
+            {"id": category_id},
+        )
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(
+                lecturer.client.post,
+                submit_url(seeded["courseId"]),
+                json={"version": seeded["version"]},
+                headers=lecturer.headers({"Idempotency-Key": str(uuid4())}),
+            )
+            assert entered.wait(timeout=10)
+            locker.commit()
+            release.set()
+            response = future.result(timeout=20)
+
+    body = assert_error(response, 422, "COURSE_NOT_READY")
+    assert {issue["code"] for issue in body["data"]["issues"]} == {"COURSE_CATEGORY_DISABLED"}
+    status = db.execute(
+        text("SELECT status FROM courses WHERE id=:id"), {"id": seeded["courseId"]}
+    ).scalar_one()
+    assert status == "DRAFT"
 
 
 def test_empty_course_and_pending_cover_are_not_ready(db: Session, actors: ActorFactory) -> None:

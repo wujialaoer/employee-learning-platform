@@ -1,4 +1,4 @@
-"""P0-16B 讲师评价列表、归属与回复版本测试。"""
+"""讲师评论列表、归属与多条回复测试。"""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.test_courses_support import (
+    ADMIN,
     EMPLOYEE,
     LECTURER_A,
     LECTURER_B,
@@ -21,9 +22,10 @@ from tests.test_courses_support import (
     build_application,
     isolated_database,
     isolated_engine,
+    reload,
     seed_category,
+    seed_comment,
     seed_course,
-    seed_review,
     table_count,
     user_id_of,
 )
@@ -58,90 +60,127 @@ def actors(application: FastAPI) -> Iterator[ActorFactory]:
         yield factory
 
 
-def seed_review_course(db: Session, lecturer: str, title: str) -> dict[str, Any]:
+def seed_comment_course(db: Session, lecturer: str, title: str) -> dict[str, Any]:
     return seed_course(
         db,
         lecturer_id=user_id_of(db, lecturer),
-        category_id=seed_category(db, name=f"评价回复-{title}"),
+        category_id=seed_category(db, name=f"评论回复-{title}"),
         status="PUBLISHED",
     )
 
 
-def test_management_list_only_contains_own_courses_and_reply_state(
-    actors: Any, db: Session
-) -> None:
+def test_management_list_only_contains_own_course_comments(actors: Any, db: Session) -> None:
     owner = actors.login(LECTURER_A)
     other = actors.login(LECTURER_B)
     employee_id = user_id_of(db, EMPLOYEE)
-    mine = seed_review_course(db, LECTURER_A, "本人课程")
-    foreign = seed_review_course(db, LECTURER_B, "他人课程")
-    my_review = seed_review(db, course_id=mine["courseId"], user_id=employee_id)
-    seed_review(db, course_id=foreign["courseId"], user_id=employee_id)
+    mine = seed_comment_course(db, LECTURER_A, "本人课程")
+    foreign = seed_comment_course(db, LECTURER_B, "他人课程")
+    my_comment = seed_comment(db, course_id=mine["courseId"], user_id=employee_id)
+    seed_comment(db, course_id=foreign["courseId"], user_id=employee_id)
 
-    data = assert_ok(owner.client.get("/api/v1/management/reviews"))
+    data = assert_ok(owner.client.get("/api/v1/management/comments"))
     assert data["total"] == 1
-    assert data["items"][0]["id"] == my_review
-    assert data["items"][0]["reply"] is None
+    assert data["items"][0]["id"] == my_comment
+    assert data["items"][0]["replies"] == []
     assert data["items"][0]["version"] == 0
-    assert other.client.get("/api/v1/management/reviews").status_code == 200
+    assert other.client.get("/api/v1/management/comments").status_code == 200
 
 
-def test_reply_create_update_and_independent_version_conflict(actors: Any, db: Session) -> None:
+def test_lecturer_can_create_multiple_replies_per_comment(actors: Any, db: Session) -> None:
     owner = actors.login(LECTURER_A)
-    seeded = seed_review_course(db, LECTURER_A, "回复课程")
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE))
-    path = f"/api/v1/management/reviews/{review_id}/reply"
+    seeded = seed_comment_course(db, LECTURER_A, "多条回复课程")
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
+    )
+    path = f"/api/v1/management/comments/{comment_id}/replies"
 
-    created = assert_ok(
-        owner.client.put(
-            path,
-            json={"content": "感谢反馈", "version": 0},
-            headers=owner.headers(),
-        )
+    first = assert_ok(
+        owner.client.post(path, json={"content": "第一条回复"}, headers=owner.headers()),
+        status_code=201,
     )
-    assert created["version"] == 0
-    updated = assert_ok(
-        owner.client.put(
-            path,
-            json={"content": "更新回复", "version": 0},
-            headers=owner.headers(),
-        )
+    second = assert_ok(
+        owner.client.post(path, json={"content": "第二条回复"}, headers=owner.headers()),
+        status_code=201,
     )
-    assert updated["version"] == 1
-    assert updated["content"] == "更新回复"
-    conflict = owner.client.put(
-        path,
-        json={"content": "过期回复", "version": 0},
-        headers=owner.headers(),
-    )
-    payload = assert_error(conflict, 409, "VERSION_CONFLICT")
-    assert payload["data"] == {"version": 1}
-    assert (
-        table_count(
-            db, "review_replies", where="review_id = :review_id", params={"review_id": review_id}
-        )
-        == 1
-    )
+    assert first["id"] != second["id"]
+    assert first["user"]["id"] == owner.user_id
+    assert second["content"] == "第二条回复"
+    reload(db)
+    assert table_count(
+        db,
+        "course_comments",
+        where="parent_id = :comment_id",
+        params={"comment_id": comment_id},
+    ) == 2
+    data = assert_ok(owner.client.get("/api/v1/management/comments"))
+    assert [reply["id"] for reply in data["items"][0]["replies"]] == [first["id"], second["id"]]
 
 
-def test_other_lecturer_and_missing_review_are_rejected(actors: Any, db: Session) -> None:
+def test_comment_author_can_reply_to_own_comment(actors: Any, db: Session) -> None:
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_comment_course(db, LECTURER_A, "自回复课程")
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=employee.user_id
+    )
+    path = f"/api/v1/management/comments/{comment_id}/replies"
+
+    reply = assert_ok(
+        employee.client.post(path, json={"content": "作者自回复"}, headers=employee.headers()),
+        status_code=201,
+    )
+    assert reply["user"]["id"] == employee.user_id
+    assert reply["content"] == "作者自回复"
+    reload(db)
+    assert table_count(
+        db,
+        "course_comments",
+        where="parent_id = :comment_id AND user_id = :user_id",
+        params={"comment_id": comment_id, "user_id": employee.user_id},
+    ) == 1
+    other_comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, LECTURER_B)
+    )
+    assert_error(
+        employee.client.post(
+            f"/api/v1/management/comments/{other_comment_id}/replies",
+            json={"content": "不能回复他人评论"},
+            headers=employee.headers(),
+        ),
+        404,
+        "NOT_FOUND",
+    )
+
+
+def test_other_lecturer_and_missing_comment_are_rejected(actors: Any, db: Session) -> None:
     owner = actors.login(LECTURER_A)
     other = actors.login(LECTURER_B)
-    seeded = seed_review_course(db, LECTURER_A, "归属课程")
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE))
+    seeded = seed_comment_course(db, LECTURER_A, "归属课程")
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
+    )
     assert_error(
-        other.client.put(
-            f"/api/v1/management/reviews/{review_id}/reply",
-            json={"content": "越权", "version": 0},
+        other.client.post(
+            f"/api/v1/management/comments/{comment_id}/replies",
+            json={"content": "越权"},
             headers=other.headers(),
+        ),
+        404,
+        "NOT_FOUND",
+    )
+    admin = actors.login(ADMIN)
+    assert_error(
+        admin.client.post(
+            f"/api/v1/management/comments/{comment_id}/replies",
+            json={"content": "无模块权限"},
+            headers=admin.headers(),
         ),
         403,
         "FORBIDDEN",
     )
     assert_error(
-        owner.client.put(
-            "/api/v1/management/reviews/00000000-0000-4000-8000-000000000099/reply",
-            json={"content": "不存在", "version": 0},
+        owner.client.post(
+            "/api/v1/management/comments/00000000-0000-4000-8000-000000000099/replies",
+            json={"content": "不存在"},
             headers=owner.headers(),
         ),
         404,
@@ -149,35 +188,41 @@ def test_other_lecturer_and_missing_review_are_rejected(actors: Any, db: Session
     )
 
 
-def test_hidden_review_remains_visible_to_owner_with_status(actors: Any, db: Session) -> None:
+def test_hidden_comment_remains_visible_to_owner_with_status(actors: Any, db: Session) -> None:
     owner = actors.login(LECTURER_A)
-    seeded = seed_review_course(db, LECTURER_A, "隐藏评价课程")
-    seed_review(
+    seeded = seed_comment_course(db, LECTURER_A, "隐藏评论课程")
+    seed_comment(
         db,
         course_id=seeded["courseId"],
         user_id=user_id_of(db, EMPLOYEE),
         moderation_status="HIDDEN",
     )
-    data = assert_ok(owner.client.get("/api/v1/management/reviews"))
+    data = assert_ok(owner.client.get("/api/v1/management/comments"))
     assert data["items"][0]["moderationStatus"] == "HIDDEN"
 
 
 def test_reply_requires_csrf_and_valid_length(actors: Any, db: Session) -> None:
     owner = actors.login(LECTURER_A)
-    seeded = seed_review_course(db, LECTURER_A, "校验课程")
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE))
-    path = f"/api/v1/management/reviews/{review_id}/reply"
+    seeded = seed_comment_course(db, LECTURER_A, "校验课程")
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
+    )
+    path = f"/api/v1/management/comments/{comment_id}/replies"
     assert_error(
-        owner.client.put(path, json={"content": "无 CSRF", "version": 0}),
+        owner.client.post(path, json={"content": "无 CSRF"}),
         403,
         "CSRF_TOKEN_MISSING",
     )
     assert_error(
-        owner.client.put(
+        owner.client.post(
             path,
-            json={"content": "   ", "version": 0},
+            json={"content": "   "},
             headers=owner.headers(),
         ),
         400,
         "VALIDATION_ERROR",
     )
+    assert db.scalar(
+        text("SELECT COUNT(*) FROM course_comments WHERE parent_id=:comment_id"),
+        {"comment_id": comment_id},
+    ) == 0

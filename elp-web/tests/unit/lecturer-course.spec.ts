@@ -11,9 +11,14 @@ import { apiClient, clearCsrfToken } from '@/api/client'
 import { createCourse, listCourses } from '@/api/management/courses'
 import type {
   CategoryData,
+  CourseChapterItem,
   CourseDetailData,
+  CourseVideoItem,
   ManagementCourseItem,
 } from '@/api/management/types'
+import type { UploadData } from '@/api/media/types'
+import ChapterVideoTab from '@/components/course/ChapterVideoTab.vue'
+import VideoUploadPanel from '@/components/course/VideoUploadPanel.vue'
 import CourseEditView from '@/pages/lecturer/CourseEditView.vue'
 import CoursesView from '@/pages/lecturer/CoursesView.vue'
 import DashboardView from '@/pages/lecturer/DashboardView.vue'
@@ -86,8 +91,59 @@ const DETAIL: CourseDetailData = {
   updatedAt: '2026-11-27T00:00:00Z',
 }
 
+const CHAPTER: CourseChapterItem = {
+  id: '30000000-0000-4000-8000-000000000001',
+  title: '第一章',
+  sortOrder: 1,
+  enabled: true,
+  version: 4,
+}
+
+const VIDEO: CourseVideoItem = {
+  id: '40000000-0000-4000-8000-000000000001',
+  chapterId: CHAPTER.id,
+  title: '第一节',
+  fileName: 'lesson.mp4',
+  sizeBytes: 1024,
+  durationSec: 60,
+  width: 1920,
+  height: 1080,
+  status: 'READY',
+  enabled: true,
+  sortOrder: 1,
+  version: 7,
+  failureReason: null,
+}
+
+const DETAIL_WITH_CURRICULUM: CourseDetailData = {
+  ...DETAIL,
+  chapters: [CHAPTER],
+  videos: [VIDEO],
+}
+
+const UPLOAD: UploadData = {
+  videoId: '50000000-0000-4000-8000-000000000001',
+  uploadId: '50000000-0000-4000-8000-000000000001',
+  status: 'UPLOADING',
+  uploadUrl: 'http://localhost:9000/elp/upload',
+  uploadMethod: 'POST',
+  fileField: 'file',
+  expiresAt: '2026-11-30T00:00:00Z',
+  formFields: { key: 'raw/lesson.mp4' },
+  minSizeBytes: 1,
+  maxSizeBytes: 10_000,
+  quotaBytes: 20_000,
+  usedBytes: 1024,
+}
+
 function envelope<T>(data: T) {
   return { code: 'OK', message: 'success', data, requestId: 'req_test_lecturer_course' }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
 }
 
 function failure(code: string, message = '请求失败') {
@@ -158,6 +214,42 @@ async function fillByName(name: string, value: string): Promise<void> {
   await nextTick()
 }
 
+function stubUploadXhr(statuses: number[]): Array<{ sends: number }> {
+  const instances: Array<{ sends: number }> = []
+  class FakeXhr {
+    upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null }
+    status = 200
+    withCredentials = false
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    onabort: (() => void) | null = null
+    sends = 0
+
+    constructor() {
+      instances.push(this)
+    }
+
+    open(): void {}
+
+    send(): void {
+      this.sends += 1
+      this.status = statuses.shift() ?? 200
+      queueMicrotask(() => this.onload?.())
+    }
+  }
+  vi.stubGlobal('XMLHttpRequest', FakeXhr)
+  return instances
+}
+
+async function chooseVideoFile(root: HTMLElement): Promise<void> {
+  const field = root.querySelector<HTMLInputElement>('#video-file')
+  if (!field) throw new Error('missing video file input')
+  const selected = new File(['video'], 'lesson.mp4', { type: 'video/mp4' })
+  Object.defineProperty(field, 'files', { configurable: true, value: [selected] })
+  field.dispatchEvent(new Event('change', { bubbles: true }))
+  await nextTick()
+}
+
 function submitFirstForm(): void {
   const form = host?.querySelector('form')
   if (!form) throw new Error('missing form')
@@ -208,6 +300,8 @@ afterEach(() => {
   host = null
   router = null
   document.body.innerHTML = ''
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('management course API', () => {
@@ -249,9 +343,13 @@ describe('lecturer course pages', () => {
     await waitStatus('教学工作台已加载')
 
     expect(root.textContent).toContain('课程总数')
-    expect(root.textContent).toContain('待回复评价')
+    expect(root.textContent).toContain('待回复评论')
     expect(root.textContent).toContain('示例课程')
     expect(root.textContent).not.toMatch(/progressPercent|completionRate|完成百分比/)
+    expect(root.querySelector('.page-heading h1')?.textContent).toBe('教学工作台')
+    expect(root.querySelector('.dashboard-metrics .metric-card')).not.toBeNull()
+    expect(root.querySelector('.recent-panel .el-table')).not.toBeNull()
+    expect(root.querySelector('.dashboard-side')).toBeNull()
   })
 
   it('shows read-only courses without an edit action', async () => {
@@ -267,6 +365,7 @@ describe('lecturer course pages', () => {
 
     expect(root.textContent).toContain('只读')
     expect(root.textContent).toContain('预览')
+    expect(root.querySelector('.courses-panel .el-table')).not.toBeNull()
     expect([...root.querySelectorAll('button')].some((button) => button.textContent?.trim() === '编辑')).toBe(false)
   })
 
@@ -282,6 +381,44 @@ describe('lecturer course pages', () => {
 
     const request = mock.history.get.filter((entry) => entry.url === COURSES_URL)[1]
     expect(Object.fromEntries(request?.params ?? [])).toMatchObject({ keyword: '筛选课程', page: '1' })
+  })
+
+  it('ignores a superseded slow filter response after pagination', async () => {
+    const stale = deferred<[number, ReturnType<typeof envelope>]>()
+    const latest = deferred<[number, ReturnType<typeof envelope>]>()
+    let calls = 0
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock.onGet(COURSES_URL).reply(() => {
+      calls += 1
+      if (calls === 1) {
+        return [200, envelope({ items: [COURSE_ITEM], total: 21, page: 1, pageSize: 20, totalPages: 2 })]
+      }
+      return calls === 2 ? stale.promise : latest.promise
+    })
+    const root = await openPage(CoursesView, '/lecturer/courses')
+    await waitStatus('共 21 门课程')
+
+    await fillByName('keyword', '慢请求筛选')
+    submitFirstForm()
+    await until(() => calls === 2, () => `calls=${calls}`)
+    root.querySelector<HTMLButtonElement>('.el-pagination .btn-next')?.click()
+    await until(() => calls === 3, () => `calls=${calls}`)
+
+    latest.resolve([200, envelope({
+      items: [{ ...COURSE_ITEM, courseId: '10000000-0000-4000-8000-000000000099', courseTitle: '最新课程' }],
+      total: 21, page: 2, pageSize: 20, totalPages: 2,
+    })])
+    await until(() => root.textContent?.includes('最新课程') === true, () => root.textContent ?? '')
+    stale.resolve([200, envelope({
+      items: [{ ...COURSE_ITEM, courseTitle: '过期课程' }],
+      total: 21, page: 1, pageSize: 20, totalPages: 2,
+    })])
+    await nextTick()
+    await nextTick()
+    expect(root.textContent).toContain('最新课程')
+    expect(root.textContent).not.toContain('过期课程')
+    const requests = mock.history.get.filter((entry) => entry.url === COURSES_URL)
+    expect(Object.fromEntries(requests[2]?.params ?? [])).toMatchObject({ keyword: '慢请求筛选', page: '2' })
   })
 
   it('creates a draft with an idempotency key and opens the edit route', async () => {
@@ -394,6 +531,267 @@ describe('lecturer course pages', () => {
     submitFirstForm()
     await until(() => host?.textContent?.includes('管理员创建或改派课程时必须指定讲师。') === true, () => host?.textContent ?? '')
     expect(mock.history.post).toHaveLength(0)
+  })
+
+  it('rotates the create idempotency key after a confirmed payload change', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock.onPost(COURSES_URL).networkErrorOnce()
+    mock.onPost(COURSES_URL).reply(201, envelope({ ...DETAIL, version: 0 }))
+    mock.onGet(`${COURSES_URL}/${COURSE_ID}`).reply(200, envelope(DETAIL))
+    await openPage(CourseEditView, '/lecturer/courses/new')
+    await waitStatus('请填写课程基本信息')
+
+    await fill('course-title', '第一版课程')
+    await fill('course-summary', '课程简介')
+    submitFirstForm()
+    await waitStatus('课程创建失败')
+
+    await fill('course-title', '第二版课程')
+    submitFirstForm()
+    await until(
+      () => router?.currentRoute.value.path === `/lecturer/courses/${COURSE_ID}/edit`,
+      () => `route=${router?.currentRoute.value.fullPath}; status=${statusText()}`,
+    )
+
+    const requests = mock.history.post.filter((entry) => entry.url === COURSES_URL)
+    expect(requests).toHaveLength(2)
+    expect(headerOf(requests[0], 'Idempotency-Key')).not.toBe(headerOf(requests[1], 'Idempotency-Key'))
+    expect(JSON.parse(String(requests[1]?.data))).toMatchObject({ title: '第二版课程' })
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('rotates and confirms the create key after an idempotency conflict', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock.onPost(COURSES_URL).replyOnce(409, failure('IDEMPOTENCY_CONFLICT'))
+    mock.onPost(COURSES_URL).reply(201, envelope({ ...DETAIL, version: 0 }))
+    mock.onGet(`${COURSES_URL}/${COURSE_ID}`).reply(200, envelope(DETAIL))
+    await openPage(CourseEditView, '/lecturer/courses/new')
+    await waitStatus('请填写课程基本信息')
+
+    await fill('course-title', '冲突后确认创建')
+    await fill('course-summary', '课程简介')
+    submitFirstForm()
+    await until(
+      () => router?.currentRoute.value.path === `/lecturer/courses/${COURSE_ID}/edit`,
+      () => `route=${router?.currentRoute.value.fullPath}; status=${statusText()}`,
+    )
+
+    const requests = mock.history.post.filter((entry) => entry.url === COURSES_URL)
+    expect(requests).toHaveLength(2)
+    expect(headerOf(requests[0], 'Idempotency-Key')).not.toBe(headerOf(requests[1], 'Idempotency-Key'))
+    expect(JSON.parse(String(requests[1]?.data))).toEqual(JSON.parse(String(requests[0]?.data)))
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('requires confirmation again when a conflict retry was previously canceled', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock.onPost(COURSES_URL).replyOnce(409, failure('IDEMPOTENCY_CONFLICT'))
+    mock.onPost(COURSES_URL).reply(201, envelope({ ...DETAIL, version: 0 }))
+    mock.onGet(`${COURSES_URL}/${COURSE_ID}`).reply(200, envelope(DETAIL))
+    await openPage(CourseEditView, '/lecturer/courses/new')
+    await waitStatus('请填写课程基本信息')
+
+    await fill('course-title', '取消后再次确认')
+    await fill('course-summary', '课程简介')
+    submitFirstForm()
+    await waitStatus('已生成新的幂等键')
+    expect(mock.history.post).toHaveLength(1)
+    expect(confirm).toHaveBeenCalledTimes(1)
+
+    submitFirstForm()
+    await until(
+      () => router?.currentRoute.value.path === `/lecturer/courses/${COURSE_ID}/edit`,
+      () => `route=${router?.currentRoute.value.fullPath}; status=${statusText()}`,
+    )
+    const requests = mock.history.post.filter((entry) => entry.url === COURSES_URL)
+    expect(requests).toHaveLength(2)
+    expect(headerOf(requests[0], 'Idempotency-Key')).not.toBe(headerOf(requests[1], 'Idempotency-Key'))
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves the unsaved basic draft when a child resource changes', async () => {
+    const withChapter = { ...DETAIL, chapters: [CHAPTER], videos: [] }
+    const updated = { ...withChapter, version: 3 }
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock
+      .onGet(`${COURSES_URL}/${COURSE_ID}`)
+      .replyOnce(200, envelope(withChapter))
+      .onGet(`${COURSES_URL}/${COURSE_ID}`)
+      .reply(200, envelope(updated))
+    mock.onPost(`${COURSES_URL}/${COURSE_ID}/chapters`).reply(201, envelope({
+      chapter: { ...CHAPTER, id: '30000000-0000-4000-8000-000000000002', title: '新增章节', sortOrder: 2, version: 0 },
+      courseVersion: 3,
+    }))
+    const root = await openPage(CourseEditView, `/lecturer/courses/${COURSE_ID}/edit`)
+    await waitStatus('课程资料已加载')
+
+    await fill('course-title', '未保存的基本信息草稿')
+    const chapterTab = [...root.querySelectorAll<HTMLElement>('[role="tab"]')].find((node) => node.textContent?.includes('章节与视频'))
+    expect(chapterTab).toBeDefined()
+    chapterTab?.click()
+    await nextTick()
+    await fill('chapter-title', '新增章节')
+    root.querySelector('.chapter-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await waitStatus('已加载最新课程版本，当前表单草稿已保留')
+
+    expect(input('course-title')?.value).toBe('未保存的基本信息草稿')
+    expect(root.textContent).toContain('父课程版本：3')
+    expect(mock.history.get.filter((entry) => entry.url === `${COURSES_URL}/${COURSE_ID}`)).toHaveLength(2)
+  })
+})
+
+describe('chapter and video editing', () => {
+  it('PATCHes chapter and video titles, sorting and enabled state with child versions', async () => {
+    const changed = vi.fn()
+    mock.onGet(`${COURSES_URL}/${COURSE_ID}/videos/${VIDEO.id}`).reply(200, envelope(VIDEO))
+    mock.onPatch(`${COURSES_URL}/${COURSE_ID}/chapters/${CHAPTER.id}`).reply(200, envelope({
+      chapter: { ...CHAPTER, title: '第一章 基础', sortOrder: 2, enabled: false, version: 5 },
+      courseVersion: 9,
+    }))
+    mock.onPatch(`${COURSES_URL}/${COURSE_ID}/videos/${VIDEO.id}`).reply(200, envelope({
+      video: { ...VIDEO, title: '第一节 更新', sortOrder: 3, enabled: false, version: 8 },
+      courseVersion: 10,
+    }))
+    const root = await openPage({
+      render: () => h(ChapterVideoTab, { course: DETAIL_WITH_CURRICULUM, onChanged: changed }),
+    }, '/')
+
+    await fill(`chapter-title-${CHAPTER.id}`, '第一章 基础')
+    await fill(`chapter-sort-${CHAPTER.id}`, '2')
+    root.querySelector<HTMLInputElement>('.chapter-edit-form [role="switch"]')?.click()
+    await nextTick()
+    clickButton('保存章节')
+    await until(() => changed.mock.calls.length === 1, () => `changed=${changed.mock.calls.length}`)
+    const chapterRequest = mock.history.patch.find((entry) => entry.url.endsWith(`/chapters/${CHAPTER.id}`))
+    expect(JSON.parse(String(chapterRequest?.data))).toEqual({
+      title: '第一章 基础', sortOrder: 2, enabled: false, version: 4,
+    })
+    expect(changed).toHaveBeenNthCalledWith(1, 9)
+
+    await fill(`video-title-${VIDEO.id}`, '第一节 更新')
+    await fill(`video-sort-${VIDEO.id}`, '3')
+    root.querySelector<HTMLInputElement>('.video-edit-form [role="switch"]')?.click()
+    await nextTick()
+    clickButton('保存视频')
+    await until(() => changed.mock.calls.length === 2, () => `changed=${changed.mock.calls.length}`)
+    const videoRequest = mock.history.patch.find((entry) => entry.url.endsWith(`/videos/${VIDEO.id}`))
+    expect(JSON.parse(String(videoRequest?.data))).toEqual({
+      title: '第一节 更新', sortOrder: 3, enabled: false, version: 7,
+    })
+    expect(changed).toHaveBeenNthCalledWith(2, 10)
+    expect(root.textContent).toContain('第一章')
+  })
+
+  it('freezes only structure after learning history and still allows title and sort saves', async () => {
+    const changed = vi.fn()
+    mock.onGet(`${COURSES_URL}/${COURSE_ID}/videos/${VIDEO.id}`).reply(200, envelope(VIDEO))
+    mock
+      .onPatch(`${COURSES_URL}/${COURSE_ID}/chapters/${CHAPTER.id}`)
+      .replyOnce(409, failure('COURSE_HAS_LEARNING_HISTORY'))
+    mock
+      .onPatch(`${COURSES_URL}/${COURSE_ID}/chapters/${CHAPTER.id}`)
+      .reply(200, envelope({
+        chapter: { ...CHAPTER, title: '学习后仍可改标题', sortOrder: 2, version: 5 },
+        courseVersion: 11,
+      }))
+    const root = await openPage({
+      render: () => h(ChapterVideoTab, { course: DETAIL_WITH_CURRICULUM, onChanged: changed }),
+    }, '/')
+
+    const enabledSwitch = root.querySelector<HTMLInputElement>('.chapter-edit-form [role="switch"]')
+    expect(enabledSwitch).not.toBeNull()
+    enabledSwitch?.click()
+    await nextTick()
+    clickButton('保存章节')
+    await until(() => root.textContent?.includes('结构已冻结') === true, () => root.textContent ?? '')
+
+    expect(root.querySelector('.chapter-form')).toBeNull()
+    expect([...root.querySelectorAll('button')].some((button) => button.textContent?.trim() === '删除章节')).toBe(false)
+    expect(root.textContent).toContain('标题和排序仍可调整')
+    expect(enabledSwitch?.disabled).toBe(true)
+
+    await fill(`chapter-title-${CHAPTER.id}`, '学习后仍可改标题')
+    await fill(`chapter-sort-${CHAPTER.id}`, '2')
+    clickButton('保存章节')
+    await until(() => changed.mock.calls.length === 1, () => `changed=${changed.mock.calls.length}`)
+    const requests = mock.history.patch.filter((entry) => entry.url.endsWith(`/chapters/${CHAPTER.id}`))
+    expect(JSON.parse(String(requests[1]?.data))).toEqual({
+      title: '学习后仍可改标题', sortOrder: 2, version: 4,
+    })
+    expect(changed).toHaveBeenCalledWith(11)
+  })
+})
+
+describe('video upload retry contract', () => {
+  const uploadUrl = `${COURSES_URL}/${COURSE_ID}/videos/uploads`
+  const completeUrl = `${COURSES_URL}/${COURSE_ID}/videos/${UPLOAD.videoId}/upload-complete`
+
+  it('retries upload-complete without reinitializing after a timeout', async () => {
+    const xhrs = stubUploadXhr([200])
+    mock.onPost(uploadUrl).reply(201, envelope(UPLOAD))
+    mock.onPost(completeUrl).networkErrorOnce()
+    mock.onPost(completeUrl).reply(202, envelope({
+      video: { ...VIDEO, id: UPLOAD.videoId, status: 'PROCESSING' },
+      status: 'PROCESSING',
+      quotaBytes: UPLOAD.quotaBytes,
+      usedBytes: UPLOAD.usedBytes,
+    }))
+    const root = await openPage({
+      render: () => h(VideoUploadPanel, { courseId: COURSE_ID, chapterId: CHAPTER.id }),
+    }, '/')
+    await chooseVideoFile(root)
+
+    clickButton('开始上传')
+    await waitStatus('文件已直传成功，但确认失败')
+    expect(mock.history.post.filter((entry) => entry.url === uploadUrl)).toHaveLength(1)
+    expect(mock.history.post.filter((entry) => entry.url === completeUrl)).toHaveLength(1)
+    expect(xhrs[0]?.sends).toBe(1)
+    expect(root.querySelector<HTMLInputElement>('#video-file')?.disabled).toBe(true)
+    expect(root.querySelector<HTMLInputElement>('#video-title')?.disabled).toBe(true)
+
+    clickButton('重试确认上传')
+    await waitStatus('上传已确认')
+    expect(mock.history.post.filter((entry) => entry.url === uploadUrl)).toHaveLength(1)
+    expect(mock.history.post.filter((entry) => entry.url === completeUrl)).toHaveLength(2)
+    expect(xhrs[0]?.sends).toBe(1)
+  })
+
+  it('reinitializes with a new key only when the direct upload fails', async () => {
+    const xhrs = stubUploadXhr([500, 200])
+    const secondUpload = { ...UPLOAD, videoId: '50000000-0000-4000-8000-000000000002', uploadId: '50000000-0000-4000-8000-000000000002' }
+    mock.onPost(uploadUrl).replyOnce(201, envelope(UPLOAD))
+    mock.onPost(uploadUrl).replyOnce(201, envelope(secondUpload))
+    mock.onPost(completeUrl).reply(202, envelope({
+      video: { ...VIDEO, id: secondUpload.videoId, status: 'PROCESSING' },
+      status: 'PROCESSING',
+      quotaBytes: secondUpload.quotaBytes,
+      usedBytes: secondUpload.usedBytes,
+    }))
+    mock.onPost(`${COURSES_URL}/${COURSE_ID}/videos/${secondUpload.videoId}/upload-complete`).reply(202, envelope({
+      video: { ...VIDEO, id: secondUpload.videoId, status: 'PROCESSING' },
+      status: 'PROCESSING',
+      quotaBytes: secondUpload.quotaBytes,
+      usedBytes: secondUpload.usedBytes,
+    }))
+    const root = await openPage({
+      render: () => h(VideoUploadPanel, { courseId: COURSE_ID, chapterId: CHAPTER.id }),
+    }, '/')
+    await chooseVideoFile(root)
+
+    clickButton('开始上传')
+    await waitStatus('上传失败，请重试')
+    clickButton('开始上传')
+    await waitStatus('上传已确认')
+
+    const requests = mock.history.post.filter((entry) => entry.url === uploadUrl)
+    expect(requests).toHaveLength(2)
+    expect(headerOf(requests[0], 'Idempotency-Key')).not.toBe(headerOf(requests[1], 'Idempotency-Key'))
+    expect(xhrs).toHaveLength(2)
+    expect(xhrs[0]?.sends).toBe(1)
+    expect(xhrs[1]?.sends).toBe(1)
   })
 })
 

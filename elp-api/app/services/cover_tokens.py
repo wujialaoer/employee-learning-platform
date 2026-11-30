@@ -1,13 +1,20 @@
-"""版本化课程封面令牌。"""
+"""版本化课程封面令牌：使用认证加密隐藏对象键与课程元数据。"""
 
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
-import hmac
 import json
+import os
 from dataclasses import dataclass
 from typing import Any
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+_TOKEN_PREFIX = "cov2_"
+_TOKEN_AAD = b"elp-course-cover-v2"
 
 
 @dataclass(frozen=True)
@@ -44,6 +51,11 @@ def signed_cover_url(
     return f"/api/v1/files/course-covers/{token}"
 
 
+def _key(secret: str | bytes) -> bytes:
+    raw = secret.encode("utf-8") if isinstance(secret, str) else secret
+    return hashlib.sha256(b"elp-cover-token-key\0" + raw).digest()
+
+
 def _encode(payload: dict[str, Any]) -> str:
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
@@ -55,11 +67,6 @@ def _decode(value: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("invalid token")
     return payload
-
-
-def _signature(payload: str, secret: str | bytes) -> str:
-    key = secret.encode("utf-8") if isinstance(secret, str) else secret
-    return hmac.new(key, payload.encode("ascii"), hashlib.sha256).hexdigest()
 
 
 def issue_cover_token(
@@ -77,22 +84,31 @@ def issue_cover_token(
             "sourceVideoId": source_video_id,
             "courseVersion": course_version,
         }
-    )
-    return f"cov_{payload}.{_signature(payload, secret)}"
+    ).encode("ascii")
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(_key(secret)).encrypt(nonce, payload, _TOKEN_AAD)
+    encoded = base64.urlsafe_b64encode(nonce + ciphertext).rstrip(b"=").decode("ascii")
+    return f"{_TOKEN_PREFIX}{encoded}"
 
 
 def verify_cover_token(token: str, secret: str | bytes) -> CoverToken | None:
     try:
-        body, signature = token.rsplit(".", 1)
-        prefix, payload = body.split("_", 1)
-        if prefix != "cov" or not hmac.compare_digest(signature, _signature(payload, secret)):
+        if not token.startswith(_TOKEN_PREFIX) or not token.isascii() or len(token) > 4096:
             return None
-        data = _decode(payload)
+        encoded = token[len(_TOKEN_PREFIX) :]
+        raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+        if len(raw) < 28:
+            return None
+        nonce, ciphertext = raw[:12], raw[12:]
+        payload = AESGCM(_key(secret)).decrypt(nonce, ciphertext, _TOKEN_AAD)
+        data = _decode(payload.decode("ascii"))
+        if not isinstance(data, dict):
+            return None
         return CoverToken(
             course_id=str(data["courseId"]),
             object_key=str(data["objectKey"]),
             source_video_id=str(data["sourceVideoId"]),
             course_version=int(data["courseVersion"]),
         )
-    except ValueError, TypeError, KeyError, json.JSONDecodeError:
+    except (InvalidTag, ValueError, TypeError, KeyError, json.JSONDecodeError, binascii.Error):
         return None

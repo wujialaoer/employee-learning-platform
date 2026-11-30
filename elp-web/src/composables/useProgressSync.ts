@@ -37,9 +37,32 @@ export interface ProgressSyncContext {
 export type ProgressSyncStatus = 'IDLE' | 'SAVING' | 'SYNCED' | 'PENDING' | 'FAILED'
 export type ProgressSaveReason = 'periodic' | 'pause' | 'seek' | 'ended' | 'switch'
 
+interface PlaybackSample {
+  positionSec: number
+  watchedDeltaSec: number
+}
+
 function newEventId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
   return `progress-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+function cleanSample(sample: PlaybackSample): PlaybackSample {
+  return {
+    positionSec: Number.isFinite(sample.positionSec) ? Math.max(sample.positionSec, 0) : 0,
+    watchedDeltaSec: Number.isFinite(sample.watchedDeltaSec)
+      ? Math.max(sample.watchedDeltaSec, 0)
+      : 0,
+  }
+}
+
+function failureMessage(error: unknown): string {
+  if (isSessionLost(error)) return '登录状态已失效，请重新登录。'
+  if (error instanceof ApiError && error.code === 'SEQUENCE_CONFLICT') {
+    return '进度序号仍冲突，事件已保留；请稍后重试。'
+  }
+  if (error instanceof Error) return `进度同步失败，事件已保留：${error.message}`
+  return '进度同步失败，事件已保留；播放可继续。'
 }
 
 export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
@@ -50,18 +73,25 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
   const pendingCount = ref(0)
   const queue = ref<ProgressEventQueue | null>(null)
   const nextSequences = ref<Record<string, number>>({})
-  const latestSample = ref({ positionSec: 0, watchedDeltaSec: 0 })
+  const progressVersions = ref<Record<string, number>>({})
+  const sampleVersions = ref<Record<string, number>>({})
+  const latestSample = ref<PlaybackSample>({ positionSec: 0, watchedDeltaSec: 0 })
+  const latestSampleVideoId = ref('')
   const accumulatedDelta = ref(0)
   const activeVideoId = ref('')
   const activeSessionId = ref('')
+  const videoReady = new Map<string, Promise<void>>()
   let videoToken = 0
-  let saving = false
-  let saveRequested = false
+  let userGeneration = 0
+  let unsavedSample = false
+  let saveChain: Promise<void> = Promise.resolve()
 
   watch(
     () => userStore.user?.id,
     (next, previous) => {
       if (next === previous) return
+      userGeneration += 1
+      videoToken += 1
       if (previous) clearProgressQueue(previous)
       try {
         sessionStorage.removeItem('elp:learning:sessionKey')
@@ -71,8 +101,18 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
       queue.value = null
       pendingCount.value = 0
       nextSequences.value = {}
+      progressVersions.value = {}
+      sampleVersions.value = {}
+      latestSample.value = { positionSec: 0, watchedDeltaSec: 0 }
+      latestSampleVideoId.value = ''
       accumulatedDelta.value = 0
-      saveRequested = false
+      activeVideoId.value = ''
+      activeSessionId.value = ''
+      unsavedSample = false
+      saveChain = Promise.resolve()
+      videoReady.clear()
+      status.value = 'IDLE'
+      message.value = '进度已就绪'
     },
   )
 
@@ -84,46 +124,108 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
     return queue.value
   }
 
-  function report(sample: { positionSec: number; watchedDeltaSec: number }): void {
-    latestSample.value = {
-      positionSec: Math.max(sample.positionSec, 0),
-      watchedDeltaSec: Math.max(sample.watchedDeltaSec, 0),
-    }
+  function report(sample: PlaybackSample): void {
     const current = context.value
-    if (queue.value?.pendingFor(current.courseId, current.videoId)) {
-      queue.value.defer(current.courseId, current.videoId, latestSample.value)
-    } else {
-      accumulatedDelta.value += latestSample.value.watchedDeltaSec
+    if (!current.videoId) return
+    const nextSample = cleanSample(sample)
+    sampleVersions.value = {
+      ...sampleVersions.value,
+      [current.videoId]: (sampleVersions.value[current.videoId] ?? 0) + 1,
     }
-  }
 
-  function applyResult(videoId: string, result: QueueItemResult | undefined): void {
-    if (!result) return
-    if (result.ok && result.data) {
-      const data = result.data
-      nextSequences.value = { ...nextSequences.value, [videoId]: data.nextSequence }
-      if (videoId === context.value.videoId) {
-        context.value.onProgress({
-          videoId,
-          status: data.status,
-          positionSec: data.positionSec,
-          nextSequence: data.nextSequence,
-          completed: data.completed,
-        })
-      }
-      status.value = 'SYNCED'
-      message.value = data.processingResult === 'STALE' ? '进度已确认，过期事件未重复累计。' : '进度已同步'
+    if (latestSampleVideoId.value !== current.videoId) {
+      latestSampleVideoId.value = current.videoId
+      latestSample.value = nextSample
+      accumulatedDelta.value = nextSample.watchedDeltaSec
+      unsavedSample = true
       return
     }
-    status.value = 'PENDING'
-    if (isSessionLost(result.error)) {
-      userStore.clearSession()
-      void router.replace(loginLocation(`/courses/${context.value.courseId}/learn`))
-      message.value = '登录状态已失效，请重新登录。'
-    } else if (result.error instanceof ApiError && result.error.code === 'SEQUENCE_CONFLICT') {
-      message.value = '进度序号仍冲突，请稍后重试。'
-    } else {
-      message.value = '进度同步失败，事件已保留；播放可继续。'
+
+    const progressQueue = queue.value
+    if (progressQueue?.pendingFor(current.courseId, current.videoId)) {
+      progressQueue.defer(current.courseId, current.videoId, nextSample)
+      pendingCount.value = progressQueue.pendingCount()
+      latestSample.value = nextSample
+      unsavedSample = false
+      return
+    }
+
+    const previous = latestSample.value
+    if (
+      nextSample.positionSec + 0.001 < previous.positionSec
+      && accumulatedDelta.value > 0
+    ) {
+      // A rewind must not erase the valid watch time accumulated before the seek.
+      // Queue the old position first, then let the queue append the rewind baseline.
+      const progressQueueWithSplit = ensureQueue()
+      const sequence = nextSequences.value[current.videoId] ?? current.nextSequence
+      progressQueueWithSplit.enqueue({
+        courseId: current.courseId,
+        videoId: current.videoId,
+        queuedAt: new Date().toISOString(),
+        payload: {
+          sessionId: activeSessionId.value || current.sessionId,
+          eventId: newEventId(),
+          sequence,
+          positionSec: previous.positionSec,
+          watchedDeltaSec: accumulatedDelta.value,
+          clientOccurredAt: new Date().toISOString(),
+        },
+      })
+      accumulatedDelta.value = 0
+      progressQueueWithSplit.defer(current.courseId, current.videoId, nextSample)
+      pendingCount.value = progressQueueWithSplit.pendingCount()
+      latestSample.value = nextSample
+      unsavedSample = false
+      return
+    }
+
+    latestSample.value = nextSample
+    accumulatedDelta.value += nextSample.watchedDeltaSec
+    unsavedSample = true
+  }
+
+  function applyResult(
+    videoId: string,
+    result: QueueItemResult | undefined,
+  ): { ok: boolean; message: string; sessionLost: boolean } {
+    if (!result) return { ok: true, message: '', sessionLost: false }
+    if (result.ok && result.data) {
+      const data = result.data
+      nextSequences.value = {
+        ...nextSequences.value,
+        [videoId]: Math.max(nextSequences.value[videoId] ?? 0, data.nextSequence),
+      }
+      const knownVersion = progressVersions.value[videoId] ?? -1
+      if (data.progressVersion >= knownVersion) {
+        progressVersions.value = {
+          ...progressVersions.value,
+          [videoId]: data.progressVersion,
+        }
+        if (videoId === context.value.videoId) {
+          context.value.onProgress({
+            videoId,
+            status: data.status,
+            positionSec: latestSampleVideoId.value === videoId
+              ? latestSample.value.positionSec
+              : data.positionSec,
+            nextSequence: data.nextSequence,
+            completed: data.completed,
+          })
+        }
+      }
+      return {
+        ok: true,
+        message: data.processingResult === 'STALE'
+          ? '进度已确认，过期事件未重复累计。'
+          : '进度已同步',
+        sessionLost: false,
+      }
+    }
+    return {
+      ok: false,
+      message: failureMessage(result.error),
+      sessionLost: isSessionLost(result.error),
     }
   }
 
@@ -143,115 +245,267 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
     return true
   }
 
-  async function flushResults(eventId: string | undefined, videoId: string): Promise<void> {
+  async function flushResults(): Promise<void> {
+    const generation = userGeneration
+    const courseId = context.value.courseId
     const activeQueue = ensureQueue()
     const results = await activeQueue.flush({
-      resumeSession: async (courseId) => {
-        const session = await createOrResumeLearningSession(courseId, context.value.videoId)
-        activeSessionId.value = session.sessionId
-        context.value.onSession?.(session)
+      resumeSession: async (resumeCourseId, videoId) => {
+        const session = await createOrResumeLearningSession(resumeCourseId, videoId)
+        if (
+          generation === userGeneration
+          && resumeCourseId === context.value.courseId
+          && videoId === context.value.videoId
+        ) {
+          activeSessionId.value = session.sessionId
+          context.value.onSession?.(session)
+        }
         return session
       },
       refreshCsrf: refreshSessionCsrf,
     })
+    if (generation !== userGeneration) return
+
     pendingCount.value = activeQueue.pendingCount()
-    if (eventId) {
-      for (const result of results.values()) {
-        if (result.videoId === videoId) applyResult(videoId, result)
+    let failedMessage = ''
+    let successMessage = ''
+    let sessionLost = false
+    for (const result of results.values()) {
+      const outcome = applyResult(result.videoId, result)
+      if (!outcome.ok) {
+        if (!failedMessage) failedMessage = outcome.message
+        sessionLost = sessionLost || outcome.sessionLost
+      } else if (outcome.message) {
+        successMessage = outcome.message
       }
+    }
+
+    if (sessionLost) {
+      userStore.clearSession()
+      void router.replace(loginLocation(`/courses/${courseId}/learn`))
+      message.value = '登录状态已失效，请重新登录。'
+    } else if (failedMessage) {
+      status.value = 'PENDING'
+      message.value = failedMessage
+    } else if (results.size > 0) {
+      status.value = 'SYNCED'
+      message.value = successMessage || '进度已同步'
+    } else if (pendingCount.value > 0) {
+      status.value = 'PENDING'
+      message.value = '进度已保留，播放可继续。'
     } else {
-      for (const result of results.values()) {
-        applyResult(result.videoId, result)
-      }
+      status.value = 'SYNCED'
+      message.value = '进度已同步'
     }
   }
 
-  async function setVideo(videoId: string): Promise<void> {
-    const token = ++videoToken
-    activeVideoId.value = videoId
-    latestSample.value = { positionSec: 0, watchedDeltaSec: 0 }
+  function enqueueCurrentSample(current: ProgressSyncContext): void {
+    const progressQueue = ensureQueue()
+    const sample = latestSampleVideoId.value === current.videoId
+      ? latestSample.value
+      : cleanSample(current.sample)
+    const watchedDeltaSec = latestSampleVideoId.value === current.videoId
+      ? accumulatedDelta.value
+      : sample.watchedDeltaSec
+    const eventId = newEventId()
+    progressQueue.enqueue({
+      courseId: current.courseId,
+      videoId: current.videoId,
+      queuedAt: new Date().toISOString(),
+      payload: {
+        sessionId: activeVideoId.value === current.videoId && activeSessionId.value
+          ? activeSessionId.value
+          : current.sessionId,
+        eventId,
+        sequence: nextSequences.value[current.videoId] ?? current.nextSequence,
+        positionSec: sample.positionSec,
+        watchedDeltaSec,
+        clientOccurredAt: new Date().toISOString(),
+      },
+    })
     accumulatedDelta.value = 0
-    try {
-      const session = await createOrResumeLearningSession(context.value.courseId, videoId)
-      if (token !== videoToken) return
-      activeSessionId.value = session.sessionId
-      context.value.onSession?.(session)
-      const progress = await getVideoProgress(context.value.courseId, videoId)
-      if (token !== videoToken) return
-      nextSequences.value = { ...nextSequences.value, [videoId]: progress.nextSequence }
-      latestSample.value = { positionSec: progress.positionSec, watchedDeltaSec: 0 }
-      context.value.onProgress(toSnapshot(progress))
-      message.value = '进度已恢复'
-      status.value = 'IDLE'
-      await retry()
-    } catch (error) {
-      if (token !== videoToken) return
-      status.value = 'FAILED'
-      message.value = error instanceof Error ? `进度恢复失败：${error.message}` : '进度恢复失败'
-    }
+    unsavedSample = false
+    pendingCount.value = progressQueue.pendingCount()
   }
 
-  async function save(_reason: ProgressSaveReason): Promise<void> {
-    if (saving) {
-      saveRequested = true
-      return
-    }
+  async function performSave(_reason: ProgressSaveReason): Promise<void> {
     const current = context.value
-    if (!current.videoId || !current.sessionId) return
-    saving = true
+    const sessionId = activeVideoId.value === current.videoId && activeSessionId.value
+      ? activeSessionId.value
+      : current.sessionId
+    if (!current.videoId || !sessionId) return
+
     status.value = 'SAVING'
     message.value = '正在同步进度'
     try {
       const progressQueue = ensureQueue()
-      const pending = progressQueue.pendingFor(current.courseId, current.videoId)
-      const eventId = pending?.payload.eventId ?? newEventId()
-      if (!pending) {
-        const sequence = nextSequences.value[current.videoId] ?? current.nextSequence
-        progressQueue.enqueue({
-          courseId: current.courseId,
-          videoId: current.videoId,
-          queuedAt: new Date().toISOString(),
-          payload: {
-            sessionId: activeSessionId.value || current.sessionId,
-            eventId,
-            sequence,
-            positionSec: latestSample.value.positionSec,
-            watchedDeltaSec: accumulatedDelta.value,
-            clientOccurredAt: new Date().toISOString(),
-          },
-        })
-        accumulatedDelta.value = 0
-      }
-      pendingCount.value = progressQueue.pendingCount()
-      await flushResults(eventId, current.videoId)
+      do {
+        if (!progressQueue.pendingFor(current.courseId, current.videoId)) {
+          if (!unsavedSample) break
+          enqueueCurrentSample(current)
+        }
+        pendingCount.value = progressQueue.pendingCount()
+        await flushResults()
+      } while (
+        context.value.courseId === current.courseId
+        && context.value.videoId === current.videoId
+        && unsavedSample
+        && !progressQueue.pendingFor(current.courseId, current.videoId)
+      )
     } catch (error) {
       status.value = 'PENDING'
-      message.value = error instanceof Error ? `进度已保留：${error.message}` : '进度已保留，播放可继续。'
+      message.value = error instanceof Error
+        ? `进度已保留：${error.message}`
+        : '进度已保留，播放可继续。'
     } finally {
-      saving = false
       context.value.onMessage?.(message.value)
-      if (saveRequested) {
-        saveRequested = false
-        void save('periodic')
-      }
     }
   }
 
-  async function retry(): Promise<void> {
-    if (saving) {
-      saveRequested = true
-      return
-    }
-    saving = true
+  function save(reason: ProgressSaveReason): Promise<void> {
+    const generation = userGeneration
+    const task = saveChain.then(async () => {
+      if (generation !== userGeneration) return
+      const ready = videoReady.get(context.value.videoId)
+      if (ready) await ready
+      if (generation !== userGeneration) return
+      await performSave(reason)
+    })
+    saveChain = task.then(() => undefined, () => undefined)
+    return task
+  }
+
+  async function performRetry(): Promise<void> {
     status.value = 'SAVING'
     try {
-      await flushResults(undefined, context.value.videoId)
+      await flushResults()
     } catch (error) {
       status.value = 'PENDING'
-      message.value = error instanceof Error ? `进度同步失败：${error.message}` : '进度同步失败，事件已保留。'
+      message.value = error instanceof Error
+        ? `进度同步失败：${error.message}`
+        : '进度同步失败，事件已保留。'
     } finally {
-      saving = false
       context.value.onMessage?.(message.value)
+    }
+  }
+
+  function retry(): Promise<void> {
+    const generation = userGeneration
+    const task = saveChain.then(async () => {
+      if (generation !== userGeneration) return
+      const ready = videoReady.get(context.value.videoId)
+      if (ready) await ready
+      if (generation !== userGeneration) return
+      await performRetry()
+    })
+    saveChain = task.then(() => undefined, () => undefined)
+    return task
+  }
+
+  async function setVideo(videoId: string): Promise<void> {
+    const generation = userGeneration
+    const token = ++videoToken
+    const courseId = context.value.courseId
+    const initialSample = cleanSample(context.value.sample)
+    const sampleVersion = sampleVersions.value[videoId] ?? 0
+    activeVideoId.value = videoId
+    latestSampleVideoId.value = videoId
+    latestSample.value = initialSample
+    accumulatedDelta.value = initialSample.watchedDeltaSec
+    unsavedSample = initialSample.watchedDeltaSec > 0
+
+    let releaseReady = () => {}
+    const ready = new Promise<void>((resolve) => {
+      releaseReady = resolve
+    })
+    videoReady.set(videoId, ready)
+    let setupSucceeded = false
+
+    try {
+      const session = await createOrResumeLearningSession(courseId, videoId)
+      if (token !== videoToken || generation !== userGeneration) return
+      activeSessionId.value = session.sessionId
+      context.value.onSession?.(session)
+
+      let progress: VideoProgressData | null = null
+      try {
+        progress = await getVideoProgress(courseId, videoId)
+      } catch (error) {
+        if (token !== videoToken || generation !== userGeneration) return
+        if (isSessionLost(error)) throw error
+        // The session response already carries the per-video nextSequence.  A
+        // failed progress GET must not turn the first real playback event into
+        // the server's zero-delta first event.
+      }
+      if (token !== videoToken || generation !== userGeneration) return
+      if (progress) {
+        const knownVersion = progressVersions.value[videoId] ?? -1
+        if (progress.progressVersion >= knownVersion) {
+          progressVersions.value = {
+            ...progressVersions.value,
+            [videoId]: progress.progressVersion,
+          }
+          nextSequences.value = {
+            ...nextSequences.value,
+            [videoId]: Math.max(nextSequences.value[videoId] ?? 0, progress.nextSequence),
+          }
+          context.value.onProgress(toSnapshot(
+            (sampleVersions.value[videoId] ?? 0) === sampleVersion
+              ? progress
+              : { ...progress, positionSec: latestSample.value.positionSec },
+          ))
+        }
+      }
+
+      // A late GET may refresh sequence/version metadata, but it must never replace
+      // a playback sample reported while the request was in flight.
+      if ((sampleVersions.value[videoId] ?? 0) === sampleVersion) {
+        latestSample.value = initialSample
+        accumulatedDelta.value = initialSample.watchedDeltaSec
+        unsavedSample = initialSample.watchedDeltaSec > 0
+      }
+
+      message.value = '进度已恢复'
+      status.value = 'IDLE'
+      const progressQueue = ensureQueue()
+      if (!progressQueue.pendingFor(courseId, videoId)) {
+        // The server deliberately gives the first event zero valid delta.  Seed
+        // that baseline on every restore so the first real playback sample can use
+        // nextSequence and a short video can complete on its first ended event.
+        progressQueue.enqueue({
+          courseId,
+          videoId,
+          queuedAt: new Date().toISOString(),
+          payload: {
+            sessionId: session.sessionId,
+            eventId: newEventId(),
+            sequence: nextSequences.value[videoId] ?? progress?.nextSequence ?? session.nextSequence,
+            positionSec: initialSample.positionSec,
+            watchedDeltaSec: 0,
+            clientOccurredAt: new Date().toISOString(),
+          },
+        })
+        pendingCount.value = progressQueue.pendingCount()
+      }
+      await flushResults()
+      setupSucceeded = true
+    } catch (error) {
+      if (token !== videoToken || generation !== userGeneration) return
+      status.value = 'FAILED'
+      message.value = error instanceof Error ? `进度恢复失败：${error.message}` : '进度恢复失败'
+    } finally {
+      if (videoReady.get(videoId) === ready) videoReady.delete(videoId)
+      releaseReady()
+    }
+
+    if (!setupSucceeded || token !== videoToken || generation !== userGeneration) return
+    const current = context.value
+    if (
+      current.videoId === videoId
+      && unsavedSample
+      && !ensureQueue().pendingFor(courseId, videoId)
+    ) {
+      await save('periodic')
     }
   }
 

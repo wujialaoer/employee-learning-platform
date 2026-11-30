@@ -67,6 +67,34 @@ describe('validatePasswordChangeInput', () => {
     expect(validatePasswordChangeInput({ ...valid, newPassword: 'abcdefg1', confirmPassword: 'abcdefg1' })).toEqual({})
   })
 
+  it('uses Unicode letter and decimal-digit classes like the backend policy', () => {
+    expect(
+      validatePasswordChangeInput({
+        ...valid,
+        newPassword: '新密码１２３４５',
+        confirmPassword: '新密码１２３４５',
+      }),
+    ).toEqual({})
+    expect(
+      firstFieldError(
+        validatePasswordChangeInput({
+          ...valid,
+          newPassword: '密码abcdef',
+          confirmPassword: '密码abcdef',
+        }),
+      ),
+    ).toBe('newPassword')
+    expect(
+      firstFieldError(
+        validatePasswordChangeInput({
+          ...valid,
+          newPassword: '密码½Ⅻ½½½½',
+          confirmPassword: '密码½Ⅻ½½½½',
+        }),
+      ),
+    ).toBe('newPassword')
+  })
+
   it('requires the current password and identical confirmation', () => {
     expect(validatePasswordChangeInput({ ...valid, currentPassword: '' })).toEqual({
       currentPassword: expect.stringContaining('当前密码'),

@@ -54,13 +54,13 @@ SELECT
   ) AS learner_count,
   (
     SELECT COUNT(*)
-    FROM course_reviews r
-    WHERE r.course_id = c.id AND r.moderation_status = 'VISIBLE'
-  ) AS review_count,
+    FROM course_ratings r
+    WHERE r.course_id = c.id
+  ) AS rating_count,
   (
     SELECT ROUND(AVG(r.rating), 1)
-    FROM course_reviews r
-    WHERE r.course_id = c.id AND r.moderation_status = 'VISIBLE'
+    FROM course_ratings r
+    WHERE r.course_id = c.id
   ) AS average_rating
 FROM courses c
 JOIN users u ON u.id = c.lecturer_id
@@ -94,44 +94,35 @@ GROUP BY clr.user_id, clr.course_id, c.title, c.lecturer_id, u.display_name,
          c.cover_status, c.cover_object_key, clr.status, clr.started_at,
          clr.last_learned_at, clr.completed_at;
 
-CREATE OR REPLACE VIEW v_course_reviews_public AS
+CREATE OR REPLACE VIEW v_course_comments_public AS
 SELECT
-  r.id AS review_id,
-  r.course_id,
-  r.user_id,
+  c.id AS comment_id,
+  c.course_id,
+  c.parent_id,
+  c.user_id,
   u.display_name AS user_name,
-  r.rating,
-  r.content,
-  r.created_at,
-  r.updated_at,
-  rr.id AS reply_id,
-  rr.lecturer_id,
-  lu.display_name AS lecturer_name,
-  rr.content AS reply_content,
-  rr.created_at AS reply_created_at,
-  rr.updated_at AS reply_updated_at
-FROM course_reviews r
-JOIN users u ON u.id = r.user_id
-LEFT JOIN review_replies rr ON rr.review_id = r.id
-LEFT JOIN users lu ON lu.id = rr.lecturer_id
-WHERE r.moderation_status = 'VISIBLE';
+  c.content,
+  c.created_at,
+  c.updated_at
+FROM course_comments c
+JOIN users u ON u.id = c.user_id
+WHERE c.moderation_status = 'VISIBLE';
 
-CREATE OR REPLACE VIEW v_lecturer_pending_replies AS
+CREATE OR REPLACE VIEW v_lecturer_pending_comment_replies AS
 SELECT
-  r.id AS review_id,
-  r.course_id,
-  c.lecturer_id,
-  c.title AS course_title,
-  r.user_id,
+  c.id AS comment_id,
+  c.course_id,
+  course.lecturer_id,
+  course.title AS course_title,
+  c.user_id,
   u.display_name AS user_name,
-  r.rating,
-  r.content,
-  r.created_at
-FROM course_reviews r
-JOIN courses c ON c.id = r.course_id
-JOIN users u ON u.id = r.user_id
-LEFT JOIN review_replies rr ON rr.review_id = r.id
-WHERE r.moderation_status = 'VISIBLE' AND rr.id IS NULL;
+  c.content,
+  c.created_at
+FROM course_comments c
+JOIN courses course ON course.id = c.course_id
+JOIN users u ON u.id = c.user_id
+LEFT JOIN course_comments reply ON reply.parent_id = c.id
+WHERE c.parent_id IS NULL AND c.moderation_status = 'VISIBLE' AND reply.id IS NULL;
 
 CREATE OR REPLACE VIEW v_available_quizzes AS
 SELECT

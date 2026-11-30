@@ -1,6 +1,6 @@
 # P0-20C 演示脚本与脱敏种子
 
-本目录提供五账号、多课程状态、学习/评价/审核和统计对账的虚构基线。脚本只读取环境变量，不加载 `preparation/.env`，不包含真实口令、密码哈希、Session、CSRF、MinIO 或 AI 密钥。
+本目录提供五账号、多课程状态、学习/评论/审核和统计对账的虚构基线。脚本只读取环境变量，不加载 `preparation/.env`，不包含真实口令、密码哈希、Session、CSRF、MinIO 或 AI 密钥。
 
 ## 文件
 
@@ -65,7 +65,7 @@ export ELP_DEMO_INITIAL_PASSWORD
    uv run --project elp-api python preparation/database/demo/verify_demo.py
    ```
 
-3. 再次执行 `run_demo.sh`。第二次应为 `ALREADY_PRESENT`，不得重复插入业务主记录，也不得修改已有账号口令、进度、审核、评价处置或操作日志。
+3. 再次执行 `run_demo.sh`。第二次应为 `ALREADY_PRESENT`，不得重复插入业务主记录，也不得修改已有账号口令、进度、审核、评论处置或操作日志。
 
 ## 种子覆盖
 
@@ -74,7 +74,7 @@ export ELP_DEMO_INITIAL_PASSWORD
 - 课程：普通/敏感课程，覆盖 `DRAFT/PENDING_REVIEW/PUBLISHED/REJECTED/OFFLINE`。
 - 媒体：七个虚构视频对象键，包含 `READY` 与 `PROCESSING`；覆盖元数据、封面、ASR、摘要、预置问答和学习 Assist 任务状态。
 - 学习：五个学习会话、四条课程学习记录、五条视频进度、十条进度事件；包含跨会话序号、`STALE`、重复观看超过时长和完成状态。
-- 互动：四条评价、两条讲师回复、三条隐藏/恢复处置记录；隐藏评价不进入公开聚合。
+- 互动：四条独立评分、四条根评论、两条讲师回复、三条隐藏/恢复处置记录；隐藏评论不进入公开列表，不影响评分。
 - 审计：十条课程审核记录、三条操作日志；敏感课程没有学习辅助内容、AI 日志或 AI 类媒体任务。
 
 基线数量可由 `verify_demo.py` 的 `counts`、`consistency` 和 `reconciliation` 字段核对。核验器不输出完成百分比。
@@ -85,7 +85,7 @@ export ELP_DEMO_INITIAL_PASSWORD
 - seed 在单个事务中执行。任一约束、触发器或固定 ID 冲突都会回滚本次全部写入。
 - 已存在账号只补齐缺失角色，不更新口令、显示名、状态或强制改密标记。
 - 已存在固定 ID 课程整体跳过，不接管、不修复、不改状态，也不尝试对已有学习记录的课程变更章节/视频。
-- 进度事件、审核、评价处置和操作日志只新增，不更新、不删除；重复执行不会重新写入这些历史。
+- 进度事件、审核、评论处置和操作日志只新增，不更新、不删除；重复执行不会重新写入这些历史。
 - 不关闭 `FOREIGN_KEY_CHECKS`，不绕过 canonical CHECK、FK 或触发器。
 - `raw/`、`derived/`、`covers/` 路径只是虚构元数据；脚本不上传媒体，也不访问 MinIO。
 - 敏感课程不调用外部 AI，不生成内容，不写 AI 日志或 ASR/摘要/预置问答/Learning Assist 任务。

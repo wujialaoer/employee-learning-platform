@@ -144,7 +144,14 @@ def _read_cover_response(
         or int(course["version"]) != token.course_version
     ):
         raise AuthError(410, "COVER_GONE", "Course cover has been replaced")
-    etag = f'"cover-{token.course_id}-{token.course_version}"'
+    etag_source = ""
+    s3 = _s3(settings)
+    try:
+        head = s3.head_object(Bucket=settings.minio_bucket, Key=token.object_key)
+        etag_source = str(head.get("ETag", "")).strip('"')
+    except ClientError as exc:
+        raise AuthError(404, "COVER_NOT_FOUND", "Course cover not found") from exc
+    etag = f'"cover-{token.course_id}-{token.course_version}-{etag_source}"'
     headers = {
         "ETag": etag,
         "Cache-Control": "private, max-age=300, must-revalidate",
@@ -152,7 +159,7 @@ def _read_cover_response(
     if if_none_match == etag:
         return Response(status_code=304, headers=headers)
     try:
-        response = _s3(settings).get_object(Bucket=settings.minio_bucket, Key=token.object_key)
+        response = s3.get_object(Bucket=settings.minio_bucket, Key=token.object_key)
     except ClientError as exc:
         raise AuthError(404, "COVER_NOT_FOUND", "Course cover not found") from exc
     return Response(
@@ -196,15 +203,21 @@ def refresh_cover(
     if replayed is not None:
         return _json(CoverRefreshData.model_validate(replayed["data"]), _request_id(request), 202)
 
-    # 只复用仍可执行/执行中的任务；FAILED/CANCELLED 是终态（AGENTS §4.3），刷新必须创建新任务。
-    job = db.execute(
-        text(
-            "SELECT id FROM media_jobs WHERE course_id = :course_id AND type = 'COVER_EXTRACT'"
-            " AND content_version = :version AND status NOT IN ('FAILED', 'CANCELLED')"
-            " ORDER BY created_at DESC LIMIT 1"
-        ),
-        {"course_id": courseId, "version": int(course.version)},
-    ).scalar_one_or_none()
+    # 只复用仍可执行/执行中的任务；FAILED/CANCELLED/SUCCEEDED 都是终态，
+    # 刷新必须创建新任务，并返回所选任务的真实状态。
+    job = (
+        db.execute(
+            text(
+                "SELECT id, status FROM media_jobs WHERE course_id = :course_id"
+                " AND type = 'COVER_EXTRACT' AND content_version = :version"
+                " AND status IN ('PENDING', 'RUNNING', 'RETRY_WAIT')"
+                " ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"course_id": courseId, "version": int(course.version)},
+        )
+        .mappings()
+        .first()
+    )
     try:
         if job is None:
             job_id = str(uuid4())
@@ -217,7 +230,7 @@ def refresh_cover(
                     " :version, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)"
                     " WHERE NOT EXISTS (SELECT 1 FROM media_jobs WHERE course_id = :course_id"
                     "                   AND type = 'COVER_EXTRACT' AND content_version = :version"
-                    "                   AND status NOT IN ('FAILED', 'CANCELLED'))"
+                    "                   AND status IN ('PENDING', 'RUNNING', 'RETRY_WAIT'))"
                 ),
                 {
                     "id": job_id,
@@ -226,19 +239,21 @@ def refresh_cover(
                     "version": int(course.version),
                 },
             )
-            job = db.execute(
-                text("SELECT id FROM media_jobs WHERE id = :id"), {"id": job_id}
-            ).scalar_one_or_none()
+            job = (
+                db.execute(text("SELECT id, status FROM media_jobs WHERE id = :id"), {"id": job_id})
+                .mappings()
+                .first()
+            )
         if job is None:
             raise RuntimeError("Cover job was not created")
-        data = CoverRefreshData(jobId=str(job), status="PENDING")
+        data = CoverRefreshData(jobId=str(job["id"]), status=str(job["status"]))
         write_operation_log(
             db,
             operator_id=current.user.id,
             action="COVER_REFRESH",
             target_type="course",
             target_id=courseId,
-            detail={"jobId": str(job), "videoId": str(first)},
+            detail={"jobId": str(job["id"]), "videoId": str(first)},
             request_id=_request_id(request),
         )
         store(

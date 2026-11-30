@@ -44,25 +44,55 @@ watch(
 </template>
 
 <style scoped>
+.player {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
 .player h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
+  margin: 0;
+  color: var(--elp-navy, #101d3f);
+  font-size: 17px;
 }
 
 .player-state {
   display: grid;
-  min-height: 180px;
+  min-height: 260px;
   place-items: center;
-  border: 1px dashed #d1d5db;
-  border-radius: 8px;
-  color: #6b7280;
+  padding: 24px;
+  border: 1px dashed #334155;
+  border-radius: 14px;
+  background: #0f172a;
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.7;
   text-align: center;
+}
+
+.player-state span {
+  display: block;
+  margin-top: 6px;
+  color: #cbd5e1;
 }
 
 .video {
   width: 100%;
-  max-height: 520px;
-  border-radius: 8px;
+  min-height: 320px;
+  max-height: 560px;
+  border-radius: 14px;
   background: #000;
+  box-shadow: 0 18px 36px rgb(2 6 23 / 22%);
+}
+
+.video:focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .video {
+    min-height: 220px;
+  }
 }
 </style>

@@ -1,4 +1,4 @@
-"""P0-16C 管理员评价处置、幂等、版本与公开聚合测试。"""
+"""管理员评论处置、幂等、版本与评分隔离测试。"""
 
 from __future__ import annotations
 
@@ -23,8 +23,9 @@ from tests.test_courses_support import (
     isolated_database,
     isolated_engine,
     seed_category,
+    seed_comment,
     seed_course,
-    seed_review,
+    seed_rating,
     table_count,
     user_id_of,
 )
@@ -59,23 +60,24 @@ def actors(application: FastAPI) -> Iterator[ActorFactory]:
         yield factory
 
 
-def seed_review_course(db: Session) -> dict[str, Any]:
+def seed_comment_course(db: Session) -> dict[str, Any]:
     return seed_course(
         db,
         lecturer_id=user_id_of(db, LECTURER_A),
-        category_id=seed_category(db, name="处置评价分类"),
+        category_id=seed_category(db, name="处置评论分类"),
         status="PUBLISHED",
     )
 
 
-def test_hide_restore_updates_public_aggregation_and_appends_records(
+def test_hide_restore_updates_public_comments_but_not_ratings(
     actors: Any, db: Session
 ) -> None:
     admin = actors.login(ADMIN)
     employee = actors.login(EMPLOYEE)
-    seeded = seed_review_course(db)
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=employee.user_id)
-    path = f"/api/v1/admin/reviews/{review_id}/moderation"
+    seeded = seed_comment_course(db)
+    comment_id = seed_comment(db, course_id=seeded["courseId"], user_id=employee.user_id)
+    seed_rating(db, course_id=seeded["courseId"], user_id=employee.user_id, rating=5)
+    path = f"/api/v1/admin/comments/{comment_id}/moderation"
 
     hidden = assert_ok(
         admin.client.post(
@@ -85,11 +87,12 @@ def test_hide_restore_updates_public_aggregation_and_appends_records(
         )
     )
     assert hidden == {"moderationStatus": "HIDDEN", "moderationVersion": 1}
-    public = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/reviews"))
-    assert public["summary"]["reviewCount"] == 0
-    assert public["items"] == []
-    assert public["myReview"]["moderationStatus"] == "HIDDEN"
-    assert table_count(db, "review_moderation_records") == 1
+    public = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/comments"))
+    assert public["total"] == 1
+    assert public["items"][0]["moderationStatus"] == "HIDDEN"
+    rating = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/rating"))
+    assert rating["summary"]["ratingCount"] == 1
+    assert table_count(db, "course_comment_moderation_records") == 1
 
     restored = assert_ok(
         admin.client.post(
@@ -99,16 +102,18 @@ def test_hide_restore_updates_public_aggregation_and_appends_records(
         )
     )
     assert restored == {"moderationStatus": "VISIBLE", "moderationVersion": 2}
-    public = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/reviews"))
-    assert public["summary"]["reviewCount"] == 1
-    assert table_count(db, "review_moderation_records") == 2
+    public = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/comments"))
+    assert public["items"][0]["moderationStatus"] == "VISIBLE"
+    assert table_count(db, "course_comment_moderation_records") == 2
 
 
 def test_moderation_idempotency_missing_replay_and_conflict(actors: Any, db: Session) -> None:
     admin = actors.login(ADMIN)
-    seeded = seed_review_course(db)
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE))
-    path = f"/api/v1/admin/reviews/{review_id}/moderation"
+    seeded = seed_comment_course(db)
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
+    )
+    path = f"/api/v1/admin/comments/{comment_id}/moderation"
     body = {"action": "HIDE", "reason": "违规", "version": 0}
 
     assert_error(
@@ -127,14 +132,16 @@ def test_moderation_idempotency_missing_replay_and_conflict(actors: Any, db: Ses
         headers=admin.headers({"Idempotency-Key": "same"}),
     )
     assert_error(conflict, 409, "IDEMPOTENCY_CONFLICT")
-    assert table_count(db, "review_moderation_records") == 1
+    assert table_count(db, "course_comment_moderation_records") == 1
 
 
 def test_moderation_version_and_invalid_transition(actors: Any, db: Session) -> None:
     admin = actors.login(ADMIN)
-    seeded = seed_review_course(db)
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE))
-    path = f"/api/v1/admin/reviews/{review_id}/moderation"
+    seeded = seed_comment_course(db)
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
+    )
+    path = f"/api/v1/admin/comments/{comment_id}/moderation"
     assert_ok(
         admin.client.post(
             path,
@@ -159,28 +166,32 @@ def test_moderation_version_and_invalid_transition(actors: Any, db: Session) -> 
 
 def test_moderation_records_are_append_only(actors: Any, db: Session) -> None:
     admin = actors.login(ADMIN)
-    seeded = seed_review_course(db)
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE))
+    seeded = seed_comment_course(db)
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
+    )
     assert_ok(
         admin.client.post(
-            f"/api/v1/admin/reviews/{review_id}/moderation",
+            f"/api/v1/admin/comments/{comment_id}/moderation",
             json={"action": "HIDE", "reason": "违规", "version": 0},
             headers=admin.headers({"Idempotency-Key": "append"}),
         )
     )
     with pytest.raises(DBAPIError):
-        db.execute(text("UPDATE review_moderation_records SET reason = '改写'"))
+        db.execute(text("UPDATE course_comment_moderation_records SET reason = '改写'"))
         db.commit()
 
 
-def test_moderation_requires_permission_and_existing_review(actors: Any, db: Session) -> None:
+def test_moderation_requires_permission_and_existing_comment(actors: Any, db: Session) -> None:
     admin = actors.login(ADMIN)
     lecturer = actors.login(LECTURER_A)
-    seeded = seed_review_course(db)
-    review_id = seed_review(db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE))
+    seeded = seed_comment_course(db)
+    comment_id = seed_comment(
+        db, course_id=seeded["courseId"], user_id=user_id_of(db, EMPLOYEE)
+    )
     assert_error(
         lecturer.client.post(
-            f"/api/v1/admin/reviews/{review_id}/moderation",
+            f"/api/v1/admin/comments/{comment_id}/moderation",
             json={"action": "HIDE", "reason": "越权", "version": 0},
             headers=lecturer.headers({"Idempotency-Key": "forbidden"}),
         ),
@@ -189,7 +200,7 @@ def test_moderation_requires_permission_and_existing_review(actors: Any, db: Ses
     )
     assert_error(
         admin.client.post(
-            "/api/v1/admin/reviews/00000000-0000-4000-8000-000000000099/moderation",
+            "/api/v1/admin/comments/00000000-0000-4000-8000-000000000099/moderation",
             json={"action": "HIDE", "reason": "不存在", "version": 0},
             headers=admin.headers({"Idempotency-Key": "missing"}),
         ),

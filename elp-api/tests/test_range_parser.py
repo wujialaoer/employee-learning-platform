@@ -27,7 +27,17 @@ def test_valid_ranges(value: str | None, expected: tuple[int, int] | None) -> No
 
 @pytest.mark.parametrize(
     "value",
-    ["items=0-1", "bytes=", "bytes=-", "bytes=-0", "bytes=10-", "bytes=5-4", "bytes=0-1,3-4"],
+    [
+        "items=0-1",
+        "bytes=",
+        "bytes=-",
+        "bytes=-0",
+        "bytes=10-",
+        "bytes=5-4",
+        "bytes=0-1,3-4",
+        "bytes=" + "9" * 5_000 + "-",
+        "bytes=-" + "9" * 5_000,
+    ],
 )
 def test_invalid_ranges(value: str) -> None:
     with pytest.raises(InvalidRange):

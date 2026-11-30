@@ -9,7 +9,7 @@ export interface StatisticsMetrics {
   inProgressLearnerCount: number
   completedLearnerCount: number
   completedVideoCount: number
-  reviewCount: number
+  ratingCount: number
   averageRating: number | null
 }
 
@@ -27,7 +27,7 @@ export interface CourseRanking {
   inProgressLearnerCount: number
   completedLearnerCount: number
   completedVideoCount: number
-  reviewCount: number
+  ratingCount: number
   averageRating: number | null
 }
 
@@ -45,7 +45,7 @@ export interface StatisticsOverviewData {
   learningStatusDistribution: LearningStatusDistribution
   courseRankings: CourseRanking[]
   completedCourseComparison: CompletedCourseComparison[]
-  reviewSummary: { visibleCount: number; hiddenCount: number }
+  commentSummary: { visibleCount: number; hiddenCount: number }
 }
 
 export interface StatisticsTrendItem {

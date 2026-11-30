@@ -51,9 +51,9 @@ class AIQuestionRateLimiter:
     """Process-local per-user/per-course limiter for the single API worker baseline."""
 
     def __init__(
-        self,
-        max_requests: int = RATE_LIMIT_REQUESTS,
-        window_seconds: int = RATE_LIMIT_WINDOW_SECONDS,
+            self,
+            max_requests: int = RATE_LIMIT_REQUESTS,
+            window_seconds: int = RATE_LIMIT_WINDOW_SECONDS,
     ) -> None:
         self._max_requests = max_requests
         self._window_seconds = window_seconds
@@ -181,15 +181,15 @@ def _ensure_writable_course(db: Session, course_id: str) -> None:
 
 
 def _write_log_guarded(
-    db: Session,
-    current: CurrentSession,
-    course_id: str,
-    question_id: str,
-    question: str,
-    *,
-    answer: str | None,
-    citations: list[AICitation],
-    degraded: bool,
+        db: Session,
+        current: CurrentSession,
+        course_id: str,
+        question_id: str,
+        question: str,
+        *,
+        answer: str | None,
+        citations: list[AICitation],
+        degraded: bool,
 ) -> None:
     """写入 AI 日志；并发敏感切换以 403 收敛，绝不留下敏感课程的 AI 日志。
 
@@ -245,11 +245,11 @@ def _sources(db: Session, course_id: str) -> list[_Source]:
 
 
 def _transcript_chunks(
-    client: Any,
-    settings: Settings,
-    course_id: str,
-    source: _Source,
-    first_order: int,
+        client: Any,
+        settings: Settings,
+        course_id: str,
+        source: _Source,
+        first_order: int,
 ) -> list[_Chunk]:
     key = f"derived/{course_id}/{source.video_id}/transcript.json"
     response = client.get_object(Bucket=settings.minio_bucket, Key=key)
@@ -303,7 +303,7 @@ def _transcript_chunks(
 
 
 def _predefined_answers(
-    db: Session, course_id: str, sources: list[_Source]
+        db: Session, course_id: str, sources: list[_Source]
 ) -> list[_PredefinedAnswer]:
     by_video = {source.video_id: source for source in sources}
     row = (
@@ -334,13 +334,13 @@ def _predefined_answers(
         answer = item.get("answer")
         raw_source = item.get("source")
         if (
-            not isinstance(question, str)
-            or not question.strip()
-            or len(question.strip()) > 4_000
-            or not isinstance(answer, str)
-            or not answer.strip()
-            or len(answer.strip()) > MAX_ANSWER_CHARS
-            or not isinstance(raw_source, dict)
+                not isinstance(question, str)
+                or not question.strip()
+                or len(question.strip()) > 4_000
+                or not isinstance(answer, str)
+                or not answer.strip()
+                or len(answer.strip()) > MAX_ANSWER_CHARS
+                or not isinstance(raw_source, dict)
         ):
             continue
         source = by_video.get(str(raw_source.get("videoId", "")))
@@ -353,7 +353,7 @@ def _predefined_answers(
 
 
 def _retrieve(
-    db: Session, settings: Settings, course: dict[str, Any], course_id: str
+        db: Session, settings: Settings, course: dict[str, Any], course_id: str
 ) -> _Retrieval:
     sources = _sources(db, course_id)
     chunks: list[_Chunk] = []
@@ -399,7 +399,7 @@ def _terms(value: str) -> set[str]:
         if len(run) == 1:
             terms.add(run)
         else:
-            terms.update(run[index : index + 2] for index in range(len(run) - 1))
+            terms.update(run[index: index + 2] for index in range(len(run) - 1))
     return terms
 
 
@@ -517,15 +517,15 @@ def _fallback(retrieval: _Retrieval, question: str) -> tuple[str, AICitation] | 
 
 
 def _write_log(
-    db: Session,
-    current: CurrentSession,
-    course_id: str,
-    question_id: str,
-    question: str,
-    *,
-    answer: str | None,
-    citations: list[AICitation],
-    degraded: bool,
+        db: Session,
+        current: CurrentSession,
+        course_id: str,
+        question_id: str,
+        question: str,
+        *,
+        answer: str | None,
+        citations: list[AICitation],
+        degraded: bool,
 ) -> None:
     db.execute(
         text(
@@ -557,13 +557,13 @@ def _write_log(
 
 
 def answer_question(
-    db: Session,
-    current: CurrentSession,
-    course_id: str,
-    payload: AIQuestionRequest,
-    settings: Settings,
-    *,
-    request_id: str,
+        db: Session,
+        current: CurrentSession,
+        course_id: str,
+        payload: AIQuestionRequest,
+        settings: Settings,
+        *,
+        request_id: str,
 ) -> AIQuestionData:
     require_learn_permission(current)
     course = _visible_normal_course(db, course_id)

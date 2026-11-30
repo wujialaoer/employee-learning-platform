@@ -20,7 +20,11 @@ from app.models.media_job import MediaJob
 from app.services.media.audio import extract_audio
 from app.services.media.ffmpeg import download_object
 from app.services.media_queue import complete_job, fail_job, is_sensitive_job, lock_ai_job
-from app.services.providers.asr import ASRError, transcribe_audio
+from app.services.providers.asr import (
+    ASRError,
+    TranscriptSegment,
+    transcribe_audio_segments,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -77,15 +81,54 @@ def _client(settings: Settings) -> Any:
     )
 
 
-def _context(db: Session, job: MediaJob) -> tuple[str, str, str, str] | None:
+def _context(db: Session, job: MediaJob) -> tuple[str, str, str, str, float | None] | None:
     row = db.execute(
         text(
-            "SELECT v.status, v.object_key, ch.course_id, ch.title FROM videos v"
+            "SELECT v.status, v.object_key, ch.course_id, ch.title, v.duration_sec FROM videos v"
             " JOIN course_chapters ch ON ch.id = v.chapter_id WHERE v.id = :video_id"
         ),
         {"video_id": job.video_id},
     ).first()
-    return None if row is None else (str(row[0]), str(row[1]), str(row[2]), str(row[3]))
+    if row is None:
+        return None
+    duration = float(row[4]) if row[4] is not None else None
+    return str(row[0]), str(row[1]), str(row[2]), str(row[3]), duration
+
+
+def _clamp_segments(
+    segments: list[TranscriptSegment], duration: float | None
+) -> list[TranscriptSegment]:
+    if duration is None or duration <= 0:
+        return segments
+    clamped: list[TranscriptSegment] = []
+    for segment in segments:
+        start = segment.start_sec
+        end = segment.end_sec
+        if start is None or end is None:
+            clamped.append(segment)
+            continue
+        safe_start = min(max(start, 0.0), duration)
+        safe_end = min(max(end, safe_start), duration)
+        if safe_end <= safe_start:
+            clamped.append(TranscriptSegment(segment.text))
+        else:
+            clamped.append(
+                TranscriptSegment(segment.text, round(safe_start, 3), round(safe_end, 3))
+            )
+    return clamped
+
+
+def _segment_payload(segment: TranscriptSegment) -> str | dict[str, object] | None:
+    value = " ".join(segment.text.split())
+    if not value:
+        return None
+    if segment.start_sec is None or segment.end_sec is None:
+        return value
+    return {
+        "text": value,
+        "startSec": segment.start_sec,
+        "endSec": segment.end_sec,
+    }
 
 
 def process_transcription_job(db: Session, settings: Settings, job: MediaJob) -> None:
@@ -103,7 +146,7 @@ def process_transcription_job(db: Session, settings: Settings, job: MediaJob) ->
     if context is None:
         fail_job(db, job.id, "VIDEO_NOT_FOUND", permanent=True)
         return
-    status, object_key, course_id, chapter_title = context
+    status, object_key, course_id, chapter_title, duration = context
     if status != "READY":
         fail_job(db, job.id, "VIDEO_NOT_READY", permanent=True)
         return
@@ -126,14 +169,18 @@ def process_transcription_job(db: Session, settings: Settings, job: MediaJob) ->
             return
         # 持锁跨越 provider 外发、derived 写入和终态提交；敏感切换只能串行发生在
         # 本次处理之前或之后，随后由切换事务登记并清理派生对象。
-        transcript = transcribe_audio(audio, settings)
-        segments = clean_and_segment(transcript)
+        transcript_segments = transcribe_audio_segments(audio, settings)
+        transcript_segments = _clamp_segments(transcript_segments, duration)
+        segment_payloads = [_segment_payload(item) for item in transcript_segments]
+        segment_payloads = [item for item in segment_payloads if item]
+        if not segment_payloads:
+            raise RuntimeError("TRANSCRIPT_EMPTY")
         payload = json.dumps(
             {
                 "courseId": course_id,
                 "videoId": job.video_id,
                 "chapterTitle": chapter_title,
-                "segments": segments,
+                "segments": segment_payloads,
             },
             ensure_ascii=False,
             separators=(",", ":"),

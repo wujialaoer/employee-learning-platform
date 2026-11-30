@@ -80,9 +80,9 @@ CLEANUP_TABLES = (
     "quiz_questions",
     "quiz_attempts",
     "quizzes",
-    "review_moderation_records",
-    "review_replies",
-    "course_reviews",
+    "course_comment_moderation_records",
+    "course_comments",
+    "course_ratings",
     "progress_events",
     "video_progress",
     "learning_sessions",
@@ -587,7 +587,31 @@ def seed_video_progress(
     return progress_id
 
 
-def seed_review(
+def seed_rating(
+    db: Session,
+    *,
+    course_id: str,
+    user_id: str,
+    rating: int = 5,
+) -> str:
+    rating_id = str(uuid4())
+    db.execute(
+        text(
+            "INSERT INTO course_ratings (id, course_id, user_id, rating)"
+            " VALUES (:id, :course_id, :user_id, :rating)"
+        ),
+        {
+            "id": rating_id,
+            "course_id": course_id,
+            "user_id": user_id,
+            "rating": rating,
+        },
+    )
+    db.commit()
+    return rating_id
+
+
+def seed_comment(
     db: Session,
     *,
     course_id: str,
@@ -595,17 +619,18 @@ def seed_review(
     content: str = "课程内容清楚",
     moderation_status: str = "VISIBLE",
 ) -> str:
-    review_id = str(uuid4())
+    comment_id = str(uuid4())
     now = naive_now()
     db.execute(
         text(
-            "INSERT INTO course_reviews (id, course_id, user_id, rating, content,"
-            " moderation_status, moderation_version, version, created_at, updated_at)"
-            " VALUES (:id, :course_id, :user_id, 5, :content, :moderation_status, 0, 0,"
+            "INSERT INTO course_comments"
+            " (id, course_id, user_id, parent_id, content, moderation_status,"
+            "  moderation_version, version, created_at, updated_at)"
+            " VALUES (:id, :course_id, :user_id, NULL, :content, :moderation_status, 0, 0,"
             " :now, :now)"
         ),
         {
-            "id": review_id,
+            "id": comment_id,
             "course_id": course_id,
             "user_id": user_id,
             "content": content,
@@ -614,19 +639,21 @@ def seed_review(
         },
     )
     db.commit()
-    return review_id
+    return comment_id
 
 
-def seed_review_reply(db: Session, *, review_id: str, lecturer_id: str) -> str:
+def seed_comment_reply(db: Session, *, comment_id: str, lecturer_id: str) -> str:
     reply_id = str(uuid4())
     now = naive_now()
     db.execute(
         text(
-            "INSERT INTO review_replies (id, review_id, lecturer_id, content, version,"
-            " created_at, updated_at)"
-            " VALUES (:id, :review_id, :lecturer_id, '感谢反馈。', 0, :now, :now)"
+            "INSERT INTO course_comments"
+            " (id, course_id, user_id, parent_id, content, moderation_status,"
+            "  moderation_version, version, created_at, updated_at)"
+            " SELECT :id, course_id, :lecturer_id, :comment_id, '感谢反馈。', 'VISIBLE', 0, 0,"
+            "        :now, :now FROM course_comments WHERE id = :comment_id"
         ),
-        {"id": reply_id, "review_id": review_id, "lecturer_id": lecturer_id, "now": now},
+        {"id": reply_id, "comment_id": comment_id, "lecturer_id": lecturer_id, "now": now},
     )
     db.commit()
     return reply_id

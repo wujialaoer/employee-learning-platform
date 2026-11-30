@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -165,9 +166,13 @@ def seed_predefined(db: Session, seeded: dict[str, Any], question: str, answer: 
         text(
             "INSERT INTO learning_assist_contents"
             " (course_id, status, summary, predefined_qa_json, source_version, generated_at)"
-            " VALUES (:course_id, 'READY', '课程摘要', :questions, 1, UTC_TIMESTAMP(6))"
+            " VALUES (:course_id, 'READY', '课程摘要', :questions, :version, UTC_TIMESTAMP(6))"
         ),
-        {"course_id": seeded["courseId"], "questions": json.dumps(payload, ensure_ascii=False)},
+        {
+            "course_id": seeded["courseId"],
+            "version": seeded["version"],
+            "questions": json.dumps(payload, ensure_ascii=False),
+        },
     )
     db.commit()
 
@@ -190,6 +195,17 @@ def provider_response(content: dict[str, Any]) -> httpx.Response:
         json={"choices": [{"message": {"content": json.dumps(content, ensure_ascii=False)}}]},
         request=httpx.Request("POST", "https://ai.example.test/v1/chat/completions"),
     )
+
+
+def response_context(response: httpx.Response):
+    @contextmanager
+    def opened():
+        try:
+            yield response
+        finally:
+            response.close()
+
+    return opened()
 
 
 def test_authentication_permission_and_published_visibility(
@@ -320,7 +336,11 @@ def test_success_uses_only_current_course_and_returns_plain_text_citations(
             }
         )
 
-    monkeypatch.setattr(ai_provider.httpx, "post", post)
+    monkeypatch.setattr(
+        ai_provider.httpx,
+        "stream",
+        lambda _method, _url, **kwargs: response_context(post(_url, **kwargs)),
+    )
     response = ask(employee, current["courseId"], "请解释核心概念")
     data = assert_ok(response)
     assert data["answer"] == "核心概念如下<script>alert(1)</script>"
@@ -462,9 +482,12 @@ def test_ai_failure_returns_503_and_does_not_block_p0_learning(
     assert tuple(row) == (None, 0, "FAILED")
     assert settings.ai_api_key not in caplog.text
     assert settings.ai_base_url not in caplog.text
-    assert assert_ok(
-        employee.client.get(f"/api/v1/courses/{seeded['courseId']}/learning-assist")
-    )["summary"] == "课程摘要"
+    assert (
+        assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/learning-assist"))[
+            "summary"
+        ]
+        == "课程摘要"
+    )
     assert (
         db.execute(
             text("SELECT status FROM videos WHERE id = :video_id"),
@@ -604,7 +627,7 @@ def test_provider_retries_timeout_with_bounded_backoff(
         calls += 1
         raise httpx.ReadTimeout("timeout")
 
-    monkeypatch.setattr(ai_provider.httpx, "post", timeout)
+    monkeypatch.setattr(ai_provider.httpx, "stream", timeout)
     monkeypatch.setattr(ai_provider.time, "sleep", sleeps.append)
     with pytest.raises(ai_provider.AIError):
         ai_provider.generate_answer(
@@ -631,7 +654,11 @@ def test_provider_rejects_oversized_input_and_output(
             {"answer": "答" * (ai_provider.MAX_ANSWER_CHARS + 1), "citations": [{"sourceIndex": 0}]}
         )
 
-    monkeypatch.setattr(ai_provider.httpx, "post", post)
+    monkeypatch.setattr(
+        ai_provider.httpx,
+        "stream",
+        lambda _method, _url, **kwargs: response_context(post(_url, **kwargs)),
+    )
     with pytest.raises(ai_provider.AIError):
         ai_provider.generate_answer("问" * 4_001, "课程内容", sources, settings)
     with pytest.raises(ai_provider.AIError):
@@ -681,9 +708,7 @@ def test_sensitive_switch_during_generation_discards_answer_and_log(
                 {"course_id": seeded["courseId"]},
             )
             other.commit()
-        return GeneratedAnswer(
-            answer="泄漏内容", citations=[GeneratedCitation(source_index=0)]
-        )
+        return GeneratedAnswer(answer="泄漏内容", citations=[GeneratedCitation(source_index=0)])
 
     monkeypatch.setattr(question_service, "generate_answer", flip_and_answer)
 

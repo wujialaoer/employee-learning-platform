@@ -236,8 +236,9 @@ def database_counts(db: Session) -> dict[str, int]:
         "learning_sessions",
         "video_progress",
         "progress_events",
-        "course_reviews",
-        "review_replies",
+        "course_ratings",
+        "course_comments",
+        "course_comment_moderation_records",
         "course_audit_records",
     )
     return {

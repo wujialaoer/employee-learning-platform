@@ -1,0 +1,123 @@
+{
+  "startedAt": "2026-11-30T09:59:19.043436+00:00",
+  "finishedAt": "2026-11-30T10:07:31.784434+00:00",
+  "durationSec": 492.74,
+  "status": "PASS",
+  "steps": [
+    {
+      "name": "五账号直接入库与认证",
+      "status": "PASS",
+      "detail": "accounts=5",
+      "at": "2026-11-30T09:59:20.139604+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示01.mp4 duration=284s",
+      "at": "2026-11-30T09:59:22.764844+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示02.mp4 duration=19s",
+      "at": "2026-11-30T09:59:41.111228+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示03.mp4 duration=187s",
+      "at": "2026-11-30T09:59:43.752970+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示04.mp4 duration=90s",
+      "at": "2026-11-30T09:59:58.161374+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示05.mp4 duration=146s",
+      "at": "2026-11-30T10:00:12.573079+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示06.mp4 duration=65s",
+      "at": "2026-11-30T10:00:20.829422+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示07.mp4 duration=43s",
+      "at": "2026-11-30T10:00:24.953325+00:00"
+    },
+    {
+      "name": "视频上传与元数据就绪",
+      "status": "PASS",
+      "detail": "演示08.mp4 duration=88s",
+      "at": "2026-11-30T10:00:28.912911+00:00"
+    },
+    {
+      "name": "课程提交审核并发布",
+      "status": "PASS",
+      "detail": "courseId=7af3b1f4-a66f-4a9c-8cb0-ca379430b7e6",
+      "at": "2026-11-30T10:00:44.837481+00:00"
+    },
+    {
+      "name": "GLM 摘要与重点时间戳",
+      "status": "PASS",
+      "detail": "questions=27, timestamped=22",
+      "at": "2026-11-30T10:07:27.362405+00:00"
+    },
+    {
+      "name": "敏感课程 AI 阻断",
+      "status": "PASS",
+      "detail": "courseId=ab12939c-ec84-4b60-92ea-60fe8393cfec, aiLogs=0",
+      "at": "2026-11-30T10:07:31.784381+00:00"
+    }
+  ],
+  "context": {
+    "courseId": "7af3b1f4-a66f-4a9c-8cb0-ca379430b7e6",
+    "videos": [
+      {
+        "id": "81f83b55-5c2d-4ad4-a340-0e091bdb590d",
+        "durationSec": 284.0
+      },
+      {
+        "id": "6d0594e0-9687-4b0c-9ae5-a3fdc2a442f1",
+        "durationSec": 19.0
+      },
+      {
+        "id": "6d03520d-f072-4be2-bcbe-b5f12181bca7",
+        "durationSec": 187.0
+      },
+      {
+        "id": "0c7e3298-c97f-45a8-b032-10b4d6ea61a6",
+        "durationSec": 90.0
+      },
+      {
+        "id": "9ab24b1e-0df6-4f46-9034-3f8b3bdcc38e",
+        "durationSec": 146.0
+      },
+      {
+        "id": "b7e22b4f-644d-47cc-8bcd-d15a6d3d5a89",
+        "durationSec": 65.0
+      },
+      {
+        "id": "60b0b6f4-e48a-4044-9da5-cb95adfe679a",
+        "durationSec": 43.0
+      },
+      {
+        "id": "83891b58-27d1-4109-a3dc-f4652ff1d078",
+        "durationSec": 88.0
+      }
+    ],
+    "learningAssist": {
+      "summaryLength": 1321,
+      "questionCount": 27,
+      "timestampedSourceCount": 22
+    }
+  },
+  "failure": null
+}

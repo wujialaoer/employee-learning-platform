@@ -28,6 +28,45 @@ class ProgressState:
     updated_at: datetime
 
 
+def lock_course_summary(
+    db: Session,
+    *,
+    user_id: str,
+    course_id: str,
+    now: datetime,
+) -> None:
+    """Create/lock the course summary before any video progress row is touched.
+
+    All progress writers for one user/course take this lock first.  The locking
+    read also starts from the latest committed row rather than a REPEATABLE READ
+    snapshot established before waiting for another video's transaction.
+    """
+    record_id = str(uuid4())
+    db.execute(
+        text(
+            "INSERT INTO course_learning_records"
+            " (id, user_id, course_id, status, started_at, last_learned_at, completed_at,"
+            "  version, created_at, updated_at)"
+            " VALUES (:id, :user_id, :course_id, 'NOT_STARTED', NULL, NULL, NULL, 0,"
+            "         :now, :now)"
+            " ON DUPLICATE KEY UPDATE id = id"
+        ),
+        {
+            "id": record_id,
+            "user_id": user_id,
+            "course_id": course_id,
+            "now": now,
+        },
+    )
+    db.execute(
+        text(
+            "SELECT id FROM course_learning_records"
+            " WHERE user_id=:user_id AND course_id=:course_id FOR UPDATE"
+        ),
+        {"user_id": user_id, "course_id": course_id},
+    ).scalar_one()
+
+
 def ensure_progress(
     db: Session,
     *,
@@ -189,48 +228,27 @@ def update_course_summary(
     course_id: str,
     received_at: datetime,
 ) -> None:
-    record_id = str(uuid4())
-    db.execute(
+    lock_course_summary(db, user_id=user_id, course_id=course_id, now=received_at)
+    # These are locking/current reads: a transaction that waited for the summary
+    # row must count the other video's newly committed completion, not its older
+    # REPEATABLE READ snapshot.
+    total_rows = db.execute(
         text(
-            "INSERT INTO course_learning_records"
-            " (id, user_id, course_id, status, started_at, last_learned_at, completed_at,"
-            "  version, created_at, updated_at)"
-            " VALUES (:id, :user_id, :course_id, 'NOT_STARTED', NULL, NULL, NULL, 0,"
-            "         :now, :now)"
-            " ON DUPLICATE KEY UPDATE id = id"
+            "SELECT v.id FROM course_chapters ch JOIN videos v ON v.chapter_id = ch.id"
+            " WHERE ch.course_id = :course_id AND ch.enabled = 1 AND v.enabled = 1"
+            "   AND v.status = 'READY' FOR UPDATE"
         ),
-        {
-            "id": record_id,
-            "user_id": user_id,
-            "course_id": course_id,
-            "now": received_at,
-        },
-    )
-    db.execute(
+        {"course_id": course_id},
+    ).scalars().all()
+    progress_statuses = db.execute(
         text(
-            "SELECT id FROM course_learning_records"
-            " WHERE user_id=:user_id AND course_id=:course_id FOR UPDATE"
+            "SELECT vp.status FROM video_progress vp"
+            " WHERE vp.user_id = :user_id AND vp.course_id = :course_id FOR UPDATE"
         ),
         {"user_id": user_id, "course_id": course_id},
-    ).scalar_one()
-    counts = (
-        db.execute(
-            text(
-                "SELECT"
-                " (SELECT COUNT(*) FROM course_chapters ch JOIN videos v ON v.chapter_id = ch.id"
-                "   WHERE ch.course_id = :course_id AND ch.enabled = 1 AND v.enabled = 1"
-                "     AND v.status = 'READY') AS total_count,"
-                " (SELECT COUNT(*) FROM video_progress vp"
-                "   WHERE vp.user_id = :user_id AND vp.course_id = :course_id"
-                "     AND vp.status = 'COMPLETED') AS completed_count"
-            ),
-            {"user_id": user_id, "course_id": course_id},
-        )
-        .mappings()
-        .one()
-    )
-    total = int(counts["total_count"])
-    completed = int(counts["completed_count"])
+    ).scalars().all()
+    total = len(total_rows)
+    completed = sum(status == "COMPLETED" for status in progress_statuses)
     status = "COMPLETED" if total > 0 and completed >= total else "IN_PROGRESS"
     db.execute(
         text(

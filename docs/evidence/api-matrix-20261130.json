@@ -1,0 +1,1252 @@
+{
+  "startedAt": "2026-11-30T13:53:39.200285+00:00",
+  "finishedAt": "2026-11-30T13:54:17.257457+00:00",
+  "status": "PASS",
+  "total": 84,
+  "uniqueOperations": 80,
+  "passed": 84,
+  "skipped": 0,
+  "cases": [
+    {
+      "name": "公开 CSRF",
+      "route": "/api/v1/auth/csrf",
+      "method": "GET",
+      "path": "/auth/csrf",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": true,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "登录",
+      "route": "/api/v1/auth/login",
+      "method": "POST",
+      "path": "/auth/login",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "五账号登录与强制改密已完成",
+      "prevalidated": true
+    },
+    {
+      "name": "修改密码",
+      "route": "/api/v1/users/me/password",
+      "method": "POST",
+      "path": "/users/me/password",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "五账号强制改密已完成",
+      "prevalidated": true
+    },
+    {
+      "name": "当前用户",
+      "route": "/api/v1/users/me",
+      "method": "GET",
+      "path": "/users/me",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "更新显示名称",
+      "route": "/api/v1/users/me",
+      "method": "PATCH",
+      "path": "/users/me",
+      "expected": 200,
+      "json": {
+        "displayName": "矩阵学员",
+        "version": 1
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "健康检查",
+      "route": "/api/v1/health",
+      "method": "GET",
+      "path": "/health",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": true,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "学员分类",
+      "route": "/api/v1/categories",
+      "method": "GET",
+      "path": "/categories",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "管理分类列表",
+      "route": "/api/v1/admin/categories",
+      "method": "GET",
+      "path": "/admin/categories",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "创建分类",
+      "route": "/api/v1/admin/categories",
+      "method": "POST",
+      "path": "/admin/categories",
+      "expected": 200,
+      "json": {
+        "name": "矩阵分类-74ef49",
+        "sortOrder": 99,
+        "enabled": true
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "更新分类",
+      "route": "/api/v1/admin/categories/{categoryId}",
+      "method": "PATCH",
+      "path": "/admin/categories/6d822408-1c87-4e1c-b5b7-eda2400259e2",
+      "expected": 200,
+      "json": {
+        "sortOrder": 100,
+        "version": 3
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "创建课程",
+      "route": "/api/v1/management/courses",
+      "method": "POST",
+      "path": "/management/courses",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "幂等创建已完成",
+      "prevalidated": true
+    },
+    {
+      "name": "课程列表",
+      "route": "/api/v1/management/courses",
+      "method": "GET",
+      "path": "/management/courses",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "课程详情",
+      "route": "/api/v1/management/courses/{courseId}",
+      "method": "GET",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "更新课程",
+      "route": "/api/v1/management/courses/{courseId}",
+      "method": "PATCH",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56",
+      "expected": 200,
+      "json": {
+        "summary": "矩阵课程简介已更新",
+        "version": 0
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "课程预览",
+      "route": "/api/v1/management/courses/{courseId}/preview",
+      "method": "GET",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/preview",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "讲师工作台",
+      "route": "/api/v1/management/dashboard",
+      "method": "GET",
+      "path": "/management/dashboard",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "管理员工作台",
+      "route": "/api/v1/admin/dashboard",
+      "method": "GET",
+      "path": "/admin/dashboard",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "创建章节",
+      "route": "/api/v1/management/courses/{courseId}/chapters",
+      "method": "POST",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/chapters",
+      "expected": 200,
+      "json": {
+        "title": "矩阵第一章",
+        "sortOrder": 1,
+        "enabled": true
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "更新章节",
+      "route": "/api/v1/management/courses/{courseId}/chapters/{chapterId}",
+      "method": "PATCH",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/chapters/db79d9ce-d054-4a65-8dca-49a072c73d49",
+      "expected": 200,
+      "json": {
+        "title": "矩阵第一章已改名",
+        "version": 0
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "初始化上传",
+      "route": "/api/v1/management/courses/{courseId}/videos/uploads",
+      "method": "POST",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/uploads",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "presigned POST 已完成",
+      "prevalidated": true
+    },
+    {
+      "name": "完成上传",
+      "route": "/api/v1/management/courses/{courseId}/videos/{videoId}/upload-complete",
+      "method": "POST",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/23e27a60-12a2-4a42-90c5-73283f00ebe4/upload-complete",
+      "expected": 200,
+      "json": {
+        "uploadId": "23e27a60-12a2-4a42-90c5-73283f00ebe4"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "视频详情",
+      "route": "/api/v1/management/courses/{courseId}/videos/{videoId}",
+      "method": "GET",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/23e27a60-12a2-4a42-90c5-73283f00ebe4",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "更新视频",
+      "route": "/api/v1/management/courses/{courseId}/videos/{videoId}",
+      "method": "PATCH",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/23e27a60-12a2-4a42-90c5-73283f00ebe4",
+      "expected": 200,
+      "json": {
+        "title": "矩阵视频已改名",
+        "version": 2
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "预览视频流",
+      "route": "/api/v1/management/courses/{courseId}/videos/{videoId}/preview-stream",
+      "method": "GET",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/23e27a60-12a2-4a42-90c5-73283f00ebe4/preview-stream",
+      "expected": 206,
+      "json": null,
+      "headers": {
+        "Range": "bytes=0-9"
+      },
+      "raw": true,
+      "status": "PASS",
+      "detail": "HTTP 206",
+      "prevalidated": false
+    },
+    {
+      "name": "刷新封面",
+      "route": "/api/v1/management/courses/{courseId}/cover/refresh",
+      "method": "POST",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/cover/refresh",
+      "expected": 202,
+      "json": null,
+      "headers": {
+        "Idempotency-Key": "305e3579-4bf6-40e0-b1eb-49bf3fe2894d"
+      },
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 202",
+      "prevalidated": false
+    },
+    {
+      "name": "测验配置读取",
+      "route": "/api/v1/management/courses/{courseId}/quiz",
+      "method": "GET",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/quiz",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "测验配置写入",
+      "route": "/api/v1/management/courses/{courseId}/quiz",
+      "method": "PUT",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/quiz",
+      "expected": 200,
+      "json": {
+        "enabled": true,
+        "title": "矩阵测验",
+        "description": "矩阵测验说明",
+        "version": 0
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "创建题目",
+      "route": "/api/v1/management/courses/{courseId}/quiz/questions",
+      "method": "POST",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/quiz/questions",
+      "expected": 200,
+      "json": {
+        "type": "SINGLE_CHOICE",
+        "stem": "矩阵题目",
+        "score": 5,
+        "sortOrder": 4,
+        "options": [
+          {
+            "text": "A",
+            "correct": true
+          },
+          {
+            "text": "B",
+            "correct": false
+          }
+        ]
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "更新题目",
+      "route": "/api/v1/management/courses/{courseId}/quiz/questions/{questionId}",
+      "method": "PATCH",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/quiz/questions/2beb0086-cebf-4ab1-b419-e5e34db5ce27",
+      "expected": 200,
+      "json": {
+        "stem": "矩阵题目已更新",
+        "version": 1
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "删除题目",
+      "route": "/api/v1/management/courses/{courseId}/quiz/questions/{questionId}",
+      "method": "DELETE",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/quiz/questions/c4f3e5a4-6582-4376-b056-e89c97921c9f",
+      "expected": 204,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "提交审核",
+      "route": "/api/v1/management/courses/{courseId}/submit",
+      "method": "POST",
+      "path": "/management/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/submit",
+      "expected": 200,
+      "json": {
+        "version": 7
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "课程已提交",
+      "prevalidated": true
+    },
+    {
+      "name": "审核列表",
+      "route": "/api/v1/admin/course-audits",
+      "method": "GET",
+      "path": "/admin/course-audits",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "审核详情",
+      "route": "/api/v1/admin/courses/{courseId}/audit",
+      "method": "GET",
+      "path": "/admin/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/audit",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "审核决策",
+      "route": "/api/v1/admin/courses/{courseId}/audit/decision",
+      "method": "POST",
+      "path": "/admin/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/audit/decision",
+      "expected": 200,
+      "json": {
+        "action": "APPROVE",
+        "version": 7
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "课程已发布",
+      "prevalidated": true
+    },
+    {
+      "name": "课程状态",
+      "route": "/api/v1/admin/courses/{courseId}/status",
+      "method": "PATCH",
+      "path": "/admin/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/status",
+      "expected": 200,
+      "json": {
+        "action": "OFFLINE",
+        "version": 7
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "下架与重新发布已完成",
+      "prevalidated": true
+    },
+    {
+      "name": "直接重新发布",
+      "route": "/api/v1/admin/courses/{courseId}/status",
+      "method": "PATCH",
+      "path": "/admin/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/status",
+      "expected": 200,
+      "json": {
+        "action": "REPUBLISH",
+        "version": 7
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "下架与重新发布已完成",
+      "prevalidated": true
+    },
+    {
+      "name": "学员课程中心",
+      "route": "/api/v1/courses",
+      "method": "GET",
+      "path": "/courses",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "学员课程详情",
+      "route": "/api/v1/courses/{courseId}",
+      "method": "GET",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "动态封面",
+      "route": "/api/v1/files/course-covers/{coverId}",
+      "method": "GET",
+      "path": "/files/course-covers/cov2_P0CMYc8uXDXbDkHCP8YODUxr3JZz-H7daQskLyF370HuBaIiBwBEVdJVvHwe448NWJ6vLm9uB3SX0h5ZwHyjPNzW3r7Ttvc7omSfdrkouFQxegqGR-XCLljjLnTlelmEh4oKIYKMm1I1kNB51ZuZy0fVMS-1dxAX8kuUsjCcMgLThk9d9BVkbQDwlXV-kxTLZYiY76n94M1i2cQyKyeokc2hw16QiHT7m8DmXzdpxRhi1L--oEVrW68i2Hsnlbrh_ixVcIujMLEe9KUH3zNlvUD6G8xptt1PJAxDe4eugqu74KfUGs9khLt-4DhRatMn24jT-4pfjAc1C2PmWQcmXDNvrDrT57piPx4j8E4LUpJSAjR1C-ANoTJRrZ3zSIEIKuXkeRnxxWI5Z_OEI5Weeuoa-MEAf5hEXEIZKiYOTinNMJqZ_xdMcQ",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": true,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "占位封面",
+      "route": "/api/v1/files/course-covers/placeholder",
+      "method": "GET",
+      "path": "/files/course-covers/placeholder",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": true,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "学习辅助",
+      "route": "/api/v1/courses/{courseId}/learning-assist",
+      "method": "GET",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/learning-assist",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "学员工作台",
+      "route": "/api/v1/me/learning/dashboard",
+      "method": "GET",
+      "path": "/me/learning/dashboard",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "我的学习",
+      "route": "/api/v1/me/learning/courses",
+      "method": "GET",
+      "path": "/me/learning/courses",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "创建学习会话",
+      "route": "/api/v1/courses/{courseId}/learning-sessions",
+      "method": "POST",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/learning-sessions",
+      "expected": 200,
+      "json": {
+        "sessionKey": "f8506e55-69f5-439f-bffc-6ef3facdaa32",
+        "videoId": "23e27a60-12a2-4a42-90c5-73283f00ebe4"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "读取进度",
+      "route": "/api/v1/courses/{courseId}/videos/{videoId}/progress",
+      "method": "GET",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/23e27a60-12a2-4a42-90c5-73283f00ebe4/progress",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "保存进度",
+      "route": "/api/v1/courses/{courseId}/videos/{videoId}/progress",
+      "method": "PUT",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/23e27a60-12a2-4a42-90c5-73283f00ebe4/progress",
+      "expected": 200,
+      "json": {
+        "sessionId": "df33fdaf-2034-4649-8e82-8cf3535dba07",
+        "eventId": "ee5d8c6f-1fcf-47a3-8d8f-86a80c2ca1fa",
+        "sequence": 1,
+        "positionSec": 1,
+        "watchedDeltaSec": 0,
+        "clientOccurredAt": "2026-11-30T13:53:44.950204+00:00"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "视频流",
+      "route": "/api/v1/courses/{courseId}/videos/{videoId}/stream",
+      "method": "GET",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/videos/23e27a60-12a2-4a42-90c5-73283f00ebe4/stream",
+      "expected": 206,
+      "json": null,
+      "headers": {
+        "Range": "bytes=0-9"
+      },
+      "raw": true,
+      "status": "PASS",
+      "detail": "HTTP 206",
+      "prevalidated": false
+    },
+    {
+      "name": "保存评分",
+      "route": "/api/v1/courses/{courseId}/rating",
+      "method": "PUT",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/rating",
+      "expected": 200,
+      "json": {
+        "rating": 10
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "重复评分拒绝",
+      "route": "/api/v1/courses/{courseId}/rating",
+      "method": "PUT",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/rating",
+      "expected": 409,
+      "json": {
+        "rating": 1
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "读取评分",
+      "route": "/api/v1/courses/{courseId}/rating",
+      "method": "GET",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/rating",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "发布评论",
+      "route": "/api/v1/courses/{courseId}/comments",
+      "method": "POST",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/comments",
+      "expected": 200,
+      "json": {
+        "content": "矩阵评论"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "作者自回复",
+      "route": "/api/v1/management/comments/{commentId}/replies",
+      "method": "POST",
+      "path": "/management/comments/4ebed8c1-9d89-44a9-bb54-82583119b487/replies",
+      "expected": 200,
+      "json": {
+        "content": "矩阵作者自回复"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "公开评论",
+      "route": "/api/v1/courses/{courseId}/comments",
+      "method": "GET",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/comments",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "讲师评论列表",
+      "route": "/api/v1/management/comments",
+      "method": "GET",
+      "path": "/management/comments",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "讲师回复",
+      "route": "/api/v1/management/comments/{commentId}/replies",
+      "method": "POST",
+      "path": "/management/comments/4ebed8c1-9d89-44a9-bb54-82583119b487/replies",
+      "expected": 200,
+      "json": {
+        "content": "矩阵回复"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "管理员评论列表",
+      "route": "/api/v1/admin/comments",
+      "method": "GET",
+      "path": "/admin/comments",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "评论处置",
+      "route": "/api/v1/admin/comments/{commentId}/moderation",
+      "method": "POST",
+      "path": "/admin/comments/4ebed8c1-9d89-44a9-bb54-82583119b487/moderation",
+      "expected": 200,
+      "json": {
+        "action": "RESTORE",
+        "reason": "矩阵恢复",
+        "version": 1
+      },
+      "headers": {
+        "Idempotency-Key": "6842aca4-3b86-4e9d-8a49-455227c5715a"
+      },
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "测验中心",
+      "route": "/api/v1/quizzes/available",
+      "method": "GET",
+      "path": "/quizzes/available",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "测验说明",
+      "route": "/api/v1/courses/{courseId}/quiz",
+      "method": "GET",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/quiz",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "开始测验",
+      "route": "/api/v1/courses/{courseId}/quiz/attempts",
+      "method": "POST",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/quiz/attempts",
+      "expected": 200,
+      "json": null,
+      "headers": {
+        "Idempotency-Key": "0dd2bc20-dc84-4640-ac59-a8b640f1f3a1"
+      },
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "保存答案",
+      "route": "/api/v1/quiz-attempts/{attemptId}/answers",
+      "method": "PUT",
+      "path": "/quiz-attempts/0eff109c-0ea7-4947-aa65-a9a79b6760ba/answers",
+      "expected": 200,
+      "json": {
+        "version": 0,
+        "answers": [
+          {
+            "questionId": "2beb0086-cebf-4ab1-b419-e5e34db5ce27",
+            "optionIds": [
+              "3f602c26-e2eb-4f01-aa49-da267baa8f02"
+            ]
+          },
+          {
+            "questionId": "0718fbd5-b4d3-4b5b-af52-80672f4d3586",
+            "optionIds": [
+              "4723764d-0ccf-4ee9-9ef5-9d3fc294897a"
+            ]
+          },
+          {
+            "questionId": "bdccfaf0-1ee9-4f21-82f3-9d5790a7cf81",
+            "optionIds": [
+              "b0fd95f3-8d54-456f-b311-89abb99ac152"
+            ]
+          }
+        ]
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "提交测验",
+      "route": "/api/v1/quiz-attempts/{attemptId}/submit",
+      "method": "POST",
+      "path": "/quiz-attempts/0eff109c-0ea7-4947-aa65-a9a79b6760ba/submit",
+      "expected": 200,
+      "json": {
+        "version": 1
+      },
+      "headers": {
+        "Idempotency-Key": "e3313432-ed3d-4bd3-b008-340f2edd30e1"
+      },
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "测验结果",
+      "route": "/api/v1/quiz-attempts/{attemptId}",
+      "method": "GET",
+      "path": "/quiz-attempts/0eff109c-0ea7-4947-aa65-a9a79b6760ba",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "测验统计",
+      "route": "/api/v1/management/quiz-statistics",
+      "method": "GET",
+      "path": "/management/quiz-statistics",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "角色列表",
+      "route": "/api/v1/roles",
+      "method": "GET",
+      "path": "/roles",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "创建用户",
+      "route": "/api/v1/admin/users",
+      "method": "POST",
+      "path": "/admin/users",
+      "expected": 200,
+      "json": {
+        "username": "matrix_user_0d4906e7",
+        "displayName": "矩阵用户",
+        "roleCodes": [
+          "employee"
+        ],
+        "temporaryPassword": "ManagedWVU5hSMjlVHK48aO9"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "用户列表",
+      "route": "/api/v1/admin/users",
+      "method": "GET",
+      "path": "/admin/users",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "用户详情",
+      "route": "/api/v1/admin/users/{userId}",
+      "method": "GET",
+      "path": "/admin/users/fc361042-af1b-474e-aa80-8d266cd593ce",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "更新用户",
+      "route": "/api/v1/admin/users/{userId}",
+      "method": "PATCH",
+      "path": "/admin/users/fc361042-af1b-474e-aa80-8d266cd593ce",
+      "expected": 200,
+      "json": {
+        "displayName": "矩阵用户已改名",
+        "version": 0
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "分配角色",
+      "route": "/api/v1/admin/users/{userId}/roles",
+      "method": "PUT",
+      "path": "/admin/users/fc361042-af1b-474e-aa80-8d266cd593ce/roles",
+      "expected": 200,
+      "json": {
+        "roleCodes": [
+          "lecturer"
+        ],
+        "version": 1
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "停用用户",
+      "route": "/api/v1/admin/users/{userId}/status",
+      "method": "PATCH",
+      "path": "/admin/users/fc361042-af1b-474e-aa80-8d266cd593ce/status",
+      "expected": 200,
+      "json": {
+        "status": "DISABLED",
+        "reason": "矩阵停用",
+        "version": 2
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "启用用户",
+      "route": "/api/v1/admin/users/{userId}/status",
+      "method": "PATCH",
+      "path": "/admin/users/fc361042-af1b-474e-aa80-8d266cd593ce/status",
+      "expected": 200,
+      "json": {
+        "status": "ENABLED",
+        "reason": "矩阵启用",
+        "version": 3
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "前置流程已验证",
+      "prevalidated": true
+    },
+    {
+      "name": "重置密码",
+      "route": "/api/v1/admin/users/{userId}/password-reset",
+      "method": "POST",
+      "path": "/admin/users/fc361042-af1b-474e-aa80-8d266cd593ce/password-reset",
+      "expected": 200,
+      "json": {
+        "temporaryPassword": "ResetcgyJU04P5ADngvTc8"
+      },
+      "headers": {
+        "Idempotency-Key": "3956e691-b11b-43d7-9e1c-28699b56a30b"
+      },
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "操作日志",
+      "route": "/api/v1/admin/users/{userId}/operation-logs",
+      "method": "GET",
+      "path": "/admin/users/fc361042-af1b-474e-aa80-8d266cd593ce/operation-logs",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "统计概览",
+      "route": "/api/v1/management/statistics/overview",
+      "method": "GET",
+      "path": "/management/statistics/overview",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "统计趋势",
+      "route": "/api/v1/management/statistics/trends",
+      "method": "GET",
+      "path": "/management/statistics/trends",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "课程统计",
+      "route": "/api/v1/management/statistics/courses",
+      "method": "GET",
+      "path": "/management/statistics/courses",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "单课程统计",
+      "route": "/api/v1/management/statistics/courses/{courseId}",
+      "method": "GET",
+      "path": "/management/statistics/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "课程学员",
+      "route": "/api/v1/management/statistics/courses/{courseId}/learners",
+      "method": "GET",
+      "path": "/management/statistics/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/learners",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "学员跨课程",
+      "route": "/api/v1/management/statistics/learners/{userId}",
+      "method": "GET",
+      "path": "/management/statistics/learners/e76aa89b-4462-4b34-9595-e03c3d542aa3",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "删除视频",
+      "route": "/api/v1/management/courses/{courseId}/videos/{videoId}",
+      "method": "DELETE",
+      "path": "/management/courses/e3590149-2bf2-4de0-b3cf-66afbdba588d/videos/6f9ebeff-bc55-460d-bbf6-fe904d729839",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "删除章节",
+      "route": "/api/v1/management/courses/{courseId}/chapters/{chapterId}",
+      "method": "DELETE",
+      "path": "/management/courses/e3590149-2bf2-4de0-b3cf-66afbdba588d/chapters/fa5d64db-de5f-4028-8978-97f056077c5a",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "实时 AI 问答",
+      "route": "/api/v1/courses/{courseId}/ai/questions",
+      "method": "POST",
+      "path": "/courses/34770cc8-a042-4d32-a0fd-a94dc0662a56/ai/questions",
+      "expected": 200,
+      "json": {
+        "question": "请总结本课程的核心内容"
+      },
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    },
+    {
+      "name": "退出登录",
+      "route": "/api/v1/auth/logout",
+      "method": "POST",
+      "path": "/auth/logout",
+      "expected": 200,
+      "json": null,
+      "headers": null,
+      "raw": false,
+      "status": "PASS",
+      "detail": "HTTP 200",
+      "prevalidated": false
+    }
+  ],
+  "failure": null
+}

@@ -24,9 +24,10 @@ from tests.test_courses_support import (
     isolated_database,
     isolated_engine,
     seed_category,
+    seed_comment,
     seed_course,
     seed_course_learning_record,
-    seed_review,
+    seed_rating,
     seed_video_progress,
     user_id_of,
 )
@@ -89,17 +90,9 @@ def seed_historical_session(db: Session, *, user_id: str, course_id: str, video_
 
 
 def seed_rated_review(
-    db: Session, *, course_id: str, user_id: str, rating: int, moderation_status: str = "VISIBLE"
+    db: Session, *, course_id: str, user_id: str, rating: int
 ) -> None:
-    review_id = seed_review(
-        db, course_id=course_id, user_id=user_id, moderation_status=moderation_status
-    )
-    if rating != 5:
-        db.execute(
-            text("UPDATE course_reviews SET rating=:rating, version=version+1 WHERE id=:id"),
-            {"rating": rating, "id": review_id},
-        )
-        db.commit()
+    seed_rating(db, course_id=course_id, user_id=user_id, rating=rating)
 
 
 def seed_statistics_data(db: Session) -> dict[str, str]:
@@ -167,15 +160,17 @@ def seed_statistics_data(db: Session) -> dict[str, str]:
         {"id": lecturer_record},
     )
     db.commit()
-    seed_rated_review(db, course_id=course_a["courseId"], user_id=employee, rating=5)
-    seed_rated_review(
+    seed_rated_review(db, course_id=course_a["courseId"], user_id=employee, rating=10)
+    seed_rated_review(db, course_id=course_a["courseId"], user_id=lecturer_b, rating=2)
+    seed_comment(db, course_id=course_a["courseId"], user_id=employee)
+    seed_comment(db, course_id=course_a["courseId"], user_id=lecturer_b)
+    seed_comment(
         db,
         course_id=course_a["courseId"],
         user_id=lecturer_b,
-        rating=1,
         moderation_status="HIDDEN",
     )
-    seed_rated_review(db, course_id=course_b["courseId"], user_id=employee, rating=4)
+    seed_rated_review(db, course_id=course_b["courseId"], user_id=employee, rating=8)
     return {"courseA": course_a["courseId"], "courseB": course_b["courseId"], "category": category}
 
 
@@ -214,20 +209,20 @@ def test_overview_reconciles_learning_completion_and_visible_reviews(
         "inProgressLearnerCount": 1,
         "completedLearnerCount": 1,
         "completedVideoCount": 1,
-        "reviewCount": 2,
-        "averageRating": 4.5,
+        "ratingCount": 3,
+        "averageRating": 6.7,
     }
     assert data["learningStatusDistribution"] == {
         "notStartedCount": 0,
         "inProgressCount": 1,
         "completedCount": 1,
     }
-    assert data["reviewSummary"] == {"visibleCount": 2, "hiddenCount": 1}
+    assert data["commentSummary"] == {"visibleCount": 2, "hiddenCount": 1}
     ranking = next(item for item in data["courseRankings"] if item["courseId"] == seeded["courseA"])
     assert ranking["learnerCount"] == 2
     assert ranking["completedLearnerCount"] == 1
     assert ranking["completedVideoCount"] == 1
-    assert ranking["reviewCount"] == 1
+    assert ranking["ratingCount"] == 2
     comparison = next(
         item for item in data["completedCourseComparison"] if item["courseId"] == seeded["courseA"]
     )
@@ -249,7 +244,7 @@ def test_lecturer_scope_is_forced_and_employees_are_denied(
     assert {item["courseId"] for item in own.json()["data"]["courseRankings"]} == {
         seeded["courseA"]
     }
-    assert own.json()["data"]["metrics"]["reviewCount"] == 1
+    assert own.json()["data"]["metrics"]["ratingCount"] == 2
     ignored = lecturer_b.client.get(
         OVERVIEW_URL,
         params={**date_params(), "lecturerId": user_id_of(db, LECTURER_A)},
@@ -348,6 +343,35 @@ def test_shanghai_midnight_is_counted_on_the_local_date(db: Session, actors: Act
     )
     assert utc_day.status_code == 200
     assert utc_day.json()["data"]["metrics"]["learningSessionCount"] == 0
+
+
+def test_average_rating_uses_half_up_for_overview_and_rankings(
+    db: Session, actors: ActorFactory
+) -> None:
+    course = seed_course(
+        db,
+        lecturer_id=user_id_of(db, LECTURER_A),
+        category_id=seed_category(db, name="舍入分类"),
+        status="PUBLISHED",
+    )
+    for username, rating in (
+        (EMPLOYEE, 8),
+        (LECTURER_A, 8),
+        (LECTURER_B, 8),
+        (ADMIN, 9),
+    ):
+        seed_rated_review(
+            db,
+            course_id=course["courseId"],
+            user_id=user_id_of(db, username),
+            rating=rating,
+        )
+
+    response = actors.login(ADMIN).client.get(OVERVIEW_URL, params=date_params())
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["metrics"]["averageRating"] == 8.3
+    assert data["courseRankings"][0]["averageRating"] == 8.3
 
 
 def test_overview_uses_bounded_query_count_and_validates_range(

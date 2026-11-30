@@ -1,6 +1,7 @@
 import { ApiError, apiClient } from '@/api/client'
-import type { ApiEnvelope } from '@/api/types'
+import type { CourseDetailData } from '@/api/management/types'
 import type { CoursePreviewData } from '@/api/management/preview'
+import type { ApiEnvelope } from '@/api/types'
 
 export interface CourseAuditDecision {
   action: 'APPROVE' | 'REJECT'
@@ -29,8 +30,8 @@ export async function decideCourseAudit(
   courseId: string,
   payload: CourseAuditDecision,
   idempotencyKey: string,
-): Promise<CoursePreviewData> {
-  const response = await apiClient.post<ApiEnvelope<CoursePreviewData>>(
+): Promise<CourseDetailData> {
+  const response = await apiClient.post<ApiEnvelope<CourseDetailData>>(
     `/admin/courses/${courseId}/audit/decision`,
     payload,
     { headers: { 'Idempotency-Key': idempotencyKey } },
@@ -42,8 +43,8 @@ export async function submitOfflineCourse(
   courseId: string,
   version: number,
   idempotencyKey: string,
-): Promise<CoursePreviewData> {
-  const response = await apiClient.post<ApiEnvelope<CoursePreviewData>>(
+): Promise<CourseDetailData> {
+  const response = await apiClient.post<ApiEnvelope<CourseDetailData>>(
     `/management/courses/${courseId}/submit`,
     { version },
     { headers: { 'Idempotency-Key': idempotencyKey } },

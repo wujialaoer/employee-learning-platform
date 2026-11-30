@@ -25,21 +25,38 @@ const emit = defineEmits<{
 const videoElement = ref<HTMLVideoElement | null>(null)
 const mediaError = ref('')
 const lastPosition = ref(0)
+let suppressPauseSave = false
 const streamUrl = computed(() =>
   props.video
     ? `${import.meta.env.VITE_API_BASE_URL || '/api/v1'}/courses/${props.courseId}/videos/${props.video.id}/stream`
     : '',
 )
 
+function durationLimit(): number {
+  const metadataDuration = videoElement.value?.duration
+  const serverDuration = props.video?.durationSec
+  const limits = [metadataDuration, serverDuration]
+    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0)
+  return limits.length > 0 ? Math.min(...limits) : Number.POSITIVE_INFINITY
+}
+
+function clampPosition(value: number): number {
+  const finite = Number.isFinite(value) ? value : 0
+  return Math.min(Math.max(finite, 0), durationLimit())
+}
+
 function currentPosition(): number {
   const value = videoElement.value?.currentTime
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+  return clampPosition(typeof value === 'number' ? value : 0)
 }
 
 function reportPosition(delta?: number): void {
   if (!props.video) return
   const position = currentPosition()
-  const watchedDeltaSec = delta ?? Math.max(position - lastPosition.value, 0)
+  const requestedDelta = delta ?? Math.max(position - lastPosition.value, 0)
+  const watchedDeltaSec = Number.isFinite(requestedDelta)
+    ? Math.max(requestedDelta, 0)
+    : 0
   lastPosition.value = position
   emit('sample', { videoId: props.video.id, positionSec: position, watchedDeltaSec })
 }
@@ -47,11 +64,11 @@ function reportPosition(delta?: number): void {
 function restorePosition(): void {
   const element = videoElement.value
   if (!element) return
-  const position = Math.max(props.initialPositionSec ?? 0, 0)
-  if (position > 0 && Number.isFinite(element.duration) && position < element.duration) {
+  const position = clampPosition(props.initialPositionSec ?? 0)
+  if (position > 0 && Number.isFinite(element.duration) && position <= element.duration) {
     element.currentTime = position
   }
-  lastPosition.value = element.currentTime || 0
+  lastPosition.value = currentPosition()
 }
 
 function onTimeUpdate(): void {
@@ -61,6 +78,10 @@ function onTimeUpdate(): void {
 function onPause(): void {
   reportPosition()
   emit('playbackChange', false)
+  if (suppressPauseSave) {
+    suppressPauseSave = false
+    return
+  }
   emit('save', 'pause')
 }
 
@@ -99,8 +120,7 @@ async function togglePlayback(): Promise<void> {
 function seekBy(seconds: number): void {
   const element = videoElement.value
   if (!element) return
-  const duration = Number.isFinite(element.duration) ? element.duration : Number.POSITIVE_INFINITY
-  element.currentTime = Math.min(Math.max(element.currentTime + seconds, 0), duration)
+  element.currentTime = clampPosition(element.currentTime + seconds)
 }
 
 function toggleMute(): void {
@@ -129,11 +149,23 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+function pauseForSwitch(): void {
+  const element = videoElement.value
+  if (!element) return
+  suppressPauseSave = !element.paused
+  reportPosition()
+  if (!element.paused) element.pause()
+  else suppressPauseSave = false
+}
+
+defineExpose({ pauseForSwitch })
+
 watch(
   () => [props.video?.id, props.initialPositionSec],
   () => {
     mediaError.value = ''
     lastPosition.value = 0
+    suppressPauseSave = false
   },
 )
 onMounted(() => {
@@ -184,7 +216,7 @@ onBeforeUnmount(() => {
   background: #111827;
 }
 .learning-player video:focus-visible {
-  outline: 3px solid #409eff;
+  outline: 3px solid var(--elp-primary, #2563eb);
   outline-offset: 3px;
 }
 .state,

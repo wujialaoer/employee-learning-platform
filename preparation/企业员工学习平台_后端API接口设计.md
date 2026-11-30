@@ -13,7 +13,7 @@
 
 1. 前端页面规划中的每个可用页面都有明确的接口支撑。
 2. 后端统一校验“角色 + 资源归属 + 资源状态”，不依赖前端隐藏按钮。
-3. 课程发布、视频学习、进度同步、评价回复、审核和统计形成完整业务闭环。
+3. 课程发布、视频学习、进度同步、评分/评论/回复、审核和统计形成完整业务闭环。
 4. 视频进度以服务端记录为长期事实，避免前端临时数据造成统计不一致。
 5. AI、测验等增强功能与核心学习流程解耦，不阻断视频播放和进度保存。
 6. P0、P1、P2 范围清晰，未确认的公告、部门等能力不提前建设接口。
@@ -22,7 +22,7 @@
 
 | 范围 | 内容 | 说明 |
 |---|---|---|
-| P0 | 登录与强制改密、个人资料、课程管理、章节视频、自动封面、转音频/ASR/摘要/预置问答、审核、课程学习、进度、评价、分类、核心统计 | 必须实现并参与验收 |
+| P0 | 登录与强制改密、个人资料、课程管理、章节视频、自动封面、转音频/ASR/摘要/预置问答、审核、课程学习、进度、独立评分、无限评论、分类、核心统计 | 必须实现并参与验收 |
 | P1 | 实时 AI 问答、选做测验、用户管理、统计明细 | 核心稳定后实现 |
 | P2 | 公告中心、部门管理 | 本设计不提供接口 |
 
@@ -65,7 +65,7 @@
 - 文本编码统一为 UTF-8。
 - 时间使用 ISO 8601，例如 `2026-11-26T08:30:00Z`。
 - 统计日期使用 `YYYY-MM-DD`，按平台配置时区 `Asia/Shanghai` 聚合。
-- 实体 ID 使用 UUID 字符串（数据库 `CHAR(36)`），不暴露数据库自增 ID；本文 JSON 示例中的用户、课程、章节、视频、分类、评价、测验作答等 ID 均为 UUID 形态。
+- 实体 ID 使用 UUID 字符串（数据库 `CHAR(36)`），不暴露数据库自增 ID；本文 JSON 示例中的用户、课程、章节、视频、分类、评分、评论、测验作答等 ID 均为 UUID 形态。
 - 例外：封面 `coverId` 是应用层生成的不透明版本化令牌，不是数据库 UUID 主键（见 9.11）；`requestId` 为服务端追踪标识，`sessionKey`、`eventId` 为 UUID。
 - 列表排序字段使用白名单，禁止将客户端传入的字符串直接作为排序字段。
 
@@ -160,7 +160,7 @@
 - 审核通过、驳回（`POST /admin/courses/{courseId}/audit/decision`）、上架、下架（`PATCH /admin/courses/{courseId}/status`）。
 - 创建测验作答记录（`POST /courses/{courseId}/quiz/attempts`，P1）。
 - 提交测验（`POST /quiz-attempts/{attemptId}/submit`，P1）。
-- 评价违规处理（`POST /admin/reviews/{reviewId}/moderation`）。
+- 评论违规处理（`POST /admin/comments/{commentId}/moderation`）。
 - 管理员重置密码（`POST /admin/users/{userId}/password-reset`，P1）。
 
 幂等规则：
@@ -170,14 +170,14 @@
 - 相同键、相同请求体返回首次结果。
 - 相同键、不同请求体返回 `409 IDEMPOTENCY_CONFLICT`。
 - 清单内操作缺失 `Idempotency-Key` 时返回 `400 INVALID_REQUEST`，不执行业务写入。
-- 清单之外的写操作不新增幂等键要求。评价提交与讲师回复由“一人一课一条评价、一条评价最多一条回复”的数据库唯一约束保证幂等：重复提交评价返回 `409 REVIEW_ALREADY_EXISTS`，讲师重复回复按 `PUT` 更新同一条回复，二者均不要求 `Idempotency-Key`。
+- 清单之外的写操作不新增幂等键要求。评分使用 `PUT` 新增且每人每门课程仅一次；评论和回复均为新增操作，不限制条数，均不要求 `Idempotency-Key`，但必须通过 CSRF 校验。
 
-课程、章节、视频、分类、测验、测验作答、用户、讲师回复和评价处置等可编辑资源使用整数 `version` 做乐观锁：
+课程、章节、视频、分类、测验、测验作答、用户和评论处置等可编辑资源使用整数 `version` 做乐观锁：
 
 - 更新请求必须携带当前 `version`；新建资源不传 `version`，服务端从 `0` 开始。
 - 服务端更新时校验版本，版本不一致返回 `409 VERSION_CONFLICT`。
 - 冲突响应返回最新 `version`，前端刷新后由用户确认是否覆盖。
-- 讲师回复使用回复自身 `version`，尚无回复时传 `0`；评价处置使用评价处置版本（数据库 `course_reviews.moderation_version`），与评价内容版本分离。
+- 评论处置使用根评论处置版本（数据库 `course_comments.moderation_version`），与评论内容版本分离。
 - Worker 异步回写的封面派生字段不参与乐观锁，也不递增课程 `version`（见 5.6）。
 
 ### 2.6 缓存策略
@@ -228,7 +228,7 @@ GET /api/v1/health
 | `course:manage:own` | 否 | 是 | 否 | 仅本人课程 |
 | `course:manage:all` | 是 | 否 | 否 | 管理员全量 |
 | `course:audit` | 是 | 否 | 否 | 仅管理员 |
-| `course:reply:own` | 否 | 是 | 否 | 仅本人课程评价 |
+| `course:reply:own` | 否 | 是 | 否 | 仅本人课程评论 |
 | `category:manage` | 是 | 否 | 否 | 仅管理员 |
 | `review:moderate` | 是 | 否 | 否 | 仅管理员 |
 | `stats:own-courses` | 是 | 是 | 否 | 讲师仅本人课程 |
@@ -246,10 +246,11 @@ GET /api/v1/health
 | 讲师访问本人非公开课程 | 仅管理接口可访问 |
 | 讲师访问其他讲师课程 | 仅 `PUBLISHED`，按普通学员处理 |
 | 讲师编辑课程 | 必须 `course.lecturerId == 当前用户ID` |
-| 讲师回复评价 | 必须 `review.course.lecturerId == 当前用户ID` |
+| 讲师回复评论 | 必须 `comment.course.lecturerId == 当前用户ID` |
+| 作者回复自己的评论 | 必须 `comment.userId == 当前用户ID`，且 `parent_id` 为根评论 |
 | 讲师配置测验 | 必须为本人课程 |
 | 讲师查看统计 | 只聚合本人课程及本人课程学员数据 |
-| 管理员审核、下架、评价管理 | 可操作全量资源 |
+| 管理员审核、下架、评论管理 | 可操作全量资源 |
 | 学员查看进度、测验记录 | 只能查看本人数据 |
 
 对普通学员隐藏的非公开课程，直接访问返回 `404 COURSE_NOT_FOUND`，不暴露课程是否存在。404 错误码按资源类型统一：课程场景用 `COURSE_NOT_FOUND`，封面场景用 `COVER_NOT_FOUND`，其它资源用 `NOT_FOUND`。角色本身无权访问管理模块时返回 `403 FORBIDDEN`。
@@ -281,7 +282,7 @@ GET /api/v1/health
 | PUB-01 | 登录页 | P0 | `GET /auth/csrf`、`POST /auth/login`、`POST /auth/logout` |
 | EMP-01 | 学习工作台 | P0 | `GET /users/me`、`GET /me/learning/dashboard` |
 | EMP-02 | 课程中心 | P0 | `GET /categories`、`GET /courses` |
-| EMP-03 | 课程详情 | P0 | `GET /courses/{courseId}`、`GET/POST /courses/{courseId}/reviews`；`GET /courses/{courseId}/quiz` 为 P1 |
+| EMP-03 | 课程详情 | P0 | `GET /courses/{courseId}`、`GET/PUT /courses/{courseId}/rating`、`GET/POST /courses/{courseId}/comments`；`GET /courses/{courseId}/quiz` 为 P1 |
 | EMP-04 | 课程学习页 | P0 | `POST /courses/{courseId}/learning-sessions`、视频流、进度读取与保存、学习辅助内容；实时 AI 问答为 P1 |
 | EMP-05 | 我的学习 | P0 | `GET /me/learning/courses` |
 | EMP-06 | 学习辅助内容 | P0 | `GET /courses/{courseId}/learning-assist` |
@@ -292,7 +293,7 @@ GET /api/v1/health
 | LEC-02 | 我的课程 | P0 | `GET /management/courses`、提交审核、课程统计 |
 | LEC-03 | 课程编辑页 | P0/P1 | 课程、章节、视频、封面、测验配置接口 |
 | LEC-04 | 课程预览 | P0 | `GET /management/courses/{courseId}/preview`、预览视频流 |
-| LEC-05 | 评价管理 | P0 | `GET /management/reviews`、`PUT /management/reviews/{reviewId}/reply` |
+| LEC-05 | 评论管理 | P0 | `GET /management/comments`、`POST /management/comments/{commentId}/replies` |
 | LEC-06 | 课程统计 | P0 | `GET /management/statistics/*` |
 | LEC-07 | 测验管理 | P1 | `/management/courses/{courseId}/quiz/*`、测验统计 |
 | ADM-01 | 平台工作台 | P0 | `GET /admin/dashboard` |
@@ -300,7 +301,7 @@ GET /api/v1/health
 | ADM-03 | 课程审核详情 | P0 | 审核详情、审核决策、上下架 |
 | ADM-04 | 全部课程管理 | P0 | `/management/courses/*`、`/admin/courses/{courseId}/status` |
 | ADM-05 | 课程分类管理 | P0 | `/admin/categories` |
-| ADM-06 | 评价内容管理 | P0 | `/admin/reviews`、评价处理 |
+| ADM-06 | 评论内容管理 | P0 | `/admin/comments`、评论处置 |
 | ADM-07 | 学习数据统计 | P0 | `/management/statistics/*`（管理员全量） |
 | ADM-08 | 用户与账号管理 | P1 | `/admin/users/*`、`/roles` |
 | ADM-09 | 统计明细 | P0/P1 | 课程学员明细为 P0（`/management/statistics/courses/{courseId}/learners`）；单学员跨课程明细为 P1（`/management/statistics/learners/{userId}`） |
@@ -329,20 +330,22 @@ GET /api/v1/health
 | `/employee/dashboard` | 学习工作台 | `course:learn` | P0 |
 | `/lecturer/dashboard` | 教学工作台 | `course:manage:own` | P0 |
 | `/lecturer/courses` | 我的课程 | `course:manage:own` 或 `course:manage:all`；讲师强制限定本人课程 | P0 |
+| `/lecturer/courses/new` | 创建课程 | `course:create`；管理员与讲师按权限创建 | P0 |
 | `/lecturer/courses/:courseId/edit` | 课程编辑页 | 归属校验；`DRAFT/REJECTED` 讲师可编辑，`OFFLINE` 仅管理员可编辑 | P0/P1 |
 | `/lecturer/courses/:courseId/preview` | 课程预览 | 归属校验；预览不计入学习次数、个人进度和统计 | P0 |
-| `/lecturer/reviews` | 评价管理 | `course:reply:own`；仅本人课程评价 | P0 |
+| `/lecturer/comments` | 评论管理 | `course:reply:own`；仅本人课程根评论 | P0 |
 | `/lecturer/statistics` | 课程统计 | `stats:own-courses`；讲师仅本人课程 | P0 |
 | `/admin/dashboard` | 平台工作台 | 管理员权限（`course:audit`、`stats:all`） | P0 |
 | `/admin/course-audits` | 课程审核列表 | `course:audit` | P0 |
 | `/admin/courses/:courseId/audit` | 管理员课程审核详情 | `course:audit`；服务端再次校验课程与审核状态 | P0 |
 | `/admin/courses` | 全部课程管理 | `course:manage:all` | P0 |
 | `/admin/categories` | 课程分类管理 | `category:manage` | P0 |
-| `/admin/reviews` | 评价内容管理 | `review:moderate` | P0 |
+| `/admin/comments` | 评论内容管理 | `review:moderate` | P0 |
 | `/admin/statistics` | 学习数据统计 | `stats:all` | P0 |
 | `/admin/users` | 用户与账号管理 | `user:manage` | P1 |
 | `/403` | 无权限页 | 已登录视图；保留原目标路径用于返回 | P0 |
 | `/404` | 页面不存在 | 已登录视图；保留原目标路径用于返回 | P0 |
+| `/network-error` | 网络异常与重试 | 公开状态页；仅保留安全站内回跳目标 | P0 |
 
 路由范围说明：
 
@@ -421,7 +424,7 @@ GET /api/v1/health
 |---|---|---:|---|---|
 | `DRAFT` | 草稿 | 否 | 本人课程可编辑、预览、提交 | 可查看、编辑、预览、提交 |
 | `PENDING_REVIEW` | 待审核 | 否 | 本人课程仅可查看，内容锁定 | 审核详情、通过、驳回 |
-| `PUBLISHED` | 已发布 | 是 | 可学习、统计、回复本人课程评价；内容不可编辑 | 下架；内容需先下架再编辑 |
+| `PUBLISHED` | 已发布 | 是 | 可学习、统计、回复本人课程评论；内容不可编辑 | 下架；内容需先下架再编辑 |
 | `REJECTED` | 已驳回 | 否 | 本人课程可查看原因、修改、重新提交 | 可查看、编辑、提交 |
 | `OFFLINE` | 已下架 | 否 | 本人课程仅可查看，不可编辑或重新提交 | 可编辑、重新提交审核；未修改且版本已批准时可重新上架 |
 
@@ -738,8 +741,10 @@ OFFLINE --管理员直接重新发布（REPUBLISH，当前版本已审核通过�
 | GET | `/courses/{courseId}/videos/{videoId}/stream` | P0 | `course:learn` | 视频流，支持 Range |
 | GET | `/courses/{courseId}/videos/{videoId}/progress` | P0 | `course:learn` | 读取服务端视频进度 |
 | PUT | `/courses/{courseId}/videos/{videoId}/progress` | P0 | `course:learn` | 保存播放进度 |
-| GET | `/courses/{courseId}/reviews` | P0 | `course:learn` | 课程评价列表与评分概况 |
-| POST | `/courses/{courseId}/reviews` | P0 | `review:create` | 提交课程评价 |
+| GET | `/courses/{courseId}/rating` | P0 | `course:learn` | 课程评分概况与本人评分 |
+| PUT | `/courses/{courseId}/rating` | P0 | `review:create` | 新增本人评分，每人每门课程仅一次 |
+| GET | `/courses/{courseId}/comments` | P0 | `course:learn` | 公开评论与讲师/作者回复 |
+| POST | `/courses/{courseId}/comments` | P0 | `review:create` | 发布评论，不限制条数 |
 
 ### 8.2 学习工作台
 
@@ -849,7 +854,7 @@ OFFLINE --管理员直接重新发布（REPUBLISH，当前版本已审核通过�
   "totalDurationSec": 7200,
   "learnerCount": 36,
   "averageRating": 4.6,
-  "reviewCount": 12,
+  "ratingCount": 12,
   "quizEnabled": true,
   "learning": {
     "status": "IN_PROGRESS",
@@ -862,7 +867,9 @@ OFFLINE --管理员直接重新发布（REPUBLISH，当前版本已审核通过�
   "capabilities": {
     "canLearn": true,
     "canViewDetail": true,
-    "canReview": true,
+    "canRate": true,
+    "canComment": true,
+    "canReplyComments": true,
     "canTakeQuiz": true
   }
 }
@@ -902,7 +909,7 @@ OFFLINE --管理员直接重新发布（REPUBLISH，当前版本已审核通过�
     "totalDurationSec": 7200,
     "learnerCount": 36,
     "averageRating": 4.6,
-    "reviewCount": 12,
+    "ratingCount": 12,
     "publishedAt": "2026-11-20T00:00:00Z"
   },
   "learning": {
@@ -937,7 +944,9 @@ OFFLINE --管理员直接重新发布（REPUBLISH，当前版本已审核通过�
   },
   "viewerCapabilities": {
     "canLearn": true,
-    "canReview": true,
+    "canRate": true,
+    "canComment": true,
+    "canReplyComments": true,
     "canTakeQuiz": true,
     "canManageCourse": false
   }
@@ -1158,44 +1167,52 @@ Cache-Control: private, no-cache
 12. 进度保存失败不返回播放器错误；前端显示同步失败并保留待同步事件。`syncStatus` 仅由前端根据请求和离线状态维护，API 不返回或持久化该字段。
 13. 离线事件恢复网络后按 `nextSequence` 顺序重放；退出登录或切换账号时前端清空旧账号待同步数据。
 14. 不同用户、课程、视频的进度记录严格隔离。
-15. 学习进度事件是唯一允许自动重放的写请求：断网、`SEQUENCE_CONFLICT` 或 CSRF 失效后，前端刷新 Token/查询 `nextSequence`，再按原 `eventId` 顺序重放；登录、资料、课程、评价、审核等用户主动业务写请求不自动重放，必须由用户重新提交。
+15. 学习进度事件是唯一允许自动重放的写请求：断网、`SEQUENCE_CONFLICT` 或 CSRF 失效后，前端刷新 Token/查询 `nextSequence`，再按原 `eventId` 顺序重放；登录、资料、课程、评分、评论、审核等用户主动业务写请求不自动重放，必须由用户重新提交。
 
 完成判定公式固定为 `min(validWatchedSec, durationSec) / durationSec >= completionThresholdRatio`。`completionThresholdRatio` 由环境变量 `LEARNING_COMPLETION_THRESHOLD_RATIO` 配置，默认 `0.90`，即有效观看达到视频总时长的 90% 视为完成；学习会话有效期由 `LEARNING_SESSION_TTL_SECONDS` 配置，默认 `1800` 秒（30 分钟）。启动时校验 `0 < completionThresholdRatio <= 1` 且会话 TTL 为正整数，非法配置拒绝启动。调整配置只改变阈值和会话时长，接口结构不变，且任何学习响应都不得输出 `progressPercent`、`completionRate` 或课程完成百分比字段。
 
-### 8.10 评价查询与提交
+### 8.10 独立评分
 
-查询参数：`rating`、`page`、`pageSize`。
-
-响应 `data`：
+`GET /courses/{courseId}/rating` 返回评分概况和本人评分；`PUT /courses/{courseId}/rating` 新增本人评分，每人每门课程仅可提交一次。
 
 ```json
 {
   "summary": {
-    "averageRating": 4.6,
-    "reviewCount": 12,
-    "ratingDistribution": {
-      "1": 0,
-      "2": 1,
-      "3": 2,
-      "4": 3,
-      "5": 6
-    }
+    "averageRating": 9.2,
+    "ratingCount": 12,
+    "ratingDistribution": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 1, "8": 2, "9": 3, "10": 6}
   },
-  "myReview": null,
+  "myRating": 10
+}
+```
+
+评分请求：`{"rating": 10}`。规则：
+
+- 评分范围 1～10，一人一课一条评分，提交后不可修改；重复提交返回 `409 RATING_ALREADY_EXISTS`。
+- 评分不包含评价正文，也不受评论隐藏/恢复影响。
+- 无 `course:learn` 权限返回 403；课程非公开返回 404。
+
+### 8.11 无限评论与多层角色回复
+
+`GET /courses/{courseId}/comments` 支持 `page`、`pageSize`；`POST /courses/{courseId}/comments` 发布评论。
+
+```json
+{
   "items": [
     {
       "id": "b3e7c9a1-5d2f-4c8b-9e6a-1f4d7c2b8e50",
-      "user": {
-        "id": "7c3e9a10-2b5d-4c8f-a6e1-9d4b7f2c8e03",
-        "displayName": "示例学员"
-      },
-      "rating": 5,
+      "user": {"id": "7c3e9a10-2b5d-4c8f-a6e1-9d4b7f2c8e03", "displayName": "示例学员"},
       "content": "课程内容清晰，受益匪浅。",
-      "reply": {
-        "content": "感谢您的反馈。",
-        "repliedAt": "2026-11-25T08:00:00Z"
-      },
-      "createdAt": "2026-11-24T08:00:00Z"
+      "replies": [
+        {
+          "id": "c4f8d0b2-6e3f-4d9a-8f2c-1a7b6d5e4c93",
+          "user": {"id": "8d4faf21-3c6e-4b8a-9f3d-2e8c7a6b5d94", "displayName": "示例讲师"},
+          "content": "感谢您的反馈。",
+          "createdAt": "2026-11-25T08:00:00Z"
+        }
+      ],
+      "createdAt": "2026-11-24T08:00:00Z",
+      "moderationStatus": "VISIBLE"
     }
   ],
   "total": 12,
@@ -1205,22 +1222,14 @@ Cache-Control: private, no-cache
 }
 ```
 
-提交评价：
+评论请求：`{"content": "课程内容清晰，受益匪浅。"}`。规则：
 
-```json
-{
-  "rating": 5,
-  "content": "课程内容清晰，受益匪浅。"
-}
-```
-
-规则：
-
-- 评分范围 1～5，评论内容长度 1～500。
-- 每位用户每门课程只能提交一条评价，重复提交返回 `409 REVIEW_ALREADY_EXISTS`。
-- 已提交评价通过 `myReview` 返回，前端展示“已评价”状态。
-- 评价和讲师回复按纯文本处理，前端展示时防止 XSS。
-- 隐藏评价不进入公开列表、公开评价数和平均评分计算。
+- 同一用户可对同一课程发布多条评论，不限制评论条数；内容长度 1～500。
+- 讲师可对每条根评论发布多条回复，不限制回复条数；评论作者也可回复自己的根评论；回复内容长度 1～1000。
+- 回复仅一层，数据库触发器校验父子课程一致、父评论为根评论，且回复人为课程所属讲师或父评论作者。
+- 评论和回复按纯文本处理，前端展示时防止 XSS。
+- 隐藏根评论不进入公开列表，其回复也不在公开列表展示；作者本人仍可见自己的隐藏评论。
+- 评论隐藏/恢复不影响评分聚合。
 
 ---
 
@@ -1414,6 +1423,7 @@ Idempotency-Key: 必填
 - 管理员可编辑 `DRAFT`、`REJECTED`、`OFFLINE`。
 - `PENDING_REVIEW`、`PUBLISHED` 内容锁定；Worker 异步回写的封面派生字段 `cover_status/cover_object_key/source_video_id` 豁免该锁，不递增课程 `version`（见 5.6）。
 - 章节/视频的新增、删除、排序和启停会由数据库触发器递增父课程 `version`；子资源操作成功后，前端必须重新读取课程详情或使用接口返回的最新 `version`，后续课程基本信息 `PATCH` 不得继续使用旧版本。
+- `NORMAL` 课程的标题、简介、分类、讲师或敏感性等作者内容变化后，服务端按新 `version` 立即使旧学习辅助失效并重新调度；未变化的视频 ASR 结果可按视频版本复用，学习辅助不得停留在旧版本的 `PENDING`。
 - 管理员编辑 `OFFLINE` 课程时写入 `action=EDIT` 的不可变审核记录（`from_status=to_status=OFFLINE`）；讲师编辑 `DRAFT/REJECTED` 不产生审核记录，只写操作日志。
 - 详情中的 `chapters`、`videos` 字段与 9.7、9.8 的模型一致；`UPLOADING/PROCESSING` 视频的 `durationSec`、`width`、`height` 为 `null`，`READY` 后冻结只读。
 
@@ -1511,6 +1521,7 @@ GET /management/courses/{courseId}/videos/{videoId}/preview-stream
 - 只有可编辑状态的课程允许新增、修改、删除章节。
 - 一旦课程存在学习记录，课程结构冻结：禁止新增/删除章节、新增/删除视频以及修改章节或视频的 `enabled`；标题和排序仍可调整。这里的“学习记录”包括任一 `learning_sessions`、`course_learning_records` 或 `video_progress` 行（`progress_events` 必然关联会话）。违反时返回 `409 COURSE_HAS_LEARNING_HISTORY`，需要修订课程结构时必须新建课程。
 - 删除或重新排序章节后，后端重新计算首个有效视频并触发封面更新。
+- 新增章节、修改章节标题、排序或启停后，后端按最新课程版本重新调度封面与学习辅助；章节标题变化也会使预置问答来源标题重新生成。
 
 章节写操作响应 `data` 统一为 `{"chapter": ChapterData, "courseVersion": 最新父课程版本}`；删除章节返回 `{"courseVersion": 最新父课程版本}`。前端在继续编辑课程基本信息前必须使用该版本或重新读取课程详情。
 
@@ -1643,6 +1654,7 @@ POST /management/courses/{courseId}/videos/{videoId}/upload-complete
 - 同一章节内排序值唯一。
 - 更新必须携带当前 `version`，版本不一致返回 `409 VERSION_CONFLICT`。
 - 编辑接口只接受标题、排序和启用状态；时长、宽高等元数据只读，由 Worker 提取，`UPLOADING/PROCESSING` 期间为 `null`，`READY` 后冻结，不提供覆盖式修正（见 5.4）。请求携带元数据字段时返回 `400 VALIDATION_ERROR`，确需修正必须重新上传生成新视频记录。
+- 修改视频标题、排序或启停后，后端按最新课程版本重新调度封面与学习辅助；视频标题变化同时产生新的视频版本，并按新视频版本重新调度 ASR。
 - 尚无学习记录时，停用视频后不进入课程目录、提交校验和学习统计分母；已有学习记录时禁止停用，避免改变已完成课程的有效视频集合。
 - 删除视频只允许在可编辑且尚无学习记录的课程中执行。服务端在同一数据库事务中取消该视频的非终态 `media_jobs`，删除其任务行与视频行、释放对应存储配额，并写入包含 `raw/`/`derived/` 对象键的清理操作日志；`courses.source_video_id` 由外键自动置空。事务提交后由清理任务删除对象并重试失败项，随后触发封面和学习辅助内容重新处理。对象存储删除不与数据库事务强耦合：清理失败不得回滚已提交的业务删除，但必须告警、保留可重试记录，并由定期孤儿对象扫描兜底。
 - 删除章节时对其包含的每个视频执行同一清理流程；已发布课程不能直接删除章节/视频，需先下架并重新审核；已有学习记录时仍禁止删除，返回 `409 COURSE_HAS_LEARNING_HISTORY`。
@@ -1687,7 +1699,7 @@ Idempotency-Key: 必填
 
 契约：
 
-- `coverId` 是应用层生成的不透明版本化令牌（示例形如 `cov_01JAZ8Y7V6M4F3Q2`），不是数据库 UUID 主键；它绑定课程、`cover_object_key`、来源视频和内容版本，不新增封面表，前端不得推断或拼接对象存储地址。固定路由 `placeholder` 优先于动态 `{coverId}` 匹配。
+- `coverId` 是应用层生成的不透明版本化令牌（示例形如 `cov2_` 开头的认证加密串），不是数据库 UUID 主键；它绑定课程、`cover_object_key`、来源视频和内容版本，不新增封面表，前端不得推断或拼接对象存储地址。固定路由 `placeholder` 优先于动态 `{coverId}` 匹配。
 - 动态封面鉴权与课程访问权一致：学员仅可读取 `PUBLISHED` 课程，讲师可读取本人课程，管理员可读取全部课程；讲师访问他人课程时按学员规则。无权访问与不存在均返回 `404 COVER_NOT_FOUND`，不泄露课程是否存在；未登录返回 `401 UNAUTHENTICATED`。
 - 自动封面返回 `Content-Type: image/jpeg`，占位图返回 `Content-Type: image/svg+xml`；文件读取使用 `MINIO_INTERNAL_ENDPOINT`，封面对象键位于 `covers/` 前缀，浏览器不接触私有对象键。
 - 成功响应使用 `ETag` 和 `Cache-Control: private, max-age=300, must-revalidate`；占位图可使用 `private, max-age=3600`。封面版本变化产生新 `coverId`/`ETag`，条件请求匹配时返回 `304`。该私有缓存头由 API 设置，反向代理必须透传，不得覆盖为 `no-store`（见 2.6）。
@@ -1696,87 +1708,70 @@ Idempotency-Key: 必填
 
 ---
 
-## 10. 评价回复与评价管理接口
+## 10. 评论回复与评论管理接口
 
 ### 10.1 接口清单
 
 | 方法 | 路径 | 优先级 | 权限 | 说明 |
 |---|---|---|---|---|
-| GET | `/management/reviews` | P0 | `course:reply:own` | 讲师查看本人课程评价 |
-| PUT | `/management/reviews/{reviewId}/reply` | P0 | `course:reply:own` | 新增或修改讲师回复 |
-| GET | `/admin/reviews` | P0 | `review:moderate` | 管理员评价查询 |
-| POST | `/admin/reviews/{reviewId}/moderation` | P0 | `review:moderate` | 隐藏或恢复评价 |
+| GET | `/management/comments` | P0 | `course:reply:own` | 讲师查看本人课程根评论 |
+| POST | `/management/comments/{commentId}/replies` | P0 | `course:reply:own` 或 `review:create` | 为根评论新增一条讲师回复或作者自回复 |
+| GET | `/admin/comments` | P0 | `review:moderate` | 管理员评论查询 |
+| POST | `/admin/comments/{commentId}/moderation` | P0 | `review:moderate` | 隐藏或恢复根评论 |
 
-### 10.2 讲师评价管理
+### 10.2 讲师评论管理
 
-查询参数：
+查询参数：`courseId`、`replied`、`createdFrom`、`createdTo`、`page`、`pageSize`。`replied=true` 表示已有至少一条回复，`false` 表示尚无回复。
 
-| 参数 | 说明 |
-|---|---|
-| `courseId` | 本人课程筛选 |
-| `rating` | 评分 |
-| `replied` | `true` 或 `false` |
-| `createdFrom`、`createdTo` | 评价时间 |
-| `page`、`pageSize` | 分页 |
-
-列表项（`GET /management/reviews`）：
+列表项（`GET /management/comments`）：
 
 ```json
 {
   "id": "9e4b7d1a-5c8f-4236-a9e3-6b2d8f4c1e12",
-  "course": {
-    "id": "5e8a2c7f-1b9d-4f3a-8c6e-0d4b7a9f2e05",
-    "title": "示例课程"
-  },
-  "user": {
-    "id": "7c1d4e8a-2b6f-4a9c-8e3d-5f0b7a2c9d02",
-    "displayName": "示例学员"
-  },
-  "rating": 5,
+  "course": {"id": "5e8a2c7f-1b9d-4f3a-8c6e-0d4b7a9f2e05", "title": "示例课程"},
+  "user": {"id": "7c1d4e8a-2b6f-4a9c-8e3d-5f0b7a2c9d02", "displayName": "示例学员"},
   "content": "课程内容清晰，受益匪浅。",
   "moderationStatus": "VISIBLE",
   "version": 0,
-  "reply": {
-    "content": "感谢您的反馈。",
-    "version": 1,
-    "repliedAt": "2026-11-25T08:00:00Z"
-  },
+  "replies": [
+    {
+      "id": "a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "user": {"id": "8d4faf21-3c6e-4b8a-9f3d-2e8c7a6b5d94", "displayName": "示例讲师"},
+      "content": "感谢您的反馈。",
+      "createdAt": "2026-11-25T08:00:00Z"
+    }
+  ],
   "createdAt": "2026-11-24T08:00:00Z"
 }
 ```
 
-回复请求（`PUT /management/reviews/{reviewId}/reply`）：
+发布回复（`POST /management/comments/{commentId}/replies`）：
 
 ```json
 {
-  "content": "感谢反馈，后续会持续优化课程内容。",
-  "version": 1
+  "content": "感谢反馈，后续会持续优化课程内容。"
 }
 ```
 
 规则：
 
-- 服务端根据评价所属课程校验讲师身份。
-- 一条评价最多一条公开讲师回复，`PUT` 可重复提交并更新内容；尚无回复时 `version` 传 `0`，已有回复时携带列表返回的 `reply.version`，版本不一致返回 `409 VERSION_CONFLICT`。
-- 回复长度 1～1000。
-- 列表项 `version` 为评价内容版本，`reply.version` 为回复自身版本（数据库 `review_replies.version`），二者独立递增。
-- 回复对拥有该课程访问权的学员公开。
-- 评价被管理员隐藏时，其回复也不在学员端公开；讲师列表仍可见 `moderationStatus=HIDDEN` 的评价。
-- 讲师访问其他讲师课程时不能调用回复或评价管理接口，返回 `403 FORBIDDEN`；评价不存在或不属于本人课程返回 `404 NOT_FOUND`。
-- 评价提交与讲师回复不要求 `Idempotency-Key`，幂等由“一人一课一条评价、一条评价最多一条回复”的唯一约束保证（见 2.5）。
+- 服务端根据根评论所属课程校验讲师身份；评论不存在、不是根评论或不属于本人课程返回 `404 NOT_FOUND`。
+- 每条根评论可发布多条回复，不限制回复条数；回复长度 1～1000。
+- 回复对拥有该课程访问权的学员公开；根评论被隐藏时，其回复也不在学员端公开。
+- 讲师列表仍可见 `moderationStatus=HIDDEN` 的根评论及其回复。
+- 讲师访问其他讲师课程时不能调用回复或评论管理接口，返回 `403 FORBIDDEN`。
+- 发布回复不要求 `Idempotency-Key`，但必须通过 CSRF 校验。
 
-### 10.3 管理员评价管理
+### 10.3 管理员评论管理
 
-查询参数：`keyword`、`courseId`、`rating`、`moderationStatus`、`createdFrom`、`createdTo`、分页参数。
-
-`moderationStatus` 枚举与数据库 `course_reviews.moderation_status` 一致，只允许 `VISIBLE`、`HIDDEN`：`VISIBLE` 为公开可见，`HIDDEN` 为管理员隐藏。该字段同时用于筛选和列表项返回，省略时不按公开状态筛选，非法取值返回 `400 VALIDATION_ERROR`。
+查询参数：`keyword`、`courseId`、`moderationStatus`、`createdFrom`、`createdTo`、分页参数。`moderationStatus` 只允许 `VISIBLE`、`HIDDEN`，省略时不按公开状态筛选。
 
 ```text
-POST /admin/reviews/{reviewId}/moderation
+POST /admin/comments/{commentId}/moderation
 Idempotency-Key: 必填
 ```
 
-评价处理请求：
+处置请求：
 
 ```json
 {
@@ -1786,16 +1781,16 @@ Idempotency-Key: 必填
 }
 ```
 
-`action`：`HIDE`、`RESTORE`。`version` 为评价处置版本（数据库 `course_reviews.moderation_version`），与评价内容版本分离。
+`action`：`HIDE`、`RESTORE`。`version` 为根评论处置版本（数据库 `course_comments.moderation_version`），与评论内容版本分离。
 
 规则：
 
-- 隐藏和恢复必须二次确认。
-- 隐藏必须填写原因。
-- 处置必须携带当前 `version`，版本不一致返回 `409 VERSION_CONFLICT`；当前公开状态不允许该动作（如重复隐藏）返回 `409 INVALID_STATE_TRANSITION`。
-- 不物理删除评价，保留只追加的处置记录。
-- `HIDDEN` 评价不进入公开列表、公开评价数和平均评分聚合，其讲师回复也不在学员端公开；`RESTORE` 后重新参与公开列表和聚合。
-- 评价不存在返回 `404 NOT_FOUND`；无 `review:moderate` 权限返回 `403 FORBIDDEN`。
+- 隐藏和恢复必须二次确认，隐藏必须填写原因。
+- 处置必须携带当前 `version`，版本不一致返回 `409 VERSION_CONFLICT`；当前公开状态不允许该动作返回 `409 INVALID_STATE_TRANSITION`。
+- 不物理删除评论，保留只追加的 `course_comment_moderation_records`。
+- `HIDDEN` 根评论不进入公开列表，其回复也不在学员端公开；`RESTORE` 后重新参与公开列表。
+- 评论处置不影响 `course_ratings` 或评分聚合。
+- 评论不存在、不是根评论或不属于可处置范围返回 `404 NOT_FOUND`；无 `review:moderate` 权限返回 `403 FORBIDDEN`。
 - 管理员处理动作写入操作日志。
 
 ---
@@ -1854,9 +1849,9 @@ Idempotency-Key: 必填
 平台工作台补充口径：
 
 - `learnerCount` 为所有有效学习会话中的去重用户数，包含已过期或已被替代的历史会话。
-- `pendingModerationCount` 为已隐藏且尚未恢复（`HIDDEN`）的评价数量，作为管理员待处置评价队列。
+- `pendingModerationCount` 为已隐藏且尚未恢复（`HIDDEN`）的根评论数量，作为管理员待处置评论队列。
   - D-046 口径裁决（2026-11-28）：原“VISIBLE 数量”与字段名“待处置”语义相反，且与数据库设计 §5.4
-    （“已隐藏但尚未 RESTORE 的评价数”）冲突；统一为 HIDDEN 计数，实现见
+    （“已隐藏但尚未 RESTORE 的根评论数”）冲突；统一为 HIDDEN 计数，实现见
     `elp-api/app/services/statistics/dashboards.py`。
 - `pendingReviewCount/courseCount/publishedCourseCount` 与学习状态分布使用当前数据库状态，不接受日期过滤。
 - 工作台要求 `stats:all` 权限；只有 `stats:own-courses` 的讲师不能访问。
@@ -1997,7 +1992,9 @@ Idempotency-Key: 必填
       "source": {
         "chapterId": "4b8e1c6a-7d3f-4925-8a0e-9f2c5b7d3e09",
         "videoId": "9c1e7a52-3b6d-4e8f-a012-7d4c9b2e6f30",
-        "title": "第一章 基础内容"
+        "title": "第一章 基础内容",
+        "startSec": 83.4,
+        "endSec": 95.2
       }
     }
   ],
@@ -2012,6 +2009,8 @@ Idempotency-Key: 必填
 - `EMPTY`：返回“本课程暂未配置学习辅助内容”。
 - `FAILED`：返回失败状态，不影响视频播放。
 - `DISABLED`：敏感课程不返回生成内容。
+
+`source.startSec` 与 `source.endSec` 为可选时间戳，必须成对出现且 `endSec > startSec`；旧数据或无法定位时间的内容省略这两个字段。GLM 汇总按转写片段分块生成摘要与重点问答，再全局归并；模型只能引用输入中真实存在的时间段，服务端会校验并丢弃非法时间戳。前端可展示时间范围，并据此跳转到对应视频位置。
 
 处理流程由后端在视频上传并生成有效元数据后自动触发，不需要学员调用生成接口。新增、替换、删除或启停任一视频后，普通课程按课程重新处理学习辅助内容；没有有效视频时返回 `EMPTY`。敏感课程优先返回 `DISABLED`，不生成摘要、预置问答或 ASR 内容。自动封面只在首个有效视频变化时更新，二者使用不同的触发条件。
 
@@ -2400,8 +2399,8 @@ Idempotency-Key: 必填
 | 学习中人数 | 已开始学习但未完成全部有效视频的不同用户数 |
 | 已完成人数 | 已完成全部有效视频的不同用户数 |
 | 已完成视频总数 | 不同用户与视频的唯一完成记录数，不按心跳次数累加 |
-| 评价数量 | 统计时间内创建且未被隐藏的评价数 |
-| 平均评分 | 公开可见评价的平均分，保留一位小数 |
+| 评分数量 | 统计时间内创建的 course_ratings 数量 |
+| 平均评分 | course_ratings 的平均分，保留一位小数 |
 | 视频状态分布 | 对已有课程学习记录的用户，按每个有效视频统计未开始、学习中、已完成数量 |
 | 学习时间 | 使用服务端接收/更新时间，按用户、课程、视频单调递增；客户端时间不参与统计排序 |
 | 有效观看 | 仅连续正向播放，按 8.9 节服务端公式计算；重复观看可累计超过时长，完成时取 `min(validWatchedSec, durationSec)` |
@@ -2412,7 +2411,7 @@ Idempotency-Key: 必填
 - 停用视频不进入当前有效视频总数。
 - 课程完成不依赖测验。
 - 学习状态分布是数量，不转换为课程完成百分比。
-- 时间范围筛选作用于学习事件、完成事件和评价事件；当前学习状态按查询截止时间统计。
+- 时间范围筛选作用于学习事件、完成事件、评分和评论事件；当前学习状态按查询截止时间统计。
 
 ### 14.4 统计概况
 
@@ -2433,7 +2432,7 @@ Idempotency-Key: 必填
     "inProgressLearnerCount": 76,
     "completedLearnerCount": 52,
     "completedVideoCount": 840,
-    "reviewCount": 65,
+    "ratingCount": 65,
     "averageRating": 4.5
   },
   "learningStatusDistribution": {
@@ -2459,7 +2458,7 @@ Idempotency-Key: 必填
       "previousCompletedLearnerCount": 11
     }
   ],
-  "reviewSummary": {
+  "commentSummary": {
     "visibleCount": 65,
     "hiddenCount": 3
   }
@@ -2494,7 +2493,7 @@ Idempotency-Key: 必填
 - 学习人数按当天去重用户数统计。
 - 概况与趋势未提供日期时，默认取 Asia/Shanghai 当前日期往前 29 天（共 30 天）；起止日期均含当天，服务端转换为 UTC 半开区间。
 - 概况与趋势日期范围均不得超过 366 天；排行与完成对比各返回学习人数/完成人数最高的前 10 门课程。
-- 评价可见性使用区间截止时的当前处置状态；首版不重建评价在历史上某一时刻的公开状态。
+- 评论可见性使用区间截止时的当前处置状态；首版不重建评论在历史上某一时刻的公开状态。
 
 ### 14.6 课程统计列表
 
@@ -2516,7 +2515,7 @@ Idempotency-Key: 必填
   "inProgressLearnerCount": 20,
   "completedLearnerCount": 16,
   "completedVideoCount": 168,
-  "reviewCount": 12,
+  "ratingCount": 12,
   "averageRating": 4.6
 }
 ```
@@ -2527,7 +2526,7 @@ Idempotency-Key: 必填
 
 - 课程基本信息。
 - 学习人数、学习中人数、已完成人数、已完成视频总数。
-- 评价数量和平均评分。
+- 评分数量和平均评分。
 - 学习人数趋势。
 - 视频完成状态分布。
 - 课程学员状态分布。
@@ -2710,7 +2709,7 @@ Idempotency-Key: 必填
 规则：
 
 - 停用后立即失效该用户全部会话。
-- 停用账号不能删除其课程、学习记录和评价。
+- 停用账号不能删除其课程、学习记录、评分和评论。
 - 管理员不能停用自己。
 - 系统必须保留至少一个启用状态的管理员账号。
 - 启用账号不自动清除强制改密标记。
@@ -2788,18 +2787,18 @@ Idempotency-Key: 必填
 | 403 | `ACCOUNT_DISABLED` | 账号已停用 |
 | 403 | `FIRST_LOGIN_PASSWORD_CHANGE_REQUIRED` | 首次登录尚未修改密码 |
 | 403 | `AI_ASSISTANCE_DISABLED` | 敏感课程不开放 AI |
-| 404 | `NOT_FOUND` | 非课程、非封面资源不存在或对当前用户不可见：章节、视频、分类、用户、评价、学习进度、统计明细 |
+| 404 | `NOT_FOUND` | 非课程、非封面资源不存在或对当前用户不可见：章节、视频、分类、用户、评论、学习进度、统计明细 |
 | 404 | `COURSE_NOT_FOUND` | 课程不存在，或对当前用户不可见（非公开课程、他人草稿/待审核/驳回/下架课程）；用于课程详情、学习会话、视频流、预览、审核、上下架和课程统计 |
 | 404 | `QUIZ_NOT_ENABLED` | 课程未开启测验 |
 | 404 | `ATTEMPT_NOT_FOUND` | 作答记录不存在或不属于当前用户 |
 | 404 | `COVER_NOT_FOUND` | 封面不存在、对象已缺失或对当前用户不可见；用于 9.11 封面读取接口 |
 | 409 | `VERSION_CONFLICT` | 资源版本已变化 |
+| 409 | `RATING_ALREADY_EXISTS` | 当前用户已对该课程提交评分，不可重复或修改 |
 | 409 | `SEQUENCE_CONFLICT` | 进度序号超前，需查询 `nextSequence` 后重放 |
 | 409 | `SESSION_SUPERSEDED` | 学习会话已被新会话替代，旧进度请求不再接受 |
 | 409 | `COURSE_HAS_LEARNING_HISTORY` | 课程已有学习记录，禁止变更章节/视频结构或启用状态 |
 | 409 | `IDEMPOTENCY_CONFLICT` | 幂等键对应请求内容不一致 |
-| 409 | `INVALID_STATE_TRANSITION` | 当前状态不允许该操作：课程状态流转、审核决策、上下架、评价处置 |
-| 409 | `REVIEW_ALREADY_EXISTS` | 已提交过本课程评价 |
+| 409 | `INVALID_STATE_TRANSITION` | 当前状态不允许该操作：课程状态流转、审核决策、上下架、评论处置 |
 | 409 | `ATTEMPT_NOT_SUBMITTED` | 作答尚未交卷 |
 | 409 | `ATTEMPT_ALREADY_SUBMITTED` | 作答已交卷，答案不可再修改或重复提交 |
 | 409 | `ATTEMPT_NOT_IN_PROGRESS` | 作答状态不允许当前操作 |
@@ -2818,7 +2817,7 @@ Idempotency-Key: 必填
 | 416 | `RANGE_NOT_SATISFIABLE` | 视频 Range 请求超出可返回范围 |
 | 422 | `COURSE_NOT_READY` | 课程不满足提交审核条件 |
 | 422 | `VIDEO_METADATA_INVALID` | `upload-complete` 校验发现文件损坏或无法解析为有效视频，元数据不完整、无效 |
-| 429 | `RATE_LIMITED` | 登录、AI 问答、评价、进度等接口触发按账号/IP/课程限流 |
+| 429 | `RATE_LIMITED` | 登录、AI 问答、评分、评论、进度等接口触发按账号/IP/课程限流 |
 | 500 | `INTERNAL_ERROR` | 服务端内部错误；响应不返回堆栈、SQL 或内部地址 |
 | 503 | `AI_SERVICE_UNAVAILABLE` | AI 服务调用失败且无可用降级内容 |
 | 503 | `SERVICE_UNAVAILABLE` | 数据库、对象存储等依赖暂不可用；AI 业务不可用统一使用 `AI_SERVICE_UNAVAILABLE` |
@@ -2896,20 +2895,23 @@ PUT /courses/{courseId}/videos/{videoId}/progress
 3. 新视频元数据加载后读取新视频进度。
 4. 只允许当前会话对应用户更新进度，避免旧请求串写。
 
-### 17.3 评价回复流程
+### 17.3 评分、评论与回复流程
 
 ```text
-POST /courses/{courseId}/reviews
-  -> 学员提交评价
+PUT /courses/{courseId}/rating
+  -> 学员新增十分制独立评分，每人每门课程仅一次
 
-GET /management/reviews
-  -> 讲师查看本人课程评价
+POST /courses/{courseId}/comments
+  -> 学员发布评论，可多次发布
 
-PUT /management/reviews/{reviewId}/reply
-  -> 课程所属讲师回复
+GET /management/comments
+  -> 讲师查看本人课程根评论
 
-GET /courses/{courseId}/reviews
-  -> 学员重新查看公开回复
+POST /management/comments/{commentId}/replies
+  -> 课程所属讲师或评论作者发布多条回复
+
+GET /courses/{courseId}/comments
+  -> 学员重新查看公开评论与回复
 ```
 
 ### 17.4 测验流程
@@ -2966,8 +2968,8 @@ POST /courses/{courseId}/ai/questions
 | 学习会话 | 同一用户、课程、`sessionKey` 在有效期内唯一；同一用户、课程最多一个 ACTIVE 会话 |
 | 进度事件 | `eventId` 全局唯一；`sequence` 按同一用户/课程/视频全局单调；处理结果仅 `APPLIED/STALE`，重复事件不重复落行 |
 | 视频进度 | 同一用户同一视频只有一条长期进度记录，`progressVersion`（数据库 `video_progress.version`）在 `APPLIED` 新事件后单调递增 |
-| 课程评价 | 同一用户同一课程只能有一条评价 |
-| 讲师回复 | 同一评价最多一条回复 |
+| 课程评分 | 同一用户同一课程只能有一条独立评分，范围 1～10，提交后不可修改 |
+| 评论与回复 | 同一用户可发布多条根评论；每条根评论可有多条讲师回复或作者自回复；回复仅一层 |
 | 课程审核记录 | 只追加，不修改，不删除 |
 | 测验 | 每门课程最多一套当前测验 |
 | 测验题目 | 属于唯一测验；排序值唯一 |
@@ -2987,7 +2989,7 @@ POST /courses/{courseId}/ai/questions
 - 会话过期、退出、改密、重置密码、停用账号均执行服务端失效。
 - 改密成功后所有旧会话（含当前旧会话）失效，服务端重新建立当前会话并轮换 Session ID 与 CSRF；响应 `no-store` 并返回新 `csrfToken`/`sessionExpiresAt`，当前用户无需重新登录。
 - 不提供公开注册、找回密码、第三方登录接口。
-- 登录、AI、评价、进度接口设置合理限流。
+- 登录、AI、评分、评论、进度接口设置合理限流。
 
 ### 19.2 文件与媒体安全
 
@@ -3047,7 +3049,7 @@ POST /courses/{courseId}/ai/questions
 - [ ] 公开 `GET /auth/csrf` 设置仅 HttpOnly 预登录 Cookie；登录必须带 `X-CSRF-Token`，成功后轮换 Token。
 - [ ] 所有写请求缺失或无效 CSRF 时分别返回 `403 CSRF_TOKEN_MISSING`、`403 CSRF_TOKEN_INVALID`。
 - [ ] 改密成功后所有旧会话（含当前旧会话）失效，服务端轮换当前 Session ID 与 CSRF；响应 `no-store` 并返回新 `csrfToken`/`sessionExpiresAt`，其他设备需重新认证。
-- [ ] 4.1 路由表 26 条路由与前端页面规划、Word 技术方案一致；`/change-password` 和 `/admin/courses/:courseId/audit` 等路由守卫、刷新回跳和深链权限正确；P1 路由首版不注册且页面不放置入口。
+- [ ] 4.1 路由表 28 条路由与前端页面规划、Word 技术方案一致；`/change-password` 和 `/admin/courses/:courseId/audit` 等路由守卫、刷新回跳和深链权限正确；P1 路由已按当前候选阶段注册并渲染入口。
 - [ ] 不存在注册、找回密码、第三方登录接口。
 - [ ] 首次登录未改密时，业务接口全部返回 `403 FIRST_LOGIN_PASSWORD_CHANGE_REQUIRED`。
 - [ ] 员工只能访问已发布课程。
@@ -3065,7 +3067,7 @@ POST /courses/{courseId}/ai/questions
 - [ ] 删除章节/视频时取消并删除关联 `media_jobs`、删除资源行、释放配额并记录对象清理日志；`raw/`/`derived/` 对象异步删除可重试，孤儿对象扫描无泄漏；已有学习记录返回 `409 COURSE_HAS_LEARNING_HISTORY`。
 - [ ] `GET /users/me` 返回 UUID `id`、对象数组 `roles`、`permissions`、`mustChangePassword`、`version`、`csrfToken`、`sessionExpiresAt`、`homePath`，响应 `no-store`，页面刷新后恢复内存状态正确。
 - [ ] `GET /api/v1/health` 无需认证且 `no-store`；依赖正常返回 `200`，致命依赖不可用返回 `503 SERVICE_UNAVAILABLE`，响应不泄露内部地址、凭据或 SQL。
-- [ ] 2.5 幂等清单内的每个接口都标注 `Idempotency-Key: 必填`，缺失返回 `400 INVALID_REQUEST`；评价提交与讲师回复不要求幂等键。
+- [ ] 2.5 幂等清单内的每个接口都标注 `Idempotency-Key: 必填`，缺失返回 `400 INVALID_REQUEST`；评分、评论和讲师回复不要求幂等键。
 - [ ] Podman Compose 可一键启动 Nginx、API、Worker、MariaDB、MinIO，重建容器后 `MARIADB_DATA_DIR` 与 `MINIO_DATA_DIR` 宿主目录中的数据仍存在，且同一目录未被两个实例同时写入。
 - [ ] `restore.sh` 在恢复 MariaDB 后运行 `03_restore_integrity.sql`，通过后才恢复 MinIO 并启动应用；Alembic 迁移失败时 API/Worker 不启动。
 - [ ] 封面提取失败不阻断课程保存和审核。
@@ -3076,12 +3078,12 @@ POST /courses/{courseId}/ai/questions
 - [ ] 已完成视频默认从头播放，可恢复上次位置且完成状态不丢失。
 - [ ] 暂停、拖动、定期播放和切换视频均可保存进度。
 - [ ] 创建/恢复会话和进度查询返回 `nextSequence=last_sequence+1`；序号按同一用户/课程/视频跨会话全局递增，新会话不从 1 重放，旧会话事件被拒绝。
-- [ ] 学习进度事件是唯一自动重放例外：断网、`SEQUENCE_CONFLICT` 或 CSRF 失效后按原 `eventId` 和最新 `nextSequence` 顺序重放；登录、资料、课程、评价、审核等用户主动写请求不自动重放。
+- [ ] 学习进度事件是唯一自动重放例外：断网、`SEQUENCE_CONFLICT` 或 CSRF 失效后按原 `eventId` 和最新 `nextSequence` 顺序重放；登录、资料、课程、评分、评论、审核等用户主动写请求不自动重放。
 - [ ] 重复 `eventId` 不重复落行并返回首次 `processingResult`；`processing_result` 仅有 `APPLIED/STALE`。
 - [ ] 有效观看按服务端时间和连续正向播放计算；重复观看可超过时长，完成使用 `min(validWatchedSec, durationSec)`。
 - [ ] 进度失败不阻断播放，前端可重试。
 - [ ] 所有学习响应不包含课程完成百分比。
-- [ ] 学员可评价，讲师可回复本人课程评价，管理员可隐藏违规评价。
+- [ ] 学员可提交 1～10 分独立评分且每人每门课程仅一次，可发布多条评论；讲师可回复本人课程评论，评论作者可回复自己的评论；管理员可隐藏或恢复违规评论。
 - [ ] 管理员、讲师和学员统计使用同一进度数据口径。
 - [ ] 课程学员明细属于 P0，与单课程统计口径一致，讲师仅可见本人课程学员。
 - [ ] 分类停用后，学员筛选和讲师新增选择同步更新。
@@ -3128,8 +3130,8 @@ P0 固定为 **10 周**，测试随开发前移，不把全部测试堆到部署
 | P0-3 | 第 3～6 周 | 章节、签名 POST 上传、配额、`media_jobs`、Worker 元数据、封面、转音频、ASR、摘要与预置问答 | 上传策略/CORS、24 小时清理、任务去重、封面读取、学习辅助状态与敏感课程三层阻断测试先于联调 |
 | P0-4 | 第 6 周 | 预览、提交审核、管理员审核、上下架 | 空课程、处理中/失败视频、封面状态等 `COURSE_NOT_READY` 负向测试；学习辅助失败不阻断审核 |
 | P0-5 | 第 6～8 周 | 课程中心、详情、学习会话、视频流、进度同步、学习辅助读取 | 全局 `nextSequence`、重复事件、旧会话、Range 416、有效观看口径与学习辅助纯文本/状态测试 |
-| P0-6 | 第 8～9 周 | 评价、回复、评价处理、核心统计 | 统计与进度数据对账、服务端时间单调性和角色数据范围测试 |
-| P0-7 | 第 9 周 | 跨服务集成、部署、异常恢复、演示数据 | 使用五个种子账号完成建课→上传→学习辅助→审核→学习→评价→回复→统计的 P0 端到端验收，不依赖 P1 页面 |
+| P0-6 | 第 8～9 周 | 评分、评论、回复、评论处理、核心统计 | 统计与进度数据对账、服务端时间单调性和角色数据范围测试 |
+| P0-7 | 第 9 周 | 跨服务集成、部署、异常恢复、演示数据 | 使用五个种子账号完成建课→上传→学习辅助→审核→学习→评分→评论→回复→统计的 P0 端到端验收，不依赖 P1 页面 |
 | P0-8 | 第 9～10 周 | 安全、性能、无障碍联调、回归与演示冻结 | 全量回归、漏洞扫描、浏览器键盘/读屏验收和答辩演练 |
 
 P1 在 P0 验收后独立排为 **4 周**，不占用 P0 十周范围：

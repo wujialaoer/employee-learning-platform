@@ -3,6 +3,8 @@ x-app-environment: &app-environment
   DEBUG: ${DEBUG:-false}
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   TZ: ${TZ:-Asia/Shanghai}
+  NO_PROXY: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
+  no_proxy: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
   DATABASE_URL: "mariadb+pymysql://${MARIADB_USER:-elp_app}:${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}@mariadb:3306/${MARIADB_DATABASE:-elp}?charset=utf8mb4"
   DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-10}
   DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-20}
@@ -39,7 +41,7 @@ x-app-environment: &app-environment
   AI_ENABLED: ${AI_ENABLED:-false}
   AI_BASE_URL: ${AI_BASE_URL:-}
   AI_API_KEY: ${AI_API_KEY:-}
-  AI_MODEL: ${AI_MODEL:-}
+  AI_MODEL: ${AI_MODEL:-glm-5.3-flash}
   AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-60}
   ASR_ENABLED: ${ASR_ENABLED:-false}
   ASR_PROVIDER: ${ASR_PROVIDER:-remote}
@@ -160,6 +162,8 @@ services:
       # MinIO handles OPTIONS preflight and permits POST for browser-direct
       # presigned uploads. Video traffic does not pass through nginx.
       MINIO_API_CORS_ALLOW_ORIGIN: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080}
+      NO_PROXY: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
+      no_proxy: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
       TZ: ${TZ:-Asia/Shanghai}
     ports:
       - "${MINIO_API_BIND:-127.0.0.1}:${MINIO_API_PORT:-9000}:9000"
@@ -186,6 +190,8 @@ services:
       MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD:?Set MINIO_APP_PASSWORD in .env}
       MINIO_BUCKET: ${MINIO_BUCKET:-elp-media}
       MINIO_LIFECYCLE_NONCURRENT_DAYS: ${MINIO_LIFECYCLE_NONCURRENT_DAYS:-7}
+      NO_PROXY: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
+      no_proxy: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
     entrypoint: ["/bin/sh", "/init/minio-init.sh"]
     volumes:
       - ./deploy/minio/init.sh:/init/minio-init.sh:ro

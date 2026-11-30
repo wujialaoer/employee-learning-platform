@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from typing import Any
 from uuid import uuid4
 
@@ -23,7 +24,13 @@ from app.schemas.learning_assist import (
     LearningAssistSource,
 )
 from app.services.course_catalog import iso_utc, require_learn_permission
-from app.services.media_queue import complete_job, fail_job, is_sensitive_job, lock_ai_job
+from app.services.media_queue import (
+    claimed_attempt,
+    complete_job,
+    fail_job,
+    is_sensitive_job,
+    lock_ai_job,
+)
 from app.services.providers.ai import generate_assistance
 from app.services.session import AuthError, CurrentSession
 
@@ -33,6 +40,55 @@ DISCLAIMER = "AI 生成内容仅供参考"
 
 class _TranscriptNotReady(RuntimeError):
     """ASR 尚未产出当前视频的转写对象。"""
+
+
+def _finite_seconds(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    seconds = float(value)
+    if not math.isfinite(seconds) or seconds < 0:
+        return None
+    return round(seconds, 3)
+
+
+def _valid_time_range(
+    start_value: object,
+    end_value: object,
+) -> tuple[float, float] | None:
+    start = _finite_seconds(start_value)
+    end = _finite_seconds(end_value)
+    if start is None or end is None or end <= start:
+        return None
+    return start, end
+
+
+def _transcript_segments(payload: object, source_index: int) -> list[dict[str, object]]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("segments"), list):
+        raise RuntimeError("TRANSCRIPT_INVALID")
+    segments: list[dict[str, object]] = []
+    for item in payload["segments"]:
+        if isinstance(item, str):
+            text = item
+            start_value: object = None
+            end_value: object = None
+        elif isinstance(item, dict):
+            raw_text = item.get("text", item.get("content"))
+            if not isinstance(raw_text, str):
+                continue
+            text = raw_text
+            start_value = item.get("startSec")
+            end_value = item.get("endSec")
+        else:
+            continue
+        normalized = " ".join(text.split())
+        if not normalized:
+            continue
+        segment: dict[str, object] = {"sourceIndex": source_index, "text": normalized}
+        interval = _valid_time_range(start_value, end_value)
+        if interval is not None:
+            segment["startSec"], segment["endSec"] = interval
+        segments.append(segment)
+    return segments
 
 
 def _client(settings: Settings) -> Any:
@@ -46,10 +102,10 @@ def _client(settings: Settings) -> Any:
     )
 
 
-def _sources(db: Session, course_id: str) -> list[dict[str, str]]:
+def _sources(db: Session, course_id: str) -> list[dict[str, Any]]:
     rows = db.execute(
         text(
-            "SELECT ch.id, ch.title, v.id FROM course_chapters ch"
+            "SELECT ch.id, ch.title, v.id, v.duration_sec FROM course_chapters ch"
             " JOIN videos v ON v.chapter_id = ch.id"
             " WHERE ch.course_id = :course_id AND ch.enabled = 1 AND v.enabled = 1"
             "   AND v.status = 'READY' ORDER BY ch.sort_order, v.sort_order, v.id"
@@ -57,7 +113,13 @@ def _sources(db: Session, course_id: str) -> list[dict[str, str]]:
         {"course_id": course_id},
     ).all()
     return [
-        {"chapterId": str(row[0]), "title": str(row[1]), "videoId": str(row[2])} for row in rows
+        {
+            "chapterId": str(row[0]),
+            "title": str(row[1]),
+            "videoId": str(row[2]),
+            "durationSec": float(row[3]) if row[3] is not None else None,
+        }
+        for row in rows
     ]
 
 
@@ -79,10 +141,19 @@ def _upsert_status(
             "  failure_reason, version, created_at, updated_at)"
             " VALUES (:course_id, :status, :summary, :questions, :source_version, :generated_at,"
             "         :failure_reason, 0, :now, :now)"
-            " ON DUPLICATE KEY UPDATE status = VALUES(status), summary = VALUES(summary),"
-            " predefined_qa_json = VALUES(predefined_qa_json),"
-            " source_version = VALUES(source_version), generated_at = VALUES(generated_at),"
-            " failure_reason = VALUES(failure_reason), version = version + 1, updated_at = :now"
+            " ON DUPLICATE KEY UPDATE"
+            " status = IF(VALUES(source_version) >= source_version, VALUES(status), status),"
+            " summary = IF(VALUES(source_version) >= source_version, VALUES(summary), summary),"
+            " predefined_qa_json = IF(VALUES(source_version) >= source_version,"
+            " VALUES(predefined_qa_json), predefined_qa_json),"
+            " source_version = IF(VALUES(source_version) >= source_version,"
+            " VALUES(source_version), source_version),"
+            " generated_at = IF(VALUES(source_version) >= source_version,"
+            " VALUES(generated_at), generated_at),"
+            " failure_reason = IF(VALUES(source_version) >= source_version,"
+            " VALUES(failure_reason), failure_reason),"
+            " version = IF(VALUES(source_version) >= source_version, version + 1, version),"
+            " updated_at = IF(VALUES(source_version) >= source_version, :now, updated_at)"
         ),
         {
             "course_id": course_id,
@@ -104,40 +175,62 @@ def _upsert_status(
 def process_assistance_job(db: Session, settings: Settings, job: MediaJob) -> None:
     try:
         db.refresh(job)
-        if job.status != "RUNNING" or job.course_id is None:
+        attempt = claimed_attempt(job)
+        if job.status != "RUNNING" or job.course_id is None or int(job.attempt_count) != attempt:
             return
     except InvalidRequestError:
         db.rollback()
         return
     if is_sensitive_job(db, job):
-        fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
+        fail_job(
+            db,
+            job.id,
+            "SENSITIVE_AI_FORBIDDEN",
+            permanent=True,
+            attempt_count=attempt,
+        )
         return
 
     running, sensitive = lock_ai_job(db, job)
     if not running:
         return
     if sensitive:
-        fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
+        fail_job(
+            db,
+            job.id,
+            "SENSITIVE_AI_FORBIDDEN",
+            permanent=True,
+            attempt_count=attempt,
+        )
         return
     course = db.execute(
         text("SELECT version FROM courses WHERE id = :course_id"),
         {"course_id": job.course_id},
     ).scalar_one_or_none()
     if course is None:
-        fail_job(db, job.id, "COURSE_NOT_FOUND", permanent=True)
+        fail_job(db, job.id, "COURSE_NOT_FOUND", permanent=True, attempt_count=attempt)
         return
     source_version = int(course)
+    if int(job.content_version) != source_version:
+        fail_job(
+            db,
+            job.id,
+            "STALE_SOURCE_VERSION",
+            permanent=True,
+            attempt_count=attempt,
+        )
+        return
     sources = _sources(db, job.course_id)
     if not sources:
         _upsert_status(db, job.course_id, status="EMPTY", source_version=source_version)
-        complete_job(db, job.id)
+        complete_job(db, job.id, attempt_count=attempt)
         return
 
     _upsert_status(db, job.course_id, status="PROCESSING", source_version=source_version)
     try:
         client = _client(settings)
-        transcripts: list[str] = []
-        for source in sources:
+        transcripts: list[dict[str, object]] = []
+        for source_index, source in enumerate(sources):
             key = f"derived/{job.course_id}/{source['videoId']}/transcript.json"
             try:
                 response = client.get_object(Bucket=settings.minio_bucket, Key=key)
@@ -147,30 +240,33 @@ def process_assistance_job(db: Session, settings: Settings, job: MediaJob) -> No
                     raise _TranscriptNotReady("TRANSCRIPT_UNAVAILABLE") from exc
                 raise
             payload = json.loads(response["Body"].read())
-            segments = payload.get("segments")
-            if not isinstance(segments, list):
-                raise RuntimeError("TRANSCRIPT_INVALID")
-            transcripts.extend(str(item) for item in segments if isinstance(item, str))
-        transcript = "\n".join(transcripts)
-        if not transcript.strip():
+            transcripts.extend(_transcript_segments(payload, source_index))
+        if not transcripts:
             raise RuntimeError("TRANSCRIPT_EMPTY")
         # 课程行锁覆盖 provider 外发、数据库状态与 MinIO derived 写入。
-        generated = generate_assistance(transcript, sources, settings)
+        generated = generate_assistance(transcripts, sources, settings)
         questions: list[dict[str, Any]] = []
         for item in generated.questions:
             if item.source_index >= len(sources):
                 raise RuntimeError("AI_SOURCE_INVALID")
             source = sources[item.source_index]
+            source_payload: dict[str, Any] = {
+                "chapterId": source["chapterId"],
+                "videoId": source["videoId"],
+                "title": source["title"],
+            }
+            interval = _valid_time_range(item.start_sec, item.end_sec)
+            duration = source.get("durationSec")
+            if interval is not None and duration is not None and interval[1] > float(duration):
+                interval = None
+            if interval is not None:
+                source_payload["startSec"], source_payload["endSec"] = interval
             questions.append(
                 {
                     "id": str(uuid4()),
                     "question": item.question,
                     "answer": item.answer,
-                    "source": {
-                        "chapterId": source["chapterId"],
-                        "videoId": source["videoId"],
-                        "title": source["title"],
-                    },
+                    "source": source_payload,
                 }
             )
         _upsert_status(
@@ -191,7 +287,7 @@ def process_assistance_job(db: Session, settings: Settings, job: MediaJob) -> No
             ).encode("utf-8"),
             ContentType="application/json",
         )
-        complete_job(db, job.id)
+        complete_job(db, job.id, attempt_count=attempt)
     except Exception as exc:
         db.rollback()
         if not isinstance(exc, _TranscriptNotReady):
@@ -207,7 +303,7 @@ def process_assistance_job(db: Session, settings: Settings, job: MediaJob) -> No
             text("SELECT version FROM courses WHERE id = :course_id"),
             {"course_id": job.course_id},
         ).scalar_one_or_none()
-        if current_version is None:
+        if current_version is None or int(current_version) != source_version:
             db.rollback()
             return
         transcript_pending = isinstance(exc, _TranscriptNotReady)
@@ -215,17 +311,17 @@ def process_assistance_job(db: Session, settings: Settings, job: MediaJob) -> No
             db,
             job.course_id,
             status="PENDING" if transcript_pending else "FAILED",
-            source_version=int(current_version),
+            source_version=source_version,
             failure_reason=None if transcript_pending else type(exc).__name__,
         )
-        fail_job(db, job.id, type(exc).__name__)
+        fail_job(db, job.id, type(exc).__name__, attempt_count=attempt)
 
 
 def get_learning_assist(db: Session, current: CurrentSession, course_id: str) -> LearningAssistData:
     require_learn_permission(current)
     course = (
         db.execute(
-            text("SELECT status, sensitivity FROM courses WHERE id = :course_id"),
+            text("SELECT status, sensitivity, version FROM courses WHERE id = :course_id"),
             {"course_id": course_id},
         )
         .mappings()
@@ -235,12 +331,13 @@ def get_learning_assist(db: Session, current: CurrentSession, course_id: str) ->
         raise AuthError(404, "COURSE_NOT_FOUND", "Course not found")
     if str(course["sensitivity"]) == "SENSITIVE":
         return LearningAssistData(courseId=course_id, status="DISABLED")
-    if not _sources(db, course_id):
+    sources = _sources(db, course_id)
+    if not sources:
         return LearningAssistData(courseId=course_id, status="EMPTY")
     row = (
         db.execute(
             text(
-                "SELECT status, summary, predefined_qa_json, generated_at"
+                "SELECT status, summary, predefined_qa_json, generated_at, source_version"
                 " FROM learning_assist_contents WHERE course_id = :course_id"
             ),
             {"course_id": course_id},
@@ -248,25 +345,44 @@ def get_learning_assist(db: Session, current: CurrentSession, course_id: str) ->
         .mappings()
         .first()
     )
-    if row is None:
+    if row is None or int(row["source_version"]) != int(course["version"]):
         return LearningAssistData(courseId=course_id, status="PENDING")
     status = str(row["status"])
     if status != "READY":
         return LearningAssistData(courseId=course_id, status=status)
     raw_questions = json.loads(str(row["predefined_qa_json"] or "[]"))
-    questions = [
-        LearningAssistQuestion(
-            id=str(item["id"]),
-            question=str(item["question"]),
-            answer=str(item["answer"]),
-            source=LearningAssistSource(
-                chapterId=str(item["source"]["chapterId"]),
-                videoId=str(item["source"]["videoId"]),
-                title=str(item["source"]["title"]),
-            ),
+    valid_sources = {(str(source["chapterId"]), str(source["videoId"])) for source in sources}
+    source_durations = {
+        (str(source["chapterId"]), str(source["videoId"])): source.get("durationSec")
+        for source in sources
+    }
+    questions: list[LearningAssistQuestion] = []
+    for item in raw_questions:
+        if not isinstance(item, dict) or not isinstance(item.get("source"), dict):
+            continue
+        raw_source = item["source"]
+        source_key = (str(raw_source.get("chapterId", "")), str(raw_source.get("videoId", "")))
+        if source_key not in valid_sources:
+            continue
+        interval = _valid_time_range(raw_source.get("startSec"), raw_source.get("endSec"))
+        duration = source_durations.get(source_key)
+        if interval is not None and duration is not None and interval[1] > float(duration):
+            interval = None
+        source_payload: dict[str, Any] = {
+            "chapterId": source_key[0],
+            "videoId": source_key[1],
+            "title": str(raw_source["title"]),
+        }
+        if interval is not None:
+            source_payload["startSec"], source_payload["endSec"] = interval
+        questions.append(
+            LearningAssistQuestion(
+                id=str(item["id"]),
+                question=str(item["question"]),
+                answer=str(item["answer"]),
+                source=LearningAssistSource(**source_payload),
+            )
         )
-        for item in raw_questions
-    ]
     return LearningAssistData(
         courseId=course_id,
         status="READY",

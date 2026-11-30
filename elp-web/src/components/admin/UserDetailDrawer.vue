@@ -379,7 +379,7 @@ watch(
   <el-drawer
     :model-value="modelValue"
     title="用户详情"
-    :size="920"
+    :size="'min(920px, 94vw)'"
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     :show-close="!submitting"
@@ -472,7 +472,7 @@ watch(
     <el-dialog
       :model-value="dialogMode !== null"
       :title="dialogMode ? dialogTitles[dialogMode] : ''"
-      width="560"
+      width="min(560px, 94vw)"
       :close-on-click-modal="false"
       :close-on-press-escape="false"
       :show-close="!submitting"
@@ -534,33 +534,71 @@ watch(
   display: grid;
   gap: 18px;
 }
+
 .status,
 .muted {
   margin: 0;
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.65;
 }
+
 .error {
   margin: 0;
+  padding: 9px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
   color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.6;
 }
+
 .tag {
   margin-right: 6px;
 }
+
 .tag-list,
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+
 .confirmation {
   margin-top: 16px;
 }
+
 .log-detail {
   margin: 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: inherit;
   font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.detail-stack :deep(.el-card) {
+  border-radius: 13px;
+  box-shadow: none;
+}
+
+.detail-stack :deep(.el-card__header) {
+  padding: 14px 16px;
+  background: #f8fafc;
+  font-weight: 650;
+}
+
+.detail-stack :deep(.el-table) {
+  overflow: hidden;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: 10px;
+}
+
+.detail-stack :deep(.el-pagination) {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
 }
 </style>

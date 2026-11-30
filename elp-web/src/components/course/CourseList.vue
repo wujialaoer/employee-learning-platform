@@ -25,6 +25,14 @@ const statusLabels: Record<ManagementCourseItem['status'], string> = {
   OFFLINE: '已下架',
 }
 
+const statusTypes: Record<ManagementCourseItem['status'], 'info' | 'warning' | 'success' | 'danger'> = {
+  DRAFT: 'info',
+  PENDING_REVIEW: 'warning',
+  PUBLISHED: 'success',
+  REJECTED: 'danger',
+  OFFLINE: 'info',
+}
+
 function formatDateTime(value: string | null): string {
   if (!value) return '—'
   const date = new Date(value)
@@ -58,7 +66,7 @@ function formatDateTime(value: string | null): string {
           <el-tag :type="course.sensitivity === 'SENSITIVE' ? 'warning' : 'info'" size="small">
             {{ course.sensitivity === 'SENSITIVE' ? '敏感' : '普通' }}
           </el-tag>
-          <el-tag size="small">{{ statusLabels[course.status] }}</el-tag>
+          <el-tag :type="statusTypes[course.status]" size="small">{{ statusLabels[course.status] }}</el-tag>
         </div>
 
         <p class="course-meta">
@@ -107,10 +115,15 @@ function formatDateTime(value: string | null): string {
 }
 
 .list-state {
-  padding: 32px;
-  border: 1px dashed #d1d5db;
-  border-radius: 8px;
-  color: #6b7280;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  border: 1px dashed var(--elp-border, #e5eaf2);
+  border-radius: var(--elp-radius, 16px);
+  background: var(--elp-surface, #fff);
+  color: var(--elp-muted, #64748b);
+  font-size: 13px;
   text-align: center;
 }
 
@@ -118,21 +131,30 @@ function formatDateTime(value: string | null): string {
   display: flex;
   gap: 18px;
   padding: 18px;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  background: #fff;
+  border: 1px solid var(--elp-border, #e5eaf2);
+  border-radius: var(--elp-radius, 16px);
+  background: var(--elp-surface, #fff);
+  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.course-item:hover {
+  border-color: #bfdbfe;
+  box-shadow: var(--elp-shadow, 0 12px 32px rgb(15 23 42 / 8%));
+  transform: translateY(-2px);
 }
 
 .cover {
+  position: relative;
   display: grid;
-  flex: 0 0 150px;
-  height: 96px;
+  flex: 0 0 168px;
+  height: 112px;
   place-items: center;
   overflow: hidden;
-  border-radius: 8px;
-  background: #f3f4f6;
-  color: #9ca3af;
-  font-size: 13px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #eff6ff, #e2e8f0);
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
 }
 
 .cover img {
@@ -156,17 +178,23 @@ function formatDateTime(value: string | null): string {
 
 .course-title-row h3 {
   margin: 0 8px 0 0;
+  color: var(--elp-navy, #101d3f);
   font-size: 17px;
+  line-height: 1.45;
 }
 
 .course-meta,
 .rejection {
   margin: 8px 0 0;
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--elp-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.65;
 }
 
 .rejection {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fef2f2;
   color: #b91c1c;
 }
 
@@ -176,5 +204,28 @@ function formatDateTime(value: string | null): string {
 
 .empty-action {
   text-align: center;
+}
+
+@media (max-width: 640px) {
+  .course-item {
+    flex-direction: column;
+  }
+
+  .cover {
+    flex-basis: auto;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .course-item {
+    transition: none;
+  }
+
+  .course-item:hover {
+    transform: none;
+  }
 }
 </style>

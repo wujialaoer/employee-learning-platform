@@ -185,6 +185,8 @@ describe('ProfileView', () => {
     const root = await openPage()
     await waitStatus('个人资料已加载')
 
+    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('.profile-sidebar')).toBeNull()
     expect(root.textContent).toContain('employee')
     expect(root.textContent).toContain('员工')
     expect(root.textContent).toContain('profile:self')
@@ -195,6 +197,27 @@ describe('ProfileView', () => {
     expect(userStore.user?.username).toBe('employee')
     expect(userStore.csrfToken).toBe('restored-token')
     expect(userStore.sessionExpiresAt).toBe(PROFILE_DATA.sessionExpiresAt)
+  })
+
+  it('ignores a delayed profile response after the session has been cleared', async () => {
+    let release: (value: [number, unknown]) => void = () => undefined
+    mock.onGet(ME_URL).reply(
+      () =>
+        new Promise<[number, unknown]>((resolve) => {
+          release = resolve
+        }),
+    )
+    await openPage()
+    const userStore = useUserStore()
+    userStore.clearSession()
+
+    release([200, envelope(PROFILE_DATA)])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(userStore.isAuthenticated).toBe(false)
+    expect(userStore.user).toBeNull()
+    expect(userStore.csrfToken).toBe('')
+    expect(host?.textContent).not.toContain('个人资料已加载')
   })
 
   it('submits only displayName and the current version, then updates memory', async () => {

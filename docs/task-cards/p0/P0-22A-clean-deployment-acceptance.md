@@ -33,7 +33,7 @@
 - [ ] 使用仓库配置和本地忽略配置启动，记录镜像/版本/命令，不提交真实密钥。
 - [ ] 执行 `podman-compose config` 和 `up -d --build`；R-10 仍存在时使用已接受的可见配置覆盖方案。
 - [ ] 验证 web/API/MariaDB/MinIO 健康，migrate/minio-init 退出 0，Worker 心跳正常。
-- [ ] 迁移连续执行两次幂等；排除 `alembic_version` 后确认 26 表/250 字段/52 触发器/6 视图。
+- [ ] 迁移连续执行两次幂等；排除 `alembic_version` 后确认 26 表/248 字段/52 触发器/6 视图。
 - [ ] 独立空库执行 01_smoke、02_constraints；恢复库只执行 03_restore_integrity，不运行约束测试。
 - [ ] 验证 Bucket 私有、CORS、POST policy、Range、封面缓存头和 Nginx 透传。
 - [ ] 重建容器后验证 MariaDB/MinIO 数据持久化；同一宿主目录不得双实例写入。
@@ -68,7 +68,7 @@ podman-compose ps
 工作包：P0-22A
 变更文件：
 部署验证：Compose config/up/ps、健康检查、迁移幂等
-数据库验证：26/250/52/6、01/02/03、UTC、InnoDB、无孤儿
+数据库验证：26/248/52/6、01/02/03、UTC、InnoDB、无孤儿
 媒体验证：Bucket、CORS、policy、Range、缓存头、持久化
 清理：临时容器/测试库/测试 Bucket
 遗留问题：无 / 具体说明

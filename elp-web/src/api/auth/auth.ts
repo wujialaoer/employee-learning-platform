@@ -42,14 +42,40 @@ const SESSION_LOST_CODES: readonly string[] = ['UNAUTHENTICATED', 'ACCOUNT_DISAB
 /** 会话到期时间的内存副本，仅用于页面到期提示。 */
 let inMemorySessionExpiresAt = ''
 
+/**
+ * 认证代次用于否决迟到响应：登录、恢复会话或退出都会推进代次。
+ * CSRF 请求使用 single-flight，避免登录页首次取令牌与提交登录并发重复请求。
+ */
+let authGeneration = 0
+let csrfRequest: Promise<CsrfData> | null = null
+let csrfAbortController: AbortController | null = null
+
+/** 新会话建立或令牌轮换后，使所有预登录/旧会话请求失效。 */
+export function markSessionEstablished(): void {
+  authGeneration += 1
+  csrfAbortController?.abort()
+  csrfRequest = null
+  csrfAbortController = null
+}
+
 export function getSessionExpiresAt(): string {
   return inMemorySessionExpiresAt
 }
 
 /** 清空认证域内存状态；令牌和到期时间都不落任何本地存储。 */
 export function clearAuthMemory(): void {
+  authGeneration += 1
+  csrfAbortController?.abort()
+  csrfRequest = null
+  csrfAbortController = null
   inMemorySessionExpiresAt = ''
   clearCsrfToken()
+}
+
+function assertCurrentGeneration(generation: number): void {
+  if (generation !== authGeneration) {
+    throw new ApiError('会话已变化，请重新操作。', 'SESSION_SUPERSEDED')
+  }
 }
 
 function readExpiresAt(value: unknown): string {
@@ -97,14 +123,32 @@ function unwrapData<T>(envelope: ApiEnvelope<T> | undefined, fallbackCode: strin
  * 用预登录 Token 覆盖会破坏已认证会话。
  */
 export async function fetchCsrfToken(sink?: AuthSessionSink | null): Promise<CsrfData> {
-  const response = await apiClient.get<ApiEnvelope<CsrfData>>(CSRF_PATH)
-  const data = unwrapData<CsrfData>(response.data, 'CSRF_TOKEN_MISSING')
-  if (typeof data.csrfToken !== 'string' || data.csrfToken.length === 0) {
-    clearAuthMemory()
-    throw new ApiError('CSRF token is missing in the response', 'CSRF_TOKEN_MISSING')
+  if (csrfRequest) return csrfRequest
+
+  const generation = authGeneration
+  const controller = new AbortController()
+  csrfAbortController = controller
+  const request = (async () => {
+    const response = await apiClient.get<ApiEnvelope<CsrfData>>(CSRF_PATH, {
+      signal: controller.signal,
+    })
+    const data = unwrapData<CsrfData>(response.data, 'CSRF_TOKEN_MISSING')
+    if (typeof data.csrfToken !== 'string' || data.csrfToken.length === 0) {
+      clearAuthMemory()
+      throw new ApiError('CSRF token is missing in the response', 'CSRF_TOKEN_MISSING')
+    }
+    assertCurrentGeneration(generation)
+    applyCsrfToken(data.csrfToken, sink)
+    return data
+  })()
+  csrfRequest = request
+
+  try {
+    return await request
+  } finally {
+    if (csrfRequest === request) csrfRequest = null
+    if (csrfAbortController === controller) csrfAbortController = null
   }
-  applyCsrfToken(data.csrfToken, sink)
-  return data
 }
 
 /** 账号密码登录；成功后轮换内存 Token 并写入用户会话。 */
@@ -112,6 +156,7 @@ export async function login(
   payload: LoginPayload,
   sink?: AuthSessionSink | null,
 ): Promise<LoginResult> {
+  const generation = authGeneration
   const response = await apiClient.post<ApiEnvelope<LoginData>>(LOGIN_PATH, {
     username: payload.username.trim(),
     password: payload.password,
@@ -120,10 +165,12 @@ export async function login(
   if (!data.user || typeof data.csrfToken !== 'string' || data.csrfToken.length === 0) {
     throw new ApiError('登录响应缺少会话信息', 'INTERNAL_ERROR')
   }
+  assertCurrentGeneration(generation)
 
   const user = toUserSummary(data.user, data.homePath)
   inMemorySessionExpiresAt = readExpiresAt(data.sessionExpiresAt)
   setCsrfToken(data.csrfToken)
+  markSessionEstablished()
   sink?.setSession({ user, csrfToken: data.csrfToken })
 
   return {
@@ -142,6 +189,7 @@ export async function changePassword(
   payload: ChangePasswordPayload,
   sink?: AuthSessionSink | null,
 ): Promise<PasswordChangeResult> {
+  const generation = authGeneration
   const response = await apiClient.post<ApiEnvelope<PasswordChangeData>>(PASSWORD_PATH, {
     currentPassword: payload.currentPassword,
     newPassword: payload.newPassword,
@@ -150,11 +198,13 @@ export async function changePassword(
   if (typeof data.csrfToken !== 'string' || data.csrfToken.length === 0) {
     throw new ApiError('改密响应缺少 CSRF 令牌', 'INTERNAL_ERROR')
   }
+  assertCurrentGeneration(generation)
 
   const mustChangePassword = data.mustChangePassword === true
   const homePath = sink?.user?.homePath ?? DEFAULT_HOME_PATH
   inMemorySessionExpiresAt = readExpiresAt(data.sessionExpiresAt)
   setCsrfToken(data.csrfToken)
+  markSessionEstablished()
   if (sink?.user) {
     sink.setSession({ user: { ...sink.user, mustChangePassword }, csrfToken: data.csrfToken })
   }
@@ -169,7 +219,12 @@ export function isCsrfFailure(error: unknown): boolean {
 
 /** 会话已失效或被停用：需要清理内存状态并回到登录页。 */
 export function isSessionLost(error: unknown): boolean {
-  return error instanceof ApiError && SESSION_LOST_CODES.includes(error.code)
+  if (error instanceof ApiError) {
+    return error.status === 401 || SESSION_LOST_CODES.includes(error.code)
+  }
+  if (!error || typeof error !== 'object') return false
+  const candidate = error as { status?: unknown; response?: { status?: unknown } }
+  return candidate.status === 401 || candidate.response?.status === 401
 }
 
 const GENERIC_FAILURE_MESSAGE = '操作未能完成，请稍后重试。'
@@ -303,14 +358,19 @@ export function validatePasswordChangeInput(value: {
     errors.currentPassword = '请输入当前密码。'
   }
 
-  const next = value.newPassword
-  if (typeof next !== 'string' || next.length === 0) {
+  const next = typeof value.newPassword === 'string' ? value.newPassword : ''
+  if (next.length === 0) {
     errors.newPassword = '请输入新密码。'
-  } else if (next.length < PASSWORD_MIN_LENGTH || next.length > PASSWORD_MAX_LENGTH) {
+  }
+
+  const nextLength = Array.from(next).length
+  if (nextLength > 0 && nextLength < PASSWORD_MIN_LENGTH) {
     errors.newPassword = `新密码长度必须为 ${PASSWORD_MIN_LENGTH}～${PASSWORD_MAX_LENGTH} 个字符。`
-  } else if (!/[A-Za-z]/.test(next)) {
+  } else if (nextLength > PASSWORD_MAX_LENGTH) {
+    errors.newPassword = `新密码长度必须为 ${PASSWORD_MIN_LENGTH}～${PASSWORD_MAX_LENGTH} 个字符。`
+  } else if (nextLength > 0 && !/\p{L}/u.test(next)) {
     errors.newPassword = '新密码必须包含至少一个字母。'
-  } else if (!/[0-9]/.test(next)) {
+  } else if (nextLength > 0 && !/\p{Nd}/u.test(next)) {
     errors.newPassword = '新密码必须包含至少一个数字。'
   }
 

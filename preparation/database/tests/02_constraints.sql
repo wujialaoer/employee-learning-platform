@@ -93,6 +93,12 @@ BEGIN
   DECLARE not_started_new_video_id CHAR(36) DEFAULT '22000000-0000-4000-8000-000000000010';
   DECLARE progress_only_new_video_id CHAR(36) DEFAULT '22000000-0000-4000-8000-000000000011';
   DECLARE editable_new_video_id CHAR(36) DEFAULT '22000000-0000-4000-8000-000000000012';
+  DECLARE disabled_scope_course_id CHAR(36) DEFAULT '20000000-0000-4000-8000-000000000008';
+  DECLARE disabled_scope_chapter_id CHAR(36) DEFAULT '21000000-0000-4000-8000-000000000011';
+  DECLARE disabled_scope_ready_chapter_id CHAR(36) DEFAULT '21000000-0000-4000-8000-000000000012';
+  DECLARE disabled_scope_video_id CHAR(36) DEFAULT '22000000-0000-4000-8000-000000000013';
+  DECLARE disabled_scope_ready_video_id CHAR(36) DEFAULT '22000000-0000-4000-8000-000000000014';
+  DECLARE disabled_category_id CHAR(36) DEFAULT '10000000-0000-4000-8000-000000000005';
   DECLARE not_started_learning_id CHAR(36) DEFAULT '23000000-0000-4000-8000-000000000003';
   DECLARE progress_only_progress_id CHAR(36) DEFAULT '25000000-0000-4000-8000-000000000004';
   DECLARE event_id CHAR(36) DEFAULT '26000000-0000-4000-8000-000000000001';
@@ -117,6 +123,9 @@ BEGIN
   DECLARE media_cancelled_id CHAR(36) DEFAULT '2D000000-0000-4000-8000-000000000004';
   DECLARE review_id CHAR(36) DEFAULT '2E000000-0000-4000-8000-000000000001';
   DECLARE reply_id CHAR(36) DEFAULT '2F000000-0000-4000-8000-000000000001';
+  DECLARE self_comment_id CHAR(36) DEFAULT '2E000000-0000-4000-8000-000000000002';
+  DECLARE self_reply_id CHAR(36) DEFAULT '2F000000-0000-4000-8000-000000000002';
+  DECLARE invalid_rating_id CHAR(36) DEFAULT '2E000000-0000-4000-8000-000000000003';
   DECLARE moderation_id CHAR(36) DEFAULT '30000000-0000-4000-8000-000000000001';
   DECLARE test_course_version BIGINT UNSIGNED DEFAULT 0;
   DECLARE current_step VARCHAR(128) DEFAULT 'start';
@@ -149,6 +158,16 @@ BEGIN
     (second_video_id, chapter_id, 'Video Two', 'raw/schema-test-2.mp4', 'schema-test-2.mp4', 1024, 'video/mp4', 100, 1280, 720, 'READY', 2),
     (other_video_id, other_chapter_id, 'Other Video', 'raw/schema-test-3.mp4', 'schema-test-3.mp4', 1024, 'video/mp4', 100, 1280, 720, 'READY', 1),
     (duration_locked_video_id, other_chapter_id, 'Duration Locked Video', 'raw/schema-test-4.mp4', 'schema-test-4.mp4', 1024, 'video/mp4', 100, NULL, NULL, 'PROCESSING', 2);
+  INSERT INTO course_categories (id, name, sort_order, enabled) VALUES
+    (disabled_category_id, 'Disabled Category', 50, 0);
+  INSERT INTO courses (id, lecturer_id, category_id, title, summary, cover_status) VALUES
+    (disabled_scope_course_id, user_id, '10000000-0000-4000-8000-000000000001', 'Disabled Chapter Scope', 'Processing video in disabled chapter', 'PLACEHOLDER');
+  INSERT INTO course_chapters (id, course_id, title, sort_order, enabled) VALUES
+    (disabled_scope_ready_chapter_id, disabled_scope_course_id, 'Enabled Ready Chapter', 1, 1),
+    (disabled_scope_chapter_id, disabled_scope_course_id, 'Disabled Processing Chapter', 2, 0);
+  INSERT INTO videos (id, chapter_id, title, object_key, file_name, size_bytes, content_type, duration_sec, width, height, status, sort_order) VALUES
+    (disabled_scope_ready_video_id, disabled_scope_ready_chapter_id, 'Ready Video', 'raw/schema-test-ready.mp4', 'schema-test-ready.mp4', 1024, 'video/mp4', 100, 1280, 720, 'READY', 1),
+    (disabled_scope_video_id, disabled_scope_chapter_id, 'Processing Video', 'raw/schema-test-disabled.mp4', 'schema-test-disabled.mp4', 1024, 'video/mp4', NULL, NULL, NULL, 'PROCESSING', 1);
 
   SET current_step = 'video_metadata';
   CALL expect_error(
@@ -220,6 +239,17 @@ BEGIN
     'reject_submit_with_processing_video',
     'COURSE_NOT_READY',
     CONCAT('UPDATE courses SET status = ''PENDING_REVIEW'', submitted_at = UTC_TIMESTAMP(6) WHERE id = ''', other_course_id, '''')
+  );
+  SET current_step = 'disabled_chapter_readiness_scope';
+  UPDATE courses SET status = 'PENDING_REVIEW', submitted_at = UTC_TIMESTAMP(6)
+  WHERE id = disabled_scope_course_id;
+  IF (SELECT status FROM courses WHERE id = disabled_scope_course_id) <> 'PENDING_REVIEW' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ASSERT_FAILED disabled_chapter_processing_video_blocks_submit';
+  END IF;
+  CALL expect_error(
+    'reject_course_category_change_to_disabled',
+    'COURSE_NOT_READY',
+    CONCAT('UPDATE courses SET category_id = ''', disabled_category_id, ''', version = version + 1 WHERE id = ''', empty_course_id, '''')
   );
 
   SET current_step = 'sensitive_ai_setup_learning_assist';
@@ -957,29 +987,43 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ASSERT_FAILED quiz_answer_snapshot_deleted';
   END IF;
 
-  SET current_step = 'review_reply_and_moderation_audit';
-  INSERT INTO course_reviews (id, course_id, user_id, rating, content) VALUES (review_id, course_id, user_id, 5, 'Very useful course');
+  SET current_step = 'rating_comment_reply_and_moderation_audit';
+  INSERT INTO course_ratings (id, course_id, user_id, rating)
+  VALUES (review_id, course_id, user_id, 10);
+  CALL expect_error(
+    'reject_rating_above_ten',
+    '%ck_course_ratings_rating%',
+    CONCAT('INSERT INTO course_ratings (id, course_id, user_id, rating)
+      VALUES (''', invalid_rating_id, ''', ''', course_id, ''', ''', other_user_id, ''', 11)')
+  );
+  INSERT INTO course_comments (id, course_id, user_id, content)
+  VALUES (review_id, course_id, user_id, 'Very useful course');
   CALL expect_error(
     'reject_reply_from_non_owner',
     'REPLY_OWNER_MISMATCH',
-    CONCAT('INSERT INTO review_replies (id, review_id, lecturer_id, content)
-      VALUES (''', reply_id, ''', ''', review_id, ''', ''', other_user_id, ''', ''Wrong owner'')')
+    CONCAT('INSERT INTO course_comments (id, course_id, user_id, parent_id, content)
+      VALUES (''', reply_id, ''', ''', course_id, ''', ''', other_user_id, ''', ''', review_id, ''', ''Wrong owner'')')
   );
-  INSERT INTO review_replies (id, review_id, lecturer_id, content) VALUES (reply_id, review_id, user_id, 'Thank you');
-  UPDATE course_reviews SET moderation_status = 'HIDDEN', moderation_version = 1 WHERE id = review_id;
-  INSERT INTO review_moderation_records (id, review_id, operator_id, action, reason)
+  INSERT INTO course_comments (id, course_id, user_id, parent_id, content)
+  VALUES (reply_id, course_id, user_id, review_id, 'Thank you');
+  INSERT INTO course_comments (id, course_id, user_id, content)
+  VALUES (self_comment_id, course_id, other_user_id, 'Self reply comment');
+  INSERT INTO course_comments (id, course_id, user_id, parent_id, content)
+  VALUES (self_reply_id, course_id, other_user_id, self_comment_id, 'Self reply');
+  UPDATE course_comments SET moderation_status = 'HIDDEN', moderation_version = 1 WHERE id = review_id;
+  INSERT INTO course_comment_moderation_records (id, comment_id, operator_id, action, reason)
   VALUES (moderation_id, review_id, other_user_id, 'HIDE', 'Moderation test');
   CALL expect_error(
     'reject_moderation_record_mutation',
     'AUDIT_RECORD_APPEND_ONLY',
-    CONCAT('UPDATE review_moderation_records SET reason = ''changed'' WHERE id = ''', moderation_id, '''')
+    CONCAT('UPDATE course_comment_moderation_records SET reason = ''changed'' WHERE id = ''', moderation_id, '''')
   );
 
   SET current_step = 'catalog_view_aggregation';
   INSERT INTO learning_sessions (id, user_id, course_id, session_key, current_video_id, expires_at)
   VALUES ('24000000-0000-4000-8000-000000000006', other_user_id, course_id, '31000000-0000-4000-8000-000000000006', video_id, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE));
-  INSERT INTO course_reviews (id, course_id, user_id, rating, content)
-  VALUES ('2E000000-0000-4000-8000-000000000002', course_id, other_user_id, 4, 'Another review');
+  INSERT INTO course_ratings (id, course_id, user_id, rating)
+  VALUES ('2E000000-0000-4000-8000-000000000002', course_id, other_user_id, 8);
   IF EXISTS (
     SELECT 1 FROM v_course_catalog
     WHERE course_id IN ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003')
@@ -990,7 +1034,7 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ASSERT_FAILED catalog_duration_fanout';
   END IF;
   IF (SELECT learner_count FROM v_course_catalog WHERE course_id = '20000000-0000-4000-8000-000000000001') <> 2
-    OR (SELECT review_count FROM v_course_catalog WHERE course_id = '20000000-0000-4000-8000-000000000001') <> 1 THEN
+    OR (SELECT rating_count FROM v_course_catalog WHERE course_id = '20000000-0000-4000-8000-000000000001') <> 2 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ASSERT_FAILED catalog_counts';
   END IF;
 

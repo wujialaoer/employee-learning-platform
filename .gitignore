@@ -152,6 +152,7 @@ activemq-data/
 # Environments
 .env
 .envrc
+/keys
 .venv
 env/
 venv/
@@ -231,6 +232,10 @@ __marimo__/
 # Local deployment secrets and generated assets
 preparation/.env
 preparation/**/.env
+/演示视频.mp4
+*.mp4
+*.mov
+*.mkv
 preparation/deploy/nginx/tls/*
 !preparation/deploy/nginx/tls/.gitkeep
 preparation/backups/

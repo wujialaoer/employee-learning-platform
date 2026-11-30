@@ -13,17 +13,17 @@
     {
       "username": "admin",
       "roles": ["admin"],
-      "purpose": "审核、上下架、评价处置和全量统计"
+      "purpose": "审核、上下架、评论处置和全量统计"
     },
     {
       "username": "lecturer",
       "roles": ["lecturer"],
-      "purpose": "管理本人课程、回复本人课程评价和查看本人课程统计"
+      "purpose": "管理本人课程、回复本人课程评论和查看本人课程统计"
     },
     {
       "username": "employee",
       "roles": ["employee"],
-      "purpose": "浏览已发布课程、学习、同步进度和评价"
+      "purpose": "浏览已发布课程、学习、同步进度和评论"
     },
     {
       "username": "lecturer2",
@@ -42,7 +42,7 @@
       "owner": "lecturer",
       "status": "PUBLISHED",
       "sensitivity": "NORMAL",
-      "purpose": "两章节学习、完成、重复观看、评价回复和统计对账"
+      "purpose": "两章节学习、完成、重复观看、评论回复和统计对账"
     },
     {
       "id": "30000000-0000-4000-8000-000000000002",
@@ -125,7 +125,7 @@
       ],
       "expected": [
         "普通课程展示处理中、就绪、空或失败状态；生成内容标注 AI 生成内容仅供参考",
-        "敏感课程返回 403 AI_ASSISTANCE_DISABLED，不生成内容、不写 AI 日志"
+        "敏感课程学习辅助返回 200 且 status=DISABLED；P1 实时问答返回 403 AI_ASSISTANCE_DISABLED，不生成内容、不写 AI 日志"
       ]
     },
     {
@@ -157,14 +157,14 @@
     {
       "id": "review",
       "actors": ["employee"],
-      "steps": ["POST /courses/{courseId}/reviews"],
-      "expected": "一人一课一条评价；用户内容按纯文本渲染"
+      "steps": ["PUT /courses/{courseId}/rating", "POST /courses/{courseId}/comments"],
+      "expected": "一人一课一条独立评分；同一用户可发布多条评论，内容按纯文本渲染"
     },
     {
       "id": "reply",
       "actors": ["multi_role", "lecturer"],
-      "steps": ["PUT /management/reviews/{reviewId}/reply"],
-      "expected": "课程所属讲师最多回复一次；不能回复他人课程评价"
+      "steps": ["POST /management/comments/{commentId}/replies"],
+      "expected": "课程所属讲师可对每条评论发布多条回复；不能回复他人课程评论"
     },
     {
       "id": "statistics",
@@ -177,7 +177,7 @@
         "GET /management/statistics/courses/{courseId}/learners"
       ],
       "expected": [
-        "学习人数、学习次数、完成数、有效视频数和公开评价数与底表对账",
+        "学习人数、学习次数、完成数、有效视频数和评分人数与底表对账",
         "讲师仅统计本人课程；管理员查看全量；日期按 Asia/Shanghai 展示",
         "不输出 progressPercent、completionRate 或课程完成百分比"
       ]
@@ -189,14 +189,14 @@
       "steps": [
         "审核列表检查 PENDING_REVIEW",
         "课程列表检查 DRAFT/PENDING_REVIEW/PUBLISHED/REJECTED/OFFLINE",
-        "评价管理检查隐藏、恢复和待回复"
+        "评论管理检查隐藏、恢复和待回复"
       ]
     },
     {
       "actors": ["lecturer"],
       "steps": [
         "检查本人 PUBLISHED/PENDING_REVIEW/REJECTED 课程",
-        "回复 PUBLISHED 课程评价",
+        "回复 PUBLISHED 课程评论",
         "下架课程仅由管理员操作；修改已发布内容必须先下架再重新审核"
       ]
     },
@@ -247,7 +247,7 @@
         "尝试入队敏感课程 ASR/摘要/预置问答任务",
         "尝试直接写 learning_assist_contents、ai_question_logs或敏感 AI media_jobs"
       ],
-      "expected": "API 返回 403 AI_ASSISTANCE_DISABLED；Worker 执行前终止；数据库返回 SENSITIVE_AI_FORBIDDEN"
+      "expected": "学习辅助 API 返回 200 且 status=DISABLED；P1 实时问答 API 返回 403 AI_ASSISTANCE_DISABLED；Worker 执行前终止；数据库返回 SENSITIVE_AI_FORBIDDEN"
     },
     {
       "id": "assist-failure-degradation",

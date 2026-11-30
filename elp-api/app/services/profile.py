@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,6 +28,8 @@ from app.schemas.users import (
 from app.services.auth import build_user_data
 from app.services.permissions import home_path_for_permissions
 from app.services.session import AuthError, CurrentSession
+
+logger = logging.getLogger(__name__)
 
 
 def profile_data(user: User) -> UserProfileData:
@@ -69,13 +73,29 @@ class ProfileService:
         user.display_name = display_name
         user.version += 1
         self.db.commit()
+        logger.info(
+            "profile_updated",
+            extra={
+                "actorId": user.id,
+                "action": "PROFILE_UPDATE",
+                "resourceType": "USER",
+                "resourceId": user.id,
+                "result": "SUCCESS",
+                "version": user.version,
+            },
+        )
         return user
 
 
 def _lock_current_user(db: Session, current: CurrentSession) -> User:
     """Reload the current user with a row lock so the version check and write share a
     transaction; a disabled or concurrently removed account must not write anything."""
-    user = db.scalar(select(User).where(User.id == current.user.id).with_for_update())
+    user = db.scalar(
+        select(User)
+        .where(User.id == current.user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if user is None or user.status != "ENABLED":
         raise AuthError(401, "UNAUTHENTICATED", "Authentication required")
     return user

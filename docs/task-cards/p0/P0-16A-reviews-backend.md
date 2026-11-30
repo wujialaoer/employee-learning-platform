@@ -1,5 +1,7 @@
 # P0-16A 公开评价后端
 
+> 历史任务卡：CR-12 已拆分为独立评分与无限评论；当前实现见 `course_ratings.py`、`ratings.py`、`course_comments.py`、`comments.py` 和 `docs/evidence/cr12-final-report.md`。
+
 | 项目 | 内容 |
 |---|---|
 | 父任务 | P0-16 评价、回复与处置后端 |

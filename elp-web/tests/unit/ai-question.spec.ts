@@ -94,11 +94,6 @@ function drawer(): HTMLElement | null {
   return document.body.querySelector<HTMLElement>('.el-drawer')
 }
 
-function button(scope: ParentNode, text: string): HTMLButtonElement | undefined {
-  return [...scope.querySelectorAll<HTMLButtonElement>('button')]
-    .find((item) => item.textContent?.trim() === text)
-}
-
 async function setQuestion(value: string): Promise<void> {
   await until(() => document.body.querySelector('#ai-question-input') !== null, () => document.body.textContent ?? '')
   const input = document.body.querySelector<HTMLTextAreaElement>('#ai-question-input')
@@ -128,7 +123,7 @@ function courseDetail(courseId: string, sensitivity: 'NORMAL' | 'SENSITIVE', tit
       totalDurationSec: 600,
       learnerCount: 1,
       averageRating: null,
-      reviewCount: 0,
+      ratingCount: 0,
       publishedAt: '2026-11-28T00:00:00Z',
     },
     learning: {
@@ -144,7 +139,7 @@ function courseDetail(courseId: string, sensitivity: 'NORMAL' | 'SENSITIVE', tit
     }],
     quiz: null,
     learningAssist: { status: sensitivity === 'SENSITIVE' ? 'DISABLED' : 'READY' },
-    viewerCapabilities: { canLearn: true, canReview: true, canTakeQuiz: false, canManageCourse: false },
+    viewerCapabilities: { canLearn: true, canRate: true, canComment: true, canReplyComments: true, canTakeQuiz: false, canManageCourse: false },
   }
 }
 
@@ -204,6 +199,15 @@ async function mountLearningPage(courseId: string, sensitivity: 'NORMAL' | 'SENS
 beforeEach(() => {
   mock.reset()
   mock.resetHistory()
+  mock.onGet(/\/courses\/[^/]+\/rating$/).reply(200, ok({
+    summary: {
+      averageRating: null,
+      ratingCount: 0,
+      ratingDistribution: Object.fromEntries(Array.from({ length: 10 }, (_, index) => [String(index + 1), 0])),
+    },
+    myRating: null,
+  }))
+  mock.onGet(/\/courses\/[^/]+\/comments$/).reply(200, ok({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 0 }))
   setCsrfToken('test-csrf-token')
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: new MemoryStorage() })
 })
@@ -239,6 +243,15 @@ describe('AI question API', () => {
 })
 
 describe('AiQuestionDrawer', () => {
+  it('uses a compact non-modal drawer without preset question buttons', async () => {
+    mountDrawer()
+    await until(() => document.body.querySelector('#ai-question-input') !== null, () => document.body.textContent ?? '')
+    expect(document.body.querySelector('.el-overlay')).toBeNull()
+    expect(document.body.querySelector('.ai-suggestions')).toBeNull()
+    expect(document.body.textContent).not.toContain('本章核心概念')
+    expect(drawer()?.style.width).toBe('380px')
+  })
+
   it('shows success, citations and disclaimer while rendering all content as text', async () => {
     const payload = '<img src=x onerror="window.attacked=1">'
     mock.onPost(AI_URL).reply(200, ok({
@@ -284,7 +297,7 @@ describe('AiQuestionDrawer', () => {
     await until(() => document.body.textContent?.includes('正在生成回答') === true, () => document.body.textContent ?? '')
     submitQuestion()
     expect(mock.history.post).toHaveLength(1)
-    expect(button(drawer()!, '正在回答')?.disabled).toBe(true)
+    expect(drawer()?.querySelector<HTMLButtonElement>('.ai-send-button')?.disabled).toBe(true)
     pending.resolve([200, ok(RESULT)])
     await until(() => document.body.querySelector('#ai-question-result') !== null, () => document.body.textContent ?? '')
     expect(document.body.textContent).toContain(RESULT.answer)
@@ -315,8 +328,9 @@ describe('AiQuestionDrawer', () => {
     expect(document.body.querySelector('#ai-question-result')).toBeNull()
     if (code === 'AI_ASSISTANCE_DISABLED') {
       expect(document.body.querySelector<HTMLTextAreaElement>('#ai-question-input')?.disabled).toBe(true)
-      expect(button(drawer()!, 'AI 辅助已禁用')?.disabled).toBe(true)
-      button(drawer()!, '关闭')?.click()
+      expect(drawer()?.querySelector<HTMLButtonElement>('.ai-send-button')?.disabled).toBe(true)
+      expect(drawer()?.querySelector('.ai-send-button')?.getAttribute('aria-label')).toBe('AI 辅助已禁用')
+      drawer()?.querySelector<HTMLButtonElement>('.ai-close-button')?.click()
       await until(() => drawerState.open === false, () => 'drawer did not close')
       root.querySelector<HTMLButtonElement>('.test-open-drawer')?.click()
       await until(() => drawerState.open === true && document.body.querySelector('#ai-question-input') !== null, () => 'drawer did not reopen')
@@ -345,7 +359,7 @@ describe('AiQuestionDrawer', () => {
     await setQuestion('关闭前的问题')
     submitQuestion()
     await until(() => document.body.querySelector('#ai-question-result') !== null, () => document.body.textContent ?? '')
-    button(drawer()!, '关闭')?.click()
+    drawer()?.querySelector<HTMLButtonElement>('.ai-close-button')?.click()
     await until(() => drawerState.open === false, () => 'drawer did not close')
     expect(document.body.querySelector('#ai-question-result')).toBeNull()
     expect(document.body.querySelector<HTMLTextAreaElement>('#ai-question-input')?.value).toBe('')
@@ -393,7 +407,8 @@ describe('CourseLearnView AI entry', () => {
     mock.onGet(`/courses/${courseId}/videos/${courseId}-video-1/progress`).reply(200, ok(videoProgress(courseId)))
     mock.onPost(AI_URL).reply(503, { code: 'AI_SERVICE_UNAVAILABLE', message: 'unavailable', requestId: 'req_503' })
     const root = await mountLearningPage(courseId, 'NORMAL', '普通课程')
-    await until(() => button(root, '实时 AI 问答') !== undefined, () => root.textContent ?? '')
+    await until(() => root.querySelector('.ai-launcher') !== null, () => root.textContent ?? '')
+    expect(root.querySelector('.ai-launcher')?.getAttribute('aria-label')).toBe('打开实时 AI 问答')
     await until(() => mock.history.get.some((request) => request.url.endsWith('/progress')), () => 'progress was not restored')
     const sessionRequestsBeforeAi = mock.history.post.filter((request) => request.url === sessionUrl).length
     expect(root.querySelector('.assist-placeholder')?.textContent).toBe('学习辅助占位')
@@ -401,7 +416,7 @@ describe('CourseLearnView AI entry', () => {
     const videoSource = video.getAttribute('src')
     expect(videoSource).toBe(`/api/v1/courses/${courseId}/videos/${courseId}-video-1/stream`)
 
-    button(root, '实时 AI 问答')?.click()
+    root.querySelector<HTMLButtonElement>('.ai-launcher')?.click()
     await until(() => document.body.querySelector('#ai-question-input') !== null, () => document.body.textContent ?? '')
     await setQuestion('AI 故障不应影响学习')
     submitQuestion()
@@ -417,7 +432,7 @@ describe('CourseLearnView AI entry', () => {
     await router?.push('/courses/course-2/learn')
     await until(() => root.textContent?.includes('敏感课程') === true, () => root.textContent ?? '')
     await until(() => document.body.querySelector('#ai-question-input') === null, () => 'AI drawer remained after course switch')
-    expect(button(root, '实时 AI 问答')).toBeUndefined()
+    expect(root.querySelector('.ai-launcher')).toBeNull()
     expect(document.body.textContent).not.toContain('AI 服务暂时不可用')
     expect(root.querySelector('video')?.getAttribute('src')).toContain('/courses/course-2/videos/course-2-video-1/stream')
   })
@@ -428,7 +443,7 @@ describe('CourseLearnView AI entry', () => {
     mock.onGet('/courses/course-1/videos/course-1-video-1/progress').reply(200, ok(videoProgress('course-1')))
     const root = await mountLearningPage('course-1', 'SENSITIVE', '敏感课程')
     await until(() => root.textContent?.includes('视频一') === true, () => root.textContent ?? '')
-    expect(button(root, '实时 AI 问答')).toBeUndefined()
+    expect(root.querySelector('.ai-launcher')).toBeNull()
     expect(document.body.querySelector('#ai-question-input')).toBeNull()
     expect(mock.history.post.some((request) => request.url.endsWith('/ai/questions'))).toBe(false)
   })

@@ -20,6 +20,7 @@ from app.schemas.course_audit import (
 from app.schemas.course_readiness import (
     CourseReadinessSnapshot,
     ReadinessChapter,
+    ReadinessIssue,
     ReadinessVideo,
 )
 from app.services.course_access import (
@@ -30,7 +31,7 @@ from app.services.course_access import (
     validation_error,
 )
 from app.services.course_readiness import validate_course_readiness
-from app.services.courses import CourseService, run_mapped_write
+from app.services.courses import CourseService, lock_category_row, run_mapped_write
 from app.services.idempotency import (
     replay,
     request_fingerprint,
@@ -262,6 +263,9 @@ def _invalid_transition(course: Course) -> AuthError:
 
 
 def _require_ready(db: Session, course: Course) -> None:
+    # 与分类启停使用同一行锁顺序（课程 -> 分类）。LOCK IN SHARE MODE 是当前读，
+    # 既能看到管理员已提交的停用，又持有共享锁阻止分类在提交/审核完成前被停用。
+    category = lock_category_row(db, course.category_id)
     chapter_rows = (
         db.execute(
             text(
@@ -316,16 +320,33 @@ def _require_ready(db: Session, course: Course) -> None:
         ),
     )
     result = validate_course_readiness(snapshot)
-    if not result.ready:
+    issues = list(result.issues)
+    if category is None:
+        issues.append(
+            ReadinessIssue(
+                code="COURSE_CATEGORY_REQUIRED",
+                message="Course category does not exist",
+                field="categoryId",
+            )
+        )
+    elif not bool(category["enabled"]):
+        issues.append(
+            ReadinessIssue(
+                code="COURSE_CATEGORY_DISABLED",
+                message="Course category is disabled",
+                field="categoryId",
+            )
+        )
+    if not result.ready or issues:
         raise AuthError(
             422,
             "COURSE_NOT_READY",
             "Course does not satisfy review requirements",
             errors=tuple(
                 (_issue_field(issue.field, issue.chapterId, issue.videoId), issue.message)
-                for issue in result.issues
+                for issue in issues
             ),
-            data={"issues": [issue.model_dump(mode="json") for issue in result.issues]},
+            data={"issues": [issue.model_dump(mode="json") for issue in issues]},
         )
 
 

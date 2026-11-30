@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -20,6 +21,11 @@ from tests.test_courses_support import (
     build_application,
     isolated_database,
     isolated_engine,
+    seed_category,
+    seed_course,
+    seed_course_learning_record,
+    seed_video_progress,
+    user_id_of,
 )
 from tests.test_statistics_overview import (
     assert_error,
@@ -93,7 +99,7 @@ def test_course_detail_reuses_overview_metrics_and_distributions(
     assert data["course"]["id"] == seeded["courseA"]
     assert data["metrics"]["learnerCount"] == 2
     assert data["metrics"]["completedVideoCount"] == 1
-    assert data["metrics"]["reviewCount"] == 1
+    assert data["metrics"]["ratingCount"] == 2
     assert len(data["trends"]) == 1
     assert data["trends"][0]["learningSessionCount"] == 3
     assert data["videoStatusDistribution"] == {
@@ -107,6 +113,81 @@ def test_course_detail_reuses_overview_metrics_and_distributions(
         "completedCount": 1,
     }
     assert_no_percentage(data)
+
+
+def test_in_progress_uses_cutoff_state_in_overview_rankings_and_course_list(
+    db: Session, actors: ActorFactory
+) -> None:
+    course = seed_course(
+        db,
+        lecturer_id=user_id_of(db, LECTURER_A),
+        category_id=seed_category(db, name="截止时状态分类"),
+        status="PUBLISHED",
+    )
+    utc_from = datetime(2026, 11, 26, 16, 0)
+    utc_to = datetime(2026, 11, 27, 16, 0)
+    started_at = utc_from - timedelta(days=1)
+    cases = (
+        (EMPLOYEE, "IN_PROGRESS", None, utc_to - timedelta(hours=1)),
+        (
+            LECTURER_A,
+            "COMPLETED",
+            utc_to - timedelta(hours=2),
+            utc_to - timedelta(hours=1),
+        ),
+        (
+            LECTURER_B,
+            "COMPLETED",
+            utc_to + timedelta(hours=1),
+            utc_to + timedelta(hours=2),
+        ),
+    )
+    for username, status, completed_at, last_learned_at in cases:
+        user_id = user_id_of(db, username)
+        if status == "COMPLETED":
+            seed_video_progress(
+                db,
+                user_id=user_id,
+                course_id=course["courseId"],
+                video_id=course["videoId"],
+                status="COMPLETED",
+            )
+        record_id = seed_course_learning_record(db, user_id=user_id, course_id=course["courseId"])
+        db.execute(
+            text(
+                "UPDATE course_learning_records SET status=:status, started_at=:started_at,"
+                " last_learned_at=:last_learned_at, completed_at=:completed_at,"
+                " version=version+1 WHERE id=:id"
+            ),
+            {
+                "id": record_id,
+                "status": status,
+                "started_at": started_at,
+                "last_learned_at": last_learned_at,
+                "completed_at": completed_at,
+            },
+        )
+    db.commit()
+
+    admin = actors.login(ADMIN)
+    params = {"dateFrom": "2026-11-27", "dateTo": "2026-11-27"}
+    overview = admin.client.get("/api/v1/management/statistics/overview", params=params)
+    assert overview.status_code == 200, overview.text
+    overview_data = overview.json()["data"]
+    assert overview_data["metrics"]["inProgressLearnerCount"] == 2
+    assert overview_data["courseRankings"][0]["inProgressLearnerCount"] == 2
+
+    listed = admin.client.get(COURSES_URL, params=params)
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["data"]["items"][0]["inProgressLearnerCount"] == 2
+
+    detail = admin.client.get(f"{COURSES_URL}/{course['courseId']}", params=params)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["data"]["learnerStatusDistribution"] == {
+        "notStartedCount": 0,
+        "inProgressCount": 2,
+        "completedCount": 1,
+    }
 
 
 def test_learners_return_counts_times_and_support_filters(
@@ -124,6 +205,10 @@ def test_learners_return_counts_times_and_support_filters(
     assert by_status["IN_PROGRESS"]["totalVideoCount"] == 1
     assert by_status["COMPLETED"]["completedVideoCount"] == 1
     assert by_status["COMPLETED"]["completedAt"] is not None
+    for item in data["items"]:
+        for field in ("lastLearnedAt", "startedAt", "completedAt"):
+            value = item[field]
+            assert value is None or value.endswith("Z")
     completed = admin.client.get(url, params={"status": "COMPLETED"})
     assert completed.status_code == 200
     assert completed.json()["data"]["total"] == 1

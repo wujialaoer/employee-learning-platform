@@ -42,15 +42,17 @@ watch(form, () => {
  * 取得预登录 CSRF Token 并写入内存。已存在会话时不能调用：
  * 登录后的写请求必须使用会话绑定的 Token，预登录 Token 会破坏已有会话。
  */
-async function ensurePreLoginCsrf(): Promise<void> {
-  if (userStore.isAuthenticated) return
+async function ensurePreLoginCsrf(): Promise<boolean> {
+  if (userStore.isAuthenticated) return true
   try {
     await fetchCsrfToken(userStore)
+    return true
   } catch (error) {
     const display = describeAuthError(error)
     failureCode.value = display.code
     failureMessage.value = display.message
     statusText.value = '安全校验令牌获取失败，暂时无法提交登录，请稍后重试。'
+    return false
   }
 }
 
@@ -97,7 +99,8 @@ async function submit(): Promise<void> {
   failureCode.value = ''
   statusText.value = '正在登录，请稍候……'
   try {
-    await ensurePreLoginCsrf()
+    const csrfReady = await ensurePreLoginCsrf()
+    if (!csrfReady) return
     const result = await login({ username: form.username, password: form.password }, userStore)
     statusText.value = '登录成功，正在进入目标页面。'
     emit('success', result)
@@ -108,8 +111,10 @@ async function submit(): Promise<void> {
     applyServerFieldError(display.field, display.message)
     if (isCsrfFailure(error)) {
       // CSRF 失效只刷新内存令牌并提示用户重新提交，登录写请求不自动重放。
-      await ensurePreLoginCsrf()
-      statusText.value = '安全校验已刷新，请确认账号和密码后重新提交登录。'
+      const refreshed = await ensurePreLoginCsrf()
+      statusText.value = refreshed
+        ? '安全校验已刷新，请确认账号和密码后重新提交登录。'
+        : '安全校验令牌刷新失败，请稍后重试。'
     } else {
       statusText.value = '登录失败，请根据提示调整后重新提交。'
     }
@@ -121,8 +126,8 @@ async function submit(): Promise<void> {
 
 <template>
   <section class="auth-form" aria-labelledby="login-form-title">
-    <h2 id="login-form-title">账号登录</h2>
-    <p class="form-hint">使用企业分配的账号登录，平台不提供注册或自助找回密码。</p>
+    <h2 id="login-form-title" class="sr-only">账号登录</h2>
+    <p class="form-hint">使用企业分配的账号登录</p>
 
     <p class="form-status" role="status" aria-live="polite">{{ statusText }}</p>
 
@@ -195,58 +200,86 @@ async function submit(): Promise<void> {
 <style scoped>
 .auth-form {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 
 .form-hint {
   margin: 0;
-  color: #6b7280;
-  font-size: 14px;
+  color: var(--elp-muted, #64748b);
+  font-size: 13px;
 }
 
 .form-status {
   margin: 0;
-  min-height: 22px;
-  color: #374151;
-  font-size: 14px;
+  min-height: 20px;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .form-error {
   margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fca5a5;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
   background: #fef2f2;
   color: #b91c1c;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .error-code {
-  color: #6b7280;
+  color: #64748b;
 }
 
 .login-fields :deep(.el-form-item) {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
+}
+
+.login-fields :deep(.el-form-item__label) {
+  height: auto;
+  margin-bottom: 7px;
+  line-height: 1.5;
+}
+
+.login-fields :deep(.el-input__wrapper) {
+  min-height: 46px;
+  padding: 1px 13px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.login-fields :deep(.el-input__inner) {
+  font-size: 14px;
+}
+
+.login-fields :deep(.el-button--primary) {
+  height: 46px;
+  border-radius: 12px;
+  font-size: 15px;
+  letter-spacing: 0.08em;
 }
 
 .field-label {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px;
-  font-weight: 600;
+  gap: 5px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .field-hint {
-  color: #6b7280;
-  font-size: 12px;
+  color: #94a3b8;
+  font-size: 11px;
   font-weight: 400;
 }
 
 .password-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
 }
 
@@ -256,6 +289,8 @@ async function submit(): Promise<void> {
 
 .password-toggle {
   flex: 0 0 auto;
-  white-space: nowrap;
+  height: 32px;
+  padding: 0 4px;
+  font-size: 12px;
 }
 </style>

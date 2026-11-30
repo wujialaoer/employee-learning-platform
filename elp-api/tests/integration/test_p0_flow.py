@@ -170,25 +170,34 @@ def test_five_account_core_flow_with_real_media(
         assert duplicate == saved
         print("flow: private Range stream, learning session and idempotent progress passed")
 
-        review = response_data(
+        rating = response_data(
+            employee.client.put(
+                f"/api/v1/courses/{course_id}/rating",
+                json={"rating": 10},
+                headers=employee.headers(),
+            )
+        )
+        assert rating["myRating"] == 10
+        comment = response_data(
             employee.client.post(
-                f"/api/v1/courses/{course_id}/reviews",
-                json={"rating": 5, "content": "真实闭环评价"},
+                f"/api/v1/courses/{course_id}/comments",
+                json={"content": "真实闭环评论"},
                 headers=employee.headers(),
             ),
             201,
         )
         reply = response_data(
-            lecturer.client.put(
-                f"/api/v1/management/reviews/{review['id']}/reply",
-                json={"content": "感谢反馈", "version": 0},
+            lecturer.client.post(
+                f"/api/v1/management/comments/{comment['id']}/replies",
+                json={"content": "感谢反馈"},
                 headers=lecturer.headers(),
-            )
+            ),
+            201,
         )
         assert reply["content"] == "感谢反馈"
         hidden = response_data(
             admin.client.post(
-                f"/api/v1/admin/reviews/{review['id']}/moderation",
+                f"/api/v1/admin/comments/{comment['id']}/moderation",
                 json={"action": "HIDE", "reason": "审核演示", "version": 0},
                 headers=admin.headers({"Idempotency-Key": str(uuid4())}),
             )
@@ -196,7 +205,7 @@ def test_five_account_core_flow_with_real_media(
         assert hidden["moderationStatus"] == "HIDDEN"
         restored = response_data(
             admin.client.post(
-                f"/api/v1/admin/reviews/{review['id']}/moderation",
+                f"/api/v1/admin/comments/{comment['id']}/moderation",
                 json={"action": "RESTORE", "reason": "恢复演示", "version": 1},
                 headers=admin.headers({"Idempotency-Key": str(uuid4())}),
             )
@@ -207,8 +216,10 @@ def test_five_account_core_flow_with_real_media(
         )
         assert overview["metrics"]["learnerCount"] >= 1
         assert overview["metrics"]["completedVideoCount"] >= 0
-        assert overview["metrics"]["reviewCount"] >= 1
-        print("flow: review, lecturer reply, moderation and statistics reconciliation passed")
+        assert overview["metrics"]["ratingCount"] >= 1
+        print(
+            "flow: rating, comment, lecturer reply, moderation and statistics reconciliation passed"
+        )
 
         seeded_assist = employee.client.get(
             f"/api/v1/courses/{COURSE_PUBLISHED}/learning-assist", headers=employee.headers()

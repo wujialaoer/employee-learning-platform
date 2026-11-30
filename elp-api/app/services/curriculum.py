@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.db.session import is_transient_db_error
 from app.models.chapter import CourseChapter
 from app.models.course import Course
 from app.models.video import Video
@@ -149,6 +150,37 @@ class CurriculumService:
         if self.db.scalar(stmt) is not None:
             raise validation_error("sortOrder", "Sort order already exists")
 
+    def _clear_cover_source(
+        self,
+        course: Course,
+        *,
+        chapter_id: str | None = None,
+        video_id: str | None = None,
+    ) -> bool:
+        """停用封面源所在章节/视频时，同事务解除旧派生封面引用。
+
+        数据库要求 ``source_video_id`` 始终指向启用且 READY 的视频。若先 flush 停用操作，
+        章节/视频触发器递增课程版本时会连带触发封面源校验并返回 ``COVER_SOURCE_NOT_READY``。
+        因此在 flush 前先回退为 ``PLACEHOLDER``，随后由既有刷新任务选择新的有效来源。
+        """
+        if course.source_video_id is None:
+            return False
+        stmt = (
+            select(Video.id)
+            .join(CourseChapter, CourseChapter.id == Video.chapter_id)
+            .where(Video.id == course.source_video_id)
+        )
+        if chapter_id is not None:
+            stmt = stmt.where(CourseChapter.id == chapter_id)
+        if video_id is not None:
+            stmt = stmt.where(Video.id == video_id)
+        if self.db.scalar(stmt) is None:
+            return False
+        course.source_video_id = None
+        course.cover_object_key = None
+        course.cover_status = "PLACEHOLDER"
+        return True
+
     def create_chapter(
         self,
         current: CurrentSession,
@@ -156,35 +188,41 @@ class CurriculumService:
         payload: CreateChapterRequest,
         request_id: str,
     ) -> ChapterMutationData:
-        course, _ = self._editable_course(current, course_id)
-        self._ensure_chapter_sort_free(course_id, payload.sortOrder)
-        chapter = CourseChapter(
-            course_id=course_id,
-            title=payload.title,
-            sort_order=payload.sortOrder,
-            enabled=payload.enabled,
-            version=0,
-        )
-        try:
-            self.db.add(chapter)
-            self.db.flush()
-            self.db.refresh(course)
-            write_operation_log(
-                self.db,
-                operator_id=current.user.id,
-                action="CHAPTER_CREATE",
-                target_type="chapter",
-                target_id=chapter.id,
-                detail={"courseId": course_id, "sortOrder": chapter.sort_order},
-                request_id=request_id,
-            )
-            self.db.commit()
-        except DBAPIError as exc:
-            self.db.rollback()
-            raise _mapped_or_original(exc) from exc
-        return ChapterMutationData(
-            chapter=_chapter_data(chapter), courseVersion=int(course.version)
-        )
+        attempt = 0
+        while True:
+            try:
+                course, _ = self._editable_course(current, course_id)
+                self._ensure_chapter_sort_free(course_id, payload.sortOrder)
+                chapter = CourseChapter(
+                    course_id=course_id,
+                    title=payload.title,
+                    sort_order=payload.sortOrder,
+                    enabled=payload.enabled,
+                    version=0,
+                )
+                self.db.add(chapter)
+                self.db.flush()
+                self.db.refresh(course)
+                schedule_refresh_jobs(self.db, course_id)
+                write_operation_log(
+                    self.db,
+                    operator_id=current.user.id,
+                    action="CHAPTER_CREATE",
+                    target_type="chapter",
+                    target_id=chapter.id,
+                    detail={"courseId": course_id, "sortOrder": chapter.sort_order},
+                    request_id=request_id,
+                )
+                self.db.commit()
+                return ChapterMutationData(
+                    chapter=_chapter_data(chapter), courseVersion=int(course.version)
+                )
+            except DBAPIError as exc:
+                self.db.rollback()
+                if is_transient_db_error(exc) and attempt < 2:
+                    attempt += 1
+                    continue
+                raise _mapped_or_original(exc) from exc
 
     def update_chapter(
         self,
@@ -194,81 +232,95 @@ class CurriculumService:
         payload: UpdateChapterRequest,
         request_id: str,
     ) -> ChapterMutationData:
-        course, _ = self._editable_course(current, course_id)
-        chapter = self._chapter(course_id, chapter_id, for_update=True)
-        if payload.version != int(chapter.version):
-            raise _version_conflict(int(chapter.version), int(course.version))
+        attempt = 0
+        while True:
+            try:
+                course, _ = self._editable_course(current, course_id)
+                chapter = self._chapter(course_id, chapter_id, for_update=True)
+                if payload.version != int(chapter.version):
+                    raise _version_conflict(int(chapter.version), int(course.version))
 
-        next_title = chapter.title if payload.title is None else payload.title
-        next_sort = chapter.sort_order if payload.sortOrder is None else payload.sortOrder
-        next_enabled = chapter.enabled if payload.enabled is None else payload.enabled
-        changed = (
-            next_title != chapter.title
-            or next_sort != chapter.sort_order
-            or next_enabled != chapter.enabled
-        )
-        if not changed:
-            self.db.refresh(course)
-            self.db.commit()
-            return ChapterMutationData(
-            chapter=_chapter_data(chapter), courseVersion=int(course.version)
-        )
+                next_title = chapter.title if payload.title is None else payload.title
+                next_sort = chapter.sort_order if payload.sortOrder is None else payload.sortOrder
+                next_enabled = chapter.enabled if payload.enabled is None else payload.enabled
+                changed = (
+                    next_title != chapter.title
+                    or next_sort != chapter.sort_order
+                    or next_enabled != chapter.enabled
+                )
+                if not changed:
+                    self.db.refresh(course)
+                    self.db.commit()
+                    return ChapterMutationData(
+                        chapter=_chapter_data(chapter), courseVersion=int(course.version)
+                    )
 
-        sort_changed = next_sort != chapter.sort_order
-        enabled_changed = next_enabled != chapter.enabled
-        self._ensure_chapter_sort_free(course_id, next_sort, excluding=chapter.id)
-        chapter.title = next_title
-        chapter.sort_order = next_sort
-        chapter.enabled = next_enabled
-        chapter.version = int(chapter.version) + 1
-        try:
-            self.db.flush()
-            self.db.refresh(course)
-            if sort_changed or enabled_changed:
+                enabled_changed = next_enabled != chapter.enabled
+                cover_source_cleared = (
+                    enabled_changed
+                    and not next_enabled
+                    and self._clear_cover_source(course, chapter_id=chapter.id)
+                )
+                self._ensure_chapter_sort_free(course_id, next_sort, excluding=chapter.id)
+                chapter.title = next_title
+                chapter.sort_order = next_sort
+                chapter.enabled = next_enabled
+                chapter.version = int(chapter.version) + 1
+                self.db.flush()
+                self.db.refresh(course)
                 schedule_refresh_jobs(self.db, course_id)
-            write_operation_log(
-                self.db,
-                operator_id=current.user.id,
-                action="CHAPTER_UPDATE",
-                target_type="chapter",
-                target_id=chapter.id,
-                detail={
-                    "courseId": course_id,
-                    "version": int(chapter.version),
-                    "sortOrder": next_sort,
-                    "enabled": next_enabled,
-                },
-                request_id=request_id,
-            )
-            self.db.commit()
-        except DBAPIError as exc:
-            self.db.rollback()
-            raise _mapped_or_original(exc) from exc
-        return ChapterMutationData(
-            chapter=_chapter_data(chapter), courseVersion=int(course.version)
-        )
+                write_operation_log(
+                    self.db,
+                    operator_id=current.user.id,
+                    action="CHAPTER_UPDATE",
+                    target_type="chapter",
+                    target_id=chapter.id,
+                    detail={
+                        "courseId": course_id,
+                        "version": int(chapter.version),
+                        "sortOrder": next_sort,
+                        "enabled": next_enabled,
+                        "coverSourceCleared": cover_source_cleared,
+                    },
+                    request_id=request_id,
+                )
+                self.db.commit()
+                return ChapterMutationData(
+                    chapter=_chapter_data(chapter), courseVersion=int(course.version)
+                )
+            except DBAPIError as exc:
+                self.db.rollback()
+                if is_transient_db_error(exc) and attempt < 2:
+                    attempt += 1
+                    continue
+                raise _mapped_or_original(exc) from exc
 
     def delete_chapter(
         self, current: CurrentSession, course_id: str, chapter_id: str, request_id: str
     ) -> CurriculumDeleteData:
-        course, _ = self._editable_course(current, course_id)
-        self._chapter(course_id, chapter_id, for_update=True)
-        try:
-            cleanup_chapter(
-                self.db,
-                course_id=course_id,
-                chapter_id=chapter_id,
-                operator_id=current.user.id,
-                request_id=request_id,
-            )
-            self.db.flush()
-            self.db.refresh(course)
-            schedule_refresh_jobs(self.db, course_id)
-            self.db.commit()
-        except DBAPIError as exc:
-            self.db.rollback()
-            raise _mapped_or_original(exc) from exc
-        return CurriculumDeleteData(courseVersion=int(course.version))
+        attempt = 0
+        while True:
+            try:
+                course, _ = self._editable_course(current, course_id)
+                self._chapter(course_id, chapter_id, for_update=True)
+                cleanup_chapter(
+                    self.db,
+                    course_id=course_id,
+                    chapter_id=chapter_id,
+                    operator_id=current.user.id,
+                    request_id=request_id,
+                )
+                self.db.flush()
+                self.db.refresh(course)
+                schedule_refresh_jobs(self.db, course_id)
+                self.db.commit()
+                return CurriculumDeleteData(courseVersion=int(course.version))
+            except DBAPIError as exc:
+                self.db.rollback()
+                if is_transient_db_error(exc) and attempt < 2:
+                    attempt += 1
+                    continue
+                raise _mapped_or_original(exc) from exc
 
     def get_video(self, current: CurrentSession, course_id: str, video_id: str) -> VideoData:
         access = resolve_access(current)
@@ -283,75 +335,93 @@ class CurriculumService:
         payload: UpdateVideoRequest,
         request_id: str,
     ) -> VideoMutationData:
-        course, _ = self._editable_course(current, course_id)
-        video = self._video(course_id, video_id, for_update=True)
-        if payload.version != int(video.version):
-            raise _version_conflict(int(video.version), int(course.version))
+        attempt = 0
+        while True:
+            try:
+                course, _ = self._editable_course(current, course_id)
+                video = self._video(course_id, video_id, for_update=True)
+                if payload.version != int(video.version):
+                    raise _version_conflict(int(video.version), int(course.version))
 
-        next_title = video.title if payload.title is None else payload.title
-        next_sort = video.sort_order if payload.sortOrder is None else payload.sortOrder
-        next_enabled = video.enabled if payload.enabled is None else payload.enabled
-        changed = (
-            next_title != video.title
-            or next_sort != video.sort_order
-            or next_enabled != video.enabled
-        )
-        if not changed:
-            self.db.refresh(course)
-            self.db.commit()
-            return VideoMutationData(video=_video_data(video), courseVersion=int(course.version))
+                next_title = video.title if payload.title is None else payload.title
+                next_sort = video.sort_order if payload.sortOrder is None else payload.sortOrder
+                next_enabled = video.enabled if payload.enabled is None else payload.enabled
+                changed = (
+                    next_title != video.title
+                    or next_sort != video.sort_order
+                    or next_enabled != video.enabled
+                )
+                if not changed:
+                    self.db.refresh(course)
+                    self.db.commit()
+                    return VideoMutationData(
+                        video=_video_data(video), courseVersion=int(course.version)
+                    )
 
-        sort_changed = next_sort != video.sort_order
-        enabled_changed = next_enabled != video.enabled
-        self._ensure_video_sort_free(video.chapter_id, next_sort, excluding=video.id)
-        video.title = next_title
-        video.sort_order = next_sort
-        video.enabled = next_enabled
-        video.version = int(video.version) + 1
-        try:
-            self.db.flush()
-            self.db.refresh(course)
-            if sort_changed or enabled_changed:
+                enabled_changed = next_enabled != video.enabled
+                cover_source_cleared = (
+                    enabled_changed
+                    and not next_enabled
+                    and self._clear_cover_source(course, video_id=video.id)
+                )
+                self._ensure_video_sort_free(video.chapter_id, next_sort, excluding=video.id)
+                video.title = next_title
+                video.sort_order = next_sort
+                video.enabled = next_enabled
+                video.version = int(video.version) + 1
+                self.db.flush()
+                self.db.refresh(course)
                 schedule_refresh_jobs(self.db, course_id)
-            write_operation_log(
-                self.db,
-                operator_id=current.user.id,
-                action="VIDEO_UPDATE",
-                target_type="video",
-                target_id=video.id,
-                detail={
-                    "courseId": course_id,
-                    "version": int(video.version),
-                    "sortOrder": next_sort,
-                    "enabled": next_enabled,
-                },
-                request_id=request_id,
-            )
-            self.db.commit()
-        except DBAPIError as exc:
-            self.db.rollback()
-            raise _mapped_or_original(exc) from exc
-        return VideoMutationData(video=_video_data(video), courseVersion=int(course.version))
+                write_operation_log(
+                    self.db,
+                    operator_id=current.user.id,
+                    action="VIDEO_UPDATE",
+                    target_type="video",
+                    target_id=video.id,
+                    detail={
+                        "courseId": course_id,
+                        "version": int(video.version),
+                        "sortOrder": next_sort,
+                        "enabled": next_enabled,
+                        "coverSourceCleared": cover_source_cleared,
+                    },
+                    request_id=request_id,
+                )
+                self.db.commit()
+                return VideoMutationData(
+                    video=_video_data(video), courseVersion=int(course.version)
+                )
+            except DBAPIError as exc:
+                self.db.rollback()
+                if is_transient_db_error(exc) and attempt < 2:
+                    attempt += 1
+                    continue
+                raise _mapped_or_original(exc) from exc
 
     def delete_video(
         self, current: CurrentSession, course_id: str, video_id: str, request_id: str
     ) -> CurriculumDeleteData:
-        course, _ = self._editable_course(current, course_id)
-        video = self._video(course_id, video_id, for_update=True)
-        try:
-            cleanup_video(
-                self.db,
-                course_id=course_id,
-                video_id=video.id,
-                object_key=video.object_key,
-                operator_id=current.user.id,
-                request_id=request_id,
-            )
-            self.db.flush()
-            self.db.refresh(course)
-            schedule_refresh_jobs(self.db, course_id)
-            self.db.commit()
-        except DBAPIError as exc:
-            self.db.rollback()
-            raise _mapped_or_original(exc) from exc
-        return CurriculumDeleteData(courseVersion=int(course.version))
+        attempt = 0
+        while True:
+            try:
+                course, _ = self._editable_course(current, course_id)
+                video = self._video(course_id, video_id, for_update=True)
+                cleanup_video(
+                    self.db,
+                    course_id=course_id,
+                    video_id=video.id,
+                    object_key=video.object_key,
+                    operator_id=current.user.id,
+                    request_id=request_id,
+                )
+                self.db.flush()
+                self.db.refresh(course)
+                schedule_refresh_jobs(self.db, course_id)
+                self.db.commit()
+                return CurriculumDeleteData(courseVersion=int(course.version))
+            except DBAPIError as exc:
+                self.db.rollback()
+                if is_transient_db_error(exc) and attempt < 2:
+                    attempt += 1
+                    continue
+                raise _mapped_or_original(exc) from exc

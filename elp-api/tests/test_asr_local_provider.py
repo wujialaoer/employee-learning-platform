@@ -61,6 +61,35 @@ def test_local_provider_uses_ffmpeg_wav_and_returns_text(
     ]
 
 
+def test_local_provider_returns_timestamped_segments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"audio")
+
+    def transcribe(_file: str, **_kwargs: Any) -> dict[str, Any]:
+        return {
+            "text": "第一句。第二句。",
+            "segments": [
+                {"text": "第一句。", "start": 0.125, "end": 1.5},
+                {"text": "第二句。", "start": 1.5, "end": 3},
+            ],
+        }
+
+    monkeypatch.setattr(asr.sys, "platform", "darwin")
+    monkeypatch.setattr(asr.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(
+        asr.importlib,
+        "import_module",
+        lambda name: SimpleNamespace(transcribe=transcribe) if name == "mlx_whisper" else None,
+    )
+
+    assert asr.transcribe_audio_segments(audio, local_settings(tmp_path)) == [
+        asr.TranscriptSegment("第一句。", 0.125, 1.5),
+        asr.TranscriptSegment("第二句。", 1.5, 3.0),
+    ]
+
+
 def test_local_provider_downloads_model_once_and_supports_auto_language(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

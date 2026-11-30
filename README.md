@@ -14,7 +14,7 @@
 | 对象存储 | MinIO 私有 Bucket，浏览器签名 POST 直传，视频经 API Range 流 |
 | 部署 | Nginx + Podman Compose |
 | 认证 | 服务端 Session + 全链路 CSRF，不使用 JWT 作为业务认证 |
-| 业务基线 | 26 张业务表、250 个字段、52 个命名触发器、6 个视图；`alembic_version` 为迁移元数据表，不计入业务数量 |
+| 业务基线 | 26 张业务表、248 个字段、52 个命名触发器、6 个视图；Alembic head `0006_rating_ten_and_self_reply`；`alembic_version` 为迁移元数据表，不计入业务数量 |
 
 ## 当前实现范围
 
@@ -28,7 +28,7 @@
 - Vue 3 基础布局、路由守卫、Pinia 内存会话、Axios 统一客户端、Element Plus 基础页面。
 - Vitest 前端路由、API 客户端与业务组件测试、类型检查与生产构建。
 
-已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、评价、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 453 项（含真实服务集成）、前端 304 项回归，仍受人工浏览器、Edge、读屏和缩放验收约束。
+已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、十分制一次性独立评分、无限评论/多条讲师或作者回复、评论处置、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 525 项（2 项跳过）、前端 368 项回归、15 项真实五角色闭环、84 例接口矩阵（80 个唯一 OpenAPI 操作，84 通过/0 跳过）和 30/30 路由矩阵，仍受人工浏览器、Edge、读屏和缩放验收约束。
 
 ## 目录结构
 
@@ -51,6 +51,9 @@ employee-learning-platform/
 │   │       ├── 0001_baseline.py
 │   │       ├── 0002_curriculum_freeze.py
 │   │       ├── 0003_media_job_terminal_slots.py
+│   │       ├── 0004_course_readiness_scope.py
+│   │       ├── 0005_split_ratings_comments.py
+│   │       ├── 0006_rating_ten_and_self_reply.py
 │   │       └── __init__.py
 │   ├── app/
 │   │   ├── __init__.py
@@ -159,6 +162,8 @@ ASR_ENABLED=true ASR_PROVIDER=local ASR_LANGUAGE=zh \
 
 需先配置可用的 `DATABASE_URL` 与 MinIO，并另行启动 API。Worker 在视频 `READY` 后异步执行 FFmpeg 16kHz 单声道 WAV 提取、ModelScope/MLX Whisper 识别和 `derived/` 文本写入。`ASR_LOCAL_MODEL_DIR` 为空时自动下载缓存模型，`ASR_LANGUAGE=auto` 自动识别语言。`local-asr` 是可选扩展，API/Worker 镜像默认不安装 MLX/ModelScope，避免拖入 PyTorch/CUDA；Linux/GPU 环境若需本地推理，建议后续接入 `faster-whisper` 或 `whisper.cpp`，当前本地 provider 仅支持 Apple Silicon。
 
+使用 Podman 一键栈时，Linux 容器不能运行 MLX；本机验收采用宿主原生 Worker 连接同一套 MariaDB/MinIO，容器 Worker 保持停止。部署到 Linux 时应改用远程 ASR 或后续接入 `faster-whisper`/`whisper.cpp`，不要同时启动两个 Worker 消费同一队列。
+
 健康检查：
 
 ```bash
@@ -227,7 +232,7 @@ MariaDB、MinIO 控制台和 Worker 不直接暴露公网。本地开发可复�
 
 ## 范围与文档
 
-- P0：十周核心闭环与学习辅助（元数据、自动封面、转音频、ASR、摘要、预置问答），当前处于 W2；认证后端与演示脚本已验收，登录/改密前端和权限/个人资料后端实施中。
+- P0：十周核心闭环与学习辅助（元数据、自动封面、转音频、ASR、摘要、预置问答），W1～W15 已实现并完成自动化与真实服务验收；当前继续执行 UI 一致性、十轮代码审查和最终人工浏览器补证。
 - P1：P0 验收后四周增强（实时 AI 问答、选做测验、用户与账号管理、统计明细）。
 - P2：不纳入当前开发范围。
 - 业务硬契约与工程规范见 [AGENTS.md](AGENTS.md)。

@@ -44,7 +44,8 @@ class LearningSummary(BaseModel):
 class LearnerCapabilities(BaseModel):
     canLearn: bool
     canViewDetail: bool
-    canReview: bool
+    canRate: bool
+    canComment: bool
     canTakeQuiz: bool = False
 
 
@@ -60,7 +61,7 @@ class CourseCatalogItem(BaseModel):
     totalDurationSec: int
     learnerCount: int
     averageRating: float | None
-    reviewCount: int
+    ratingCount: int
     quizEnabled: bool = False
     learning: LearningSummary
     learningAssist: LearningAssistData
@@ -104,7 +105,7 @@ class CourseDetailHeader(BaseModel):
     totalDurationSec: int
     learnerCount: int
     averageRating: float | None
-    reviewCount: int
+    ratingCount: int
     publishedAt: str
 
 
@@ -126,15 +127,24 @@ class CourseChapterDirectoryItem(BaseModel):
 
 class ViewerCapabilities(BaseModel):
     canLearn: bool
-    canReview: bool
+    canRate: bool
+    canComment: bool
+    canReplyComments: bool = False
     canTakeQuiz: bool = False
     canManageCourse: bool
+
+
+class CourseQuizSummary(BaseModel):
+    enabled: bool
+    title: str
+    questionCount: int
+    totalScore: int
 
 
 class CourseDetailData(BaseModel):
     course: CourseDetailHeader
     learning: LearningSummary
     chapters: list[CourseChapterDirectoryItem]
-    quiz: None = None
+    quiz: CourseQuizSummary | None = None
     learningAssist: LearningAssistData
     viewerCapabilities: ViewerCapabilities

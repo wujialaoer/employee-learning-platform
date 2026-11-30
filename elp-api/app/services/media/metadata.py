@@ -14,7 +14,7 @@ from app.core.config import Settings
 from app.models.media_job import MediaJob
 from app.services.media.ffmpeg import MediaMetadataError, download_object, probe_video
 from app.services.media_cleanup import schedule_refresh_jobs, write_operation_log
-from app.services.media_queue import complete_job, fail_job
+from app.services.media_queue import claimed_attempt, complete_job, fail_job
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +28,7 @@ def _video_context(db: Session, job: MediaJob) -> tuple[str, str, str, str] | No
         ),
         {"video_id": job.video_id},
     ).first()
-    return None if row is None else (
-        str(row[0]), str(row[1]), str(row[2]), str(row[3])
-    )
+    return None if row is None else (str(row[0]), str(row[1]), str(row[2]), str(row[3]))
 
 
 def _mark_failed(db: Session, video_id: str, reason: str) -> None:
@@ -43,14 +41,18 @@ def _mark_failed(db: Session, video_id: str, reason: str) -> None:
         {"video_id": video_id, "reason": reason},
     )
     if getattr(result, "rowcount", 0):
-        retained = db.execute(
-            text(
-                "SELECT v.object_key, v.size_bytes, c.lecturer_id FROM videos v"
-                " JOIN course_chapters ch ON ch.id = v.chapter_id"
-                " JOIN courses c ON c.id = ch.course_id WHERE v.id = :video_id"
-            ),
-            {"video_id": video_id},
-        ).mappings().one()
+        retained = (
+            db.execute(
+                text(
+                    "SELECT v.object_key, v.size_bytes, c.lecturer_id FROM videos v"
+                    " JOIN course_chapters ch ON ch.id = v.chapter_id"
+                    " JOIN courses c ON c.id = ch.course_id WHERE v.id = :video_id"
+                ),
+                {"video_id": video_id},
+            )
+            .mappings()
+            .one()
+        )
         write_operation_log(
             db,
             operator_id=str(retained["lecturer_id"]),
@@ -66,13 +68,58 @@ def _mark_failed(db: Session, video_id: str, reason: str) -> None:
             },
             request_id="worker-video-metadata-failure",
         )
+
+
+def _fail_metadata_job(
+    db: Session,
+    job: MediaJob,
+    *,
+    course_id: str,
+    video_id: str,
+    reason: str,
+    permanent: bool,
+) -> None:
+    """Lock C→J→V and commit video failure plus job transition atomically."""
+    attempt = claimed_attempt(job)
+    db.execute(
+        text("SELECT id FROM courses WHERE id = :course_id FOR UPDATE"),
+        {"course_id": course_id},
+    )
+    job_row = db.execute(
+        text("SELECT status, attempt_count FROM media_jobs WHERE id = :job_id FOR UPDATE"),
+        {"job_id": job.id},
+    ).one_or_none()
+    if job_row is None or str(job_row[0]) != "RUNNING" or int(job_row[1]) != attempt:
+        db.rollback()
+        return
+    video_status = db.execute(
+        text("SELECT status FROM videos WHERE id = :video_id FOR UPDATE"),
+        {"video_id": video_id},
+    ).scalar_one_or_none()
+    if video_status is None:
+        db.rollback()
+        return
+    if video_status == "READY":
+        complete_job(db, job.id, attempt_count=attempt, commit=False)
+        db.commit()
+        return
+    _mark_failed(db, video_id, reason)
+    fail_job(
+        db,
+        job.id,
+        reason,
+        permanent=permanent,
+        attempt_count=attempt,
+        commit=False,
+    )
     db.commit()
 
 
 def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None:
     try:
         db.refresh(job)
-        if job.status != "RUNNING":
+        attempt = claimed_attempt(job)
+        if job.status != "RUNNING" or int(job.attempt_count) != attempt:
             return
     except InvalidRequestError:
         # 任务行在领取后被并发删除（讲师删除视频触发清理），幂等退出而非崩溃。
@@ -80,15 +127,21 @@ def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None
         return
     context = _video_context(db, job)
     if context is None:
-        fail_job(db, job.id, "VIDEO_NOT_FOUND", permanent=True)
+        fail_job(db, job.id, "VIDEO_NOT_FOUND", permanent=True, attempt_count=attempt)
         return
     video_id, status, object_key, course_id = context
     if status == "READY":
         schedule_refresh_jobs(db, course_id)
-        complete_job(db, job.id)
+        complete_job(db, job.id, attempt_count=attempt)
         return
     if status != "PROCESSING":
-        fail_job(db, job.id, "VIDEO_NOT_PROCESSING", permanent=True)
+        fail_job(
+            db,
+            job.id,
+            "VIDEO_NOT_PROCESSING",
+            permanent=True,
+            attempt_count=attempt,
+        )
         return
 
     # 阶段一（无锁）：下载与 ffprobe 是长耗时操作，不得在持有课程行锁时执行。
@@ -106,12 +159,14 @@ def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None
         logger.exception("video_metadata_failed", extra={"videoId": video_id, "jobId": job.id})
         db.rollback()
         reason = str(exc) if isinstance(exc, MediaMetadataError) else "MEDIA_PROCESSING_FAILED"
-        current = db.execute(
-            text("SELECT status FROM videos WHERE id = :video_id"), {"video_id": video_id}
-        ).scalar_one_or_none()
-        if current != "READY":
-            _mark_failed(db, video_id, reason)
-        fail_job(db, job.id, reason, permanent=isinstance(exc, MediaMetadataError))
+        _fail_metadata_job(
+            db,
+            job,
+            course_id=course_id,
+            video_id=video_id,
+            reason=reason,
+            permanent=isinstance(exc, MediaMetadataError),
+        )
         return
     finally:
         if temporary is not None:
@@ -125,10 +180,10 @@ def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None
             {"course_id": course_id},
         )
         locked_job = db.execute(
-            text("SELECT status FROM media_jobs WHERE id = :job_id FOR UPDATE"),
+            text("SELECT status, attempt_count FROM media_jobs WHERE id = :job_id FOR UPDATE"),
             {"job_id": job.id},
-        ).scalar_one_or_none()
-        if locked_job is None or locked_job != "RUNNING":
+        ).one_or_none()
+        if locked_job is None or str(locked_job[0]) != "RUNNING" or int(locked_job[1]) != attempt:
             db.rollback()
             return
         video_status = db.execute(
@@ -152,10 +207,17 @@ def process_metadata_job(db: Session, settings: Settings, job: MediaJob) -> None
             },
         )
         schedule_refresh_jobs(db, course_id)
-        complete_job(db, job.id)
+        complete_job(db, job.id, attempt_count=attempt)
     except Exception:
         logger.exception(
             "video_metadata_commit_failed", extra={"videoId": video_id, "jobId": job.id}
         )
         db.rollback()
-        fail_job(db, job.id, "MEDIA_COMMIT_FAILED")
+        _fail_metadata_job(
+            db,
+            job,
+            course_id=course_id,
+            video_id=video_id,
+            reason="MEDIA_COMMIT_FAILED",
+            permanent=False,
+        )

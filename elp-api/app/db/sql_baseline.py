@@ -21,6 +21,10 @@ TRIGGER_STATEMENT = re.compile(
     r"`?([A-Za-z_][A-Za-z0-9_]*)`?",
     re.IGNORECASE,
 )
+CREATE_TABLE_STATEMENT = re.compile(
+    r"CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+`?([A-Za-z_][A-Za-z0-9_]*)`?",
+    re.IGNORECASE,
+)
 
 
 def split_sql_statements(script: str) -> Iterator[str]:
@@ -167,6 +171,27 @@ def select_trigger_replacement_statements(
             "Canonical trigger replacements must contain DROP and CREATE for: "
             + ", ".join(missing)
         )
+    return selected
+
+
+def select_create_table_statements(table_names: Sequence[str]) -> list[str]:
+    requested = set(table_names)
+    if not requested:
+        raise ValueError("At least one canonical table name is required")
+    sql_file = resolve_baseline_dir() / BASELINE_FILES[0]
+    selected: list[str] = []
+    found: set[str] = set()
+    for statement in split_sql_statements(sql_file.read_text(encoding="utf-8")):
+        match = CREATE_TABLE_STATEMENT.search(statement)
+        if match is None or match.group(1) not in requested:
+            continue
+        if match.group(1) in found:
+            raise ValueError(f"Duplicate canonical CREATE TABLE for {match.group(1)}")
+        found.add(match.group(1))
+        selected.append(statement)
+    missing = sorted(requested - found)
+    if missing:
+        raise ValueError(f"Canonical CREATE TABLE statements not found: {missing}")
     return selected
 
 

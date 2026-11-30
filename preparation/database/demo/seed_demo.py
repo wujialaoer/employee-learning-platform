@@ -264,7 +264,7 @@ COURSES = (
             ChapterSpec(
                 CHAPTER_PUBLISHED_2,
                 "第二章：课程学习",
-                (ready_video(2, COURSE_PUBLISHED, "学习进度与评价", 480),),
+                (ready_video(2, COURSE_PUBLISHED, "学习进度与评论", 480),),
             ),
         ),
     ),
@@ -486,7 +486,7 @@ def assert_server_baseline(cursor: Any, config: DatabaseConfig) -> None:
             "WHERE TABLE_SCHEMA = DATABASE()",
         )
     )
-    if (table_count, column_count, trigger_count, view_count) != (26, 250, 52, 6):
+    if (table_count, column_count, trigger_count, view_count) != (26, 248, 52, 6):
         raise DemoError("SCHEMA_BASELINE_MISMATCH")
 
 
@@ -1661,85 +1661,113 @@ def seed_learning(
     )
 
 
-def insert_review(
+def insert_rating(
     cursor: Any,
     summary: Summary,
-    review_id: str,
+    rating_id: str,
     course_id: str,
     user_id: str,
     rating: int,
-    content: str,
     created_at: datetime,
 ) -> None:
     require_absent(
         cursor,
-        "SELECT 1 FROM course_reviews WHERE id = %s "
+        "SELECT 1 FROM course_ratings WHERE id = %s "
         "OR (user_id = %s AND course_id = %s)",
-        (review_id, user_id, course_id),
+        (rating_id, user_id, course_id),
     )
     cursor.execute(
         """
-        INSERT INTO course_reviews (
-          id, course_id, user_id, rating, content, moderation_status,
-          moderation_version, version, created_at
-        ) VALUES (%s, %s, %s, %s, %s, 'VISIBLE', 0, 0, %s)
+        INSERT INTO course_ratings (
+          id, course_id, user_id, rating, created_at
+        ) VALUES (%s, %s, %s, %s, %s)
         """,
-        (review_id, course_id, user_id, rating, content, created_at),
+        (rating_id, course_id, user_id, rating, created_at),
     )
-    summary.add("course_reviews", "CREATED")
+    summary.add("course_ratings", "CREATED")
 
 
-def insert_reply(
+def insert_comment(
+    cursor: Any,
+    summary: Summary,
+    comment_id: str,
+    course_id: str,
+    user_id: str,
+    content: str,
+    moderation_status: str,
+    created_at: datetime,
+) -> None:
+    require_absent(
+        cursor,
+        "SELECT 1 FROM course_comments WHERE id = %s",
+        (comment_id,),
+    )
+    cursor.execute(
+        """
+        INSERT INTO course_comments (
+          id, course_id, user_id, parent_id, content, moderation_status,
+          moderation_version, version, created_at, updated_at
+        ) VALUES (%s, %s, %s, NULL, %s, %s, 0, 0, %s, %s)
+        """,
+        (comment_id, course_id, user_id, content, moderation_status, created_at, created_at),
+    )
+    summary.add("course_comments", "CREATED")
+
+
+def insert_comment_reply(
     cursor: Any,
     summary: Summary,
     reply_id: str,
-    review_id: str,
+    comment_id: str,
     lecturer_id: str,
     content: str,
     created_at: datetime,
 ) -> None:
     require_absent(
         cursor,
-        "SELECT 1 FROM review_replies WHERE id = %s OR review_id = %s",
-        (reply_id, review_id),
+        "SELECT 1 FROM course_comments WHERE id = %s",
+        (reply_id,),
     )
     cursor.execute(
         """
-        INSERT INTO review_replies (
-          id, review_id, lecturer_id, content, version, created_at
-        ) VALUES (%s, %s, %s, %s, 0, %s)
+        INSERT INTO course_comments (
+          id, course_id, user_id, parent_id, content, moderation_status,
+          moderation_version, version, created_at, updated_at
+        )
+        SELECT %s, course_id, %s, id, %s, 'VISIBLE', 0, 0, %s, %s
+        FROM course_comments WHERE id = %s
         """,
-        (reply_id, review_id, lecturer_id, content, created_at),
+        (reply_id, lecturer_id, content, created_at, created_at, comment_id),
     )
-    summary.add("review_replies", "CREATED")
+    summary.add("course_comments", "CREATED")
 
 
 def insert_moderation(
     cursor: Any,
     summary: Summary,
     moderation_id: str,
-    review_id: str,
+    comment_id: str,
     action: str,
     reason: str,
     created_at: datetime,
 ) -> None:
     require_absent(
         cursor,
-        "SELECT 1 FROM review_moderation_records WHERE id = %s",
+        "SELECT 1 FROM course_comment_moderation_records WHERE id = %s",
         (moderation_id,),
     )
     cursor.execute(
         """
-        INSERT INTO review_moderation_records (
-          id, review_id, operator_id, action, reason, created_at
+        INSERT INTO course_comment_moderation_records (
+          id, comment_id, operator_id, action, reason, created_at
         ) VALUES (%s, %s, %s, %s, %s, %s)
         """,
-        (moderation_id, review_id, USER_ADMIN, action, reason, created_at),
+        (moderation_id, comment_id, USER_ADMIN, action, reason, created_at),
     )
-    summary.add("review_moderation_records", "CREATED")
+    summary.add("course_comment_moderation_records", "CREATED")
 
 
-def seed_reviews(
+def seed_ratings_and_comments(
     cursor: Any,
     created_courses: set[str],
     times: SeedTimes,
@@ -1747,17 +1775,26 @@ def seed_reviews(
 ) -> None:
     review_time = times.review_created
     if COURSE_PUBLISHED in created_courses:
-        insert_review(
+        insert_rating(
             cursor,
             summary,
             REVIEW_EMPLOYEE_PUBLISHED,
             COURSE_PUBLISHED,
             USER_EMPLOYEE,
-            5,
-            "虚构评价：章节顺序清晰，进度保存明确。",
+            10,
             review_time,
         )
-        insert_reply(
+        insert_comment(
+            cursor,
+            summary,
+            REVIEW_EMPLOYEE_PUBLISHED,
+            COURSE_PUBLISHED,
+            USER_EMPLOYEE,
+            "虚构评论：章节顺序清晰，进度保存明确。",
+            "VISIBLE",
+            review_time,
+        )
+        insert_comment_reply(
             cursor,
             summary,
             REPLY_PUBLISHED,
@@ -1766,18 +1803,27 @@ def seed_reviews(
             "虚构回复：感谢反馈，请继续学习第二章。",
             review_time + timedelta(hours=1),
         )
-        insert_review(
+        insert_rating(
             cursor,
             summary,
             REVIEW_LECTURER2_PUBLISHED,
             COURSE_PUBLISHED,
             USER_LECTURER2,
-            4,
-            "虚构评价：讲师访客也可以按学员方式学习。",
+            8,
+            review_time + timedelta(minutes=10),
+        )
+        insert_comment(
+            cursor,
+            summary,
+            REVIEW_LECTURER2_PUBLISHED,
+            COURSE_PUBLISHED,
+            USER_LECTURER2,
+            "虚构评论：讲师访客也可以按学员方式学习。",
+            "VISIBLE",
             review_time + timedelta(minutes=10),
         )
         cursor.execute(
-            "UPDATE course_reviews SET moderation_status = 'HIDDEN', "
+            "UPDATE course_comments SET moderation_status = 'HIDDEN', "
             "moderation_version = 1 WHERE id = %s",
             (REVIEW_LECTURER2_PUBLISHED,),
         )
@@ -1787,11 +1833,11 @@ def seed_reviews(
             fixed_uuid(MODERATION_PREFIX, 1),
             REVIEW_LECTURER2_PUBLISHED,
             "HIDE",
-            "虚构演示：临时隐藏以检查公开聚合。",
+            "虚构演示：临时隐藏以检查公开列表。",
             review_time + timedelta(hours=2),
         )
         cursor.execute(
-            "UPDATE course_reviews SET moderation_status = 'VISIBLE', "
+            "UPDATE course_comments SET moderation_status = 'VISIBLE', "
             "moderation_version = 2 WHERE id = %s",
             (REVIEW_LECTURER2_PUBLISHED,),
         )
@@ -1804,18 +1850,27 @@ def seed_reviews(
             "虚构演示：复核后恢复公开。",
             review_time + timedelta(hours=3),
         )
-        insert_review(
+        insert_rating(
             cursor,
             summary,
             REVIEW_MULTI_HIDDEN,
             COURSE_PUBLISHED,
             USER_MULTI_ROLE,
-            3,
-            "虚构评价：本条用于演示隐藏后不参与评分。",
+            6,
+            review_time + timedelta(minutes=20),
+        )
+        insert_comment(
+            cursor,
+            summary,
+            REVIEW_MULTI_HIDDEN,
+            COURSE_PUBLISHED,
+            USER_MULTI_ROLE,
+            "虚构评论：本条用于演示隐藏后不进入公开列表，不影响评分。",
+            "VISIBLE",
             review_time + timedelta(minutes=20),
         )
         cursor.execute(
-            "UPDATE course_reviews SET moderation_status = 'HIDDEN', "
+            "UPDATE course_comments SET moderation_status = 'HIDDEN', "
             "moderation_version = 1 WHERE id = %s",
             (REVIEW_MULTI_HIDDEN,),
         )
@@ -1825,22 +1880,31 @@ def seed_reviews(
             fixed_uuid(MODERATION_PREFIX, 3),
             REVIEW_MULTI_HIDDEN,
             "HIDE",
-            "虚构演示：隐藏评价不进入公开列表。",
+            "虚构演示：隐藏评论不进入公开列表。",
             review_time + timedelta(hours=2),
         )
 
     if COURSE_SENSITIVE in created_courses:
-        insert_review(
+        insert_rating(
             cursor,
             summary,
             REVIEW_EMPLOYEE_SENSITIVE,
             COURSE_SENSITIVE,
             USER_EMPLOYEE,
-            4,
-            "虚构评价：敏感课程不显示学习辅助入口。",
+            8,
             review_time + timedelta(minutes=30),
         )
-        insert_reply(
+        insert_comment(
+            cursor,
+            summary,
+            REVIEW_EMPLOYEE_SENSITIVE,
+            COURSE_SENSITIVE,
+            USER_EMPLOYEE,
+            "虚构评论：敏感课程不显示学习辅助入口。",
+            "VISIBLE",
+            review_time + timedelta(minutes=30),
+        )
+        insert_comment_reply(
             cursor,
             summary,
             REPLY_SENSITIVE,
@@ -1974,7 +2038,7 @@ def main() -> int:
                         created_courses.add(course.id)
                 seed_media(cursor, created_courses, times, summary)
                 seed_learning(cursor, created_courses, times, summary)
-                seed_reviews(cursor, created_courses, times, summary)
+                seed_ratings_and_comments(cursor, created_courses, times, summary)
                 seed_operation_logs(cursor, created_courses, times, summary)
             connection.commit()
         except Exception:

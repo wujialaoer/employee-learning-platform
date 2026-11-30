@@ -234,6 +234,49 @@ describe('LoginForm', () => {
     expect(interactiveLabels(root)).not.toMatch(/注册|找回密码|忘记密码|第三方|角色|测验|AI 助手/)
   })
 
+  it('shares a delayed first CSRF request between mount and login submission', async () => {
+    let release: (value: [number, unknown]) => void = () => undefined
+    mock.onGet(CSRF_URL).reply(
+      () =>
+        new Promise<[number, unknown]>((resolve) => {
+          release = resolve
+        }),
+    )
+    mock.onPost(LOGIN_URL).reply(200, LOGIN_OK)
+    open(LoginForm)
+    await vi.waitFor(() => expect(element('login-username')).not.toBeNull())
+
+    fill('login-username', 'employee')
+    fill('login-password', 'Passw0rd!')
+    submit()
+    await waitStatus('正在登录，请稍候')
+    expect(calls('get', CSRF_URL)).toHaveLength(1)
+    expect(calls('post', LOGIN_URL)).toHaveLength(0)
+
+    release([200, CSRF_OK])
+    await waitStatus('登录成功')
+    expect(calls('get', CSRF_URL)).toHaveLength(1)
+    expect(calls('post', LOGIN_URL)).toHaveLength(1)
+  })
+
+  it('aborts login when the required CSRF token cannot be fetched', async () => {
+    mock.onGet(CSRF_URL).networkError()
+    mock.onPost(LOGIN_URL).reply(200, LOGIN_OK)
+    const onSuccess = vi.fn()
+    open(LoginForm, { onSuccess })
+    await waitAlert('网络连接异常')
+
+    fill('login-username', 'employee')
+    fill('login-password', 'Passw0rd!')
+    submit()
+    await waitCsrfCalls(2)
+    await waitStatus('安全校验令牌获取失败')
+
+    expect(calls('post', LOGIN_URL)).toHaveLength(0)
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect(useUserStore().isAuthenticated).toBe(false)
+  })
+
   it('toggles password visibility with a keyboard reachable pressed state', async () => {
     mock.onGet(CSRF_URL).reply(200, CSRF_OK)
     const root = open(LoginForm)
@@ -425,6 +468,7 @@ describe('ChangePasswordForm', () => {
     expect(root.querySelector('label[for="change-new-password"]')?.textContent).toContain('8～64')
     expect(root.querySelector('label[for="change-confirm-password"]')?.textContent).toContain('确认新密码')
     expect(root.querySelectorAll('input[type="password"]')).toHaveLength(3)
+    expect(root.querySelector('.password-toggle')).toBeNull()
     expect(statusText()).toContain('首次登录必须先修改初始密码')
     expect(interactiveLabels(root)).not.toMatch(/注册|找回密码|第三方|角色|测验|AI 助手/)
   })
@@ -539,19 +583,13 @@ describe('ChangePasswordForm', () => {
     expect(statusText()).toContain('修改密码后当前会话继续有效')
   })
 
-  it('reveals all three passwords through one accessible control', async () => {
+  it('keeps all three password fields masked without a visibility toggle', async () => {
     const root = open(ChangePasswordForm, { forced: true })
     await settle()
 
-    clickButton('.password-toggle')
-    await until(
-      () => root.querySelectorAll('input[type="text"]').length === 3,
-      () => `visible inputs: ${root.querySelectorAll('input[type="text"]').length}`,
-    )
-    const toggle = root.querySelector('.password-toggle')
-    expect(toggle?.getAttribute('aria-pressed')).toBe('true')
-    expect(toggle?.textContent?.trim()).toBe('隐藏密码')
-    expect(toggle?.getAttribute('aria-controls')).toContain('change-confirm-password')
+    expect(root.querySelectorAll('input[type="password"]')).toHaveLength(3)
+    expect(root.querySelectorAll('input[type="text"]')).toHaveLength(0)
+    expect(root.querySelector('.password-toggle')).toBeNull()
   })
 })
 
@@ -660,9 +698,12 @@ describe('login and change password page navigation', () => {
     const userStore = restoreSession({ mustChangePassword: false })
     await settle()
 
-    expect(text()).toContain('账号安全设置')
+    expect(text()).toContain('更新当前账号的登录密码')
+    expect(host?.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(host?.querySelector('.password-panel')).not.toBeNull()
+    expect(host?.querySelectorAll('input[type="password"]')).toHaveLength(3)
     expect(userStore.isAuthenticated).toBe(true)
-    clickButton('.back-home button')
+    clickButton('.password-heading .page-actions button')
     await waitPath('/employee/dashboard')
   })
 })

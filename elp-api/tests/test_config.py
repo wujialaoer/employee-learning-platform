@@ -9,6 +9,12 @@ def test_learning_defaults() -> None:
 
     assert settings.learning_session_ttl_seconds == 1800
     assert settings.learning_completion_threshold_ratio == 0.90
+    assert settings.ai_model == "glm-5.3-flash"
+
+
+def test_ai_model_can_be_overridden_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_MODEL", "custom-glm")
+    assert Settings(_env_file=None).ai_model == "custom-glm"
 
 
 def test_comma_separated_security_lists(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -32,3 +38,36 @@ def test_invalid_completion_threshold_is_rejected(ratio: float) -> None:
 def test_wildcard_proxy_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, trust_proxy_headers=True, forwarded_allow_ips="*")
+
+
+def test_multiple_api_workers_are_rejected_until_state_is_shared() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, api_workers=2)
+
+
+def test_production_requires_secure_cookie_and_https_endpoints() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            session_cookie_secure=False,
+            minio_public_endpoint="https://media.example.test",
+            cors_allowed_origins=["https://learn.example.test"],
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            session_cookie_secure=True,
+            minio_public_endpoint="http://media.example.test",
+            cors_allowed_origins=["https://learn.example.test"],
+        )
+
+    settings = Settings(
+        _env_file=None,
+        app_env="production",
+        session_cookie_secure=True,
+        minio_public_endpoint="https://media.example.test",
+        cors_allowed_origins=["https://learn.example.test"],
+    )
+    assert settings.session_cookie_secure is True

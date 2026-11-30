@@ -25,6 +25,7 @@ from app.services.auth import (
     LoginRateLimiter,
     home_path_for_permissions,
     login_rate_limiter,
+    password_rate_limiter,
     permissions_for_roles,
 )
 from app.services.password import hash_password, password_policy_error, verify_password
@@ -117,9 +118,11 @@ def application(database: sessionmaker[Session]) -> FastAPI:
 @pytest.fixture
 def client(application: FastAPI) -> Iterator[TestClient]:
     login_rate_limiter.clear()
+    password_rate_limiter.clear()
     with TestClient(application, base_url="https://testserver") as test_client:
         yield test_client
     login_rate_limiter.clear()
+    password_rate_limiter.clear()
 
 
 def seed_user(
@@ -176,6 +179,14 @@ def assert_error(response: Response, status_code: int, code: str) -> None:
     assert payload["data"] is None
     assert payload["requestId"] == response.headers["x-request-id"]
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_non_ascii_pre_csrf_is_rejected_without_encoding_errors() -> None:
+    key = security.auth_key("test-only-secret")
+    token = "é" * 80
+
+    assert security.validate_pre_csrf_binding(token, token, key) is False
+    assert security.consume_pre_csrf(token, key) is False
 
 
 def test_pre_csrf_is_public_http_only_and_no_store(client: TestClient) -> None:
@@ -654,6 +665,53 @@ def test_password_change_validates_current_password_and_policy(
     session_row = db.scalar(select(AuthSession))
     assert session_row is not None
     assert session_row.revoked_at is None
+
+
+def test_password_change_rejects_reusing_current_password(
+    client: TestClient,
+    db: Session,
+    roles: dict[str, Role],
+) -> None:
+    user = seed_user(db, roles)
+    _, response = login(client)
+    csrf_token = response.json()["data"]["csrfToken"]
+
+    response = client.post(
+        "/api/v1/users/me/password",
+        json={"currentPassword": TEST_PASSWORD, "newPassword": TEST_PASSWORD},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert_error(response, 400, "VALIDATION_ERROR")
+    assert response.json()["errors"][0]["field"] == "newPassword"
+    db.refresh(user)
+    assert user.must_change_password is True
+
+
+def test_password_change_rate_limits_repeated_failures(
+    client: TestClient,
+    db: Session,
+    roles: dict[str, Role],
+) -> None:
+    seed_user(db, roles)
+    _, response = login(client)
+    csrf_token = response.json()["data"]["csrfToken"]
+
+    for _ in range(5):
+        response = client.post(
+            "/api/v1/users/me/password",
+            json={"currentPassword": "WrongPass123", "newPassword": NEW_PASSWORD},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert_error(response, 400, "VALIDATION_ERROR")
+
+    response = client.post(
+        "/api/v1/users/me/password",
+        json={"currentPassword": "WrongPass123", "newPassword": NEW_PASSWORD},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert_error(response, 429, "RATE_LIMITED")
+    assert int(response.headers["retry-after"]) >= 1
 
 
 def test_force_change_password_whitelist(

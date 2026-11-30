@@ -203,6 +203,9 @@ describe('quiz center', () => {
     mock.onGet(AVAILABLE_URL).reply(200, ok(listData([AVAILABLE_ITEM], 21)))
     const root = await mount(QuizCenterView, `/quizzes?courseId=${COURSE_ID}`)
     await until(() => root.textContent?.includes('课程测验') === true, () => root.textContent ?? '')
+    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('.filter-panel.surface-panel')).not.toBeNull()
+    expect(root.querySelector('.table-pagination')).not.toBeNull()
     expect(Object.fromEntries(mock.history.get[0]?.params ?? [])).toMatchObject({ courseId: COURSE_ID, page: '1', pageSize: '20' })
     expect(root.textContent).toContain('开始测验')
     expect(root.textContent?.toLowerCase()).not.toMatch(/progresspercent|completionrate|完成百分比/)
@@ -447,6 +450,28 @@ describe('quiz attempt and result', () => {
     button('重新作答').click()
     await until(() => root.querySelectorAll('input[type="radio"]').length === 2, () => root.textContent ?? '')
     expect(mock.history.post).toHaveLength(1)
+    expect(router?.currentRoute.value.path).toBe('/quizzes/attempts/new')
+  })
+
+  it('keeps the result after a failed retake and retries with the same idempotency key', async () => {
+    mock.onGet(RESULT_URL).reply(200, ok(RESULT))
+    mock.onPost(START_URL).networkErrorOnce()
+    mock.onPost(START_URL).reply(200, ok({ ...ATTEMPT, attemptId: 'attempt-2' }))
+    const root = await mount(QuizAttemptView, `/quizzes/attempts/${ATTEMPT_ID}?courseId=${COURSE_ID}`)
+    await until(() => root.textContent?.includes('测验结果') === true, () => root.textContent ?? '')
+
+    button('重新作答').click()
+    await until(() => root.textContent?.includes('重新作答失败') === true, () => root.textContent ?? '')
+    expect(root.textContent).toContain('测验结果')
+    expect(root.textContent).toContain('15')
+    expect(root.querySelectorAll('input[type="radio"], input[type="checkbox"]')).toHaveLength(0)
+    expect(router?.currentRoute.value.params.attemptId).toBe(ATTEMPT_ID)
+
+    button('重试重新作答').click()
+    await until(() => root.querySelectorAll('input[type="radio"]').length === 2, () => root.textContent ?? '')
+    const starts = mock.history.post.filter((request) => request.url === START_URL)
+    expect(starts).toHaveLength(2)
+    expect(headerOf(starts[0], 'Idempotency-Key')).toBe(headerOf(starts[1], 'Idempotency-Key'))
     expect(router?.currentRoute.value.path).toBe('/quizzes/attempts/new')
   })
 

@@ -40,7 +40,6 @@ const form = reactive({ currentPassword: '', newPassword: '', confirmPassword: '
 const errors = ref<PasswordFieldErrors>({})
 const submitting = ref(false)
 const attempted = ref(false)
-const revealAll = ref(false)
 const statusText = ref(
   props.forced ? '首次登录必须先修改初始密码，修改成功后会自动进入工作台。' : '修改密码后当前会话继续有效，其他设备需要重新登录。',
 )
@@ -153,29 +152,17 @@ function clearSessionState(): void {
             <span class="field-hint">（登录使用的密码）</span>
           </span>
         </template>
-        <div class="password-row">
-          <el-input
-            id="change-current-password"
-            ref="currentField"
-            v-model="form.currentPassword"
-            name="current-password"
-            autocomplete="current-password"
-            :type="revealAll ? 'text' : 'password'"
-            placeholder="请输入当前密码"
-            :disabled="submitting || !props.canSubmit"
-          />
-          <el-button
-            link
-            type="primary"
-            class="password-toggle"
-            :aria-pressed="revealAll ? 'true' : 'false'"
-            aria-controls="change-current-password change-new-password change-confirm-password"
-            :disabled="submitting"
-            @click="revealAll = !revealAll"
-          >
-            {{ revealAll ? '隐藏密码' : '显示密码' }}
-          </el-button>
-        </div>
+        <el-input
+          id="change-current-password"
+          ref="currentField"
+          v-model="form.currentPassword"
+          name="current-password"
+          autocomplete="current-password"
+          type="password"
+          :show-password="false"
+          placeholder="请输入当前密码"
+          :disabled="submitting || !props.canSubmit"
+        />
       </el-form-item>
 
       <el-form-item :error="errors.newPassword">
@@ -191,7 +178,8 @@ function clearSessionState(): void {
           v-model="form.newPassword"
           name="new-password"
           autocomplete="new-password"
-          :type="revealAll ? 'text' : 'password'"
+          type="password"
+          :show-password="false"
           :maxlength="PASSWORD_MAX_LENGTH"
           placeholder="8～64 个字符，至少包含字母和数字"
           :disabled="submitting || !props.canSubmit"
@@ -211,7 +199,8 @@ function clearSessionState(): void {
           v-model="form.confirmPassword"
           name="confirm-password"
           autocomplete="new-password"
-          :type="revealAll ? 'text' : 'password'"
+          type="password"
+          :show-password="false"
           :maxlength="PASSWORD_MAX_LENGTH"
           placeholder="请再次输入新密码"
           :disabled="submitting || !props.canSubmit"
@@ -235,67 +224,74 @@ function clearSessionState(): void {
 <style scoped>
 .auth-form {
   display: grid;
-  gap: 12px;
+  gap: 14px;
+}
+
+.auth-form h2 {
+  margin: 0;
+  color: var(--elp-navy, #101d3f);
+  font-size: 21px;
+  line-height: 1.45;
 }
 
 .form-hint {
   margin: 0;
-  color: #6b7280;
-  font-size: 14px;
+  color: var(--elp-muted, #64748b);
+  font-size: 13px;
+  line-height: 1.75;
 }
 
 .form-status {
   margin: 0;
   min-height: 22px;
-  color: #374151;
-  font-size: 14px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .form-error {
   margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fca5a5;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
   background: #fef2f2;
   color: #b91c1c;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .error-code {
-  color: #6b7280;
+  color: var(--elp-muted, #64748b);
 }
 
 .password-fields :deep(.el-form-item) {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
+}
+
+.password-fields :deep(.el-input__wrapper) {
+  min-height: 44px;
+  border-radius: 11px;
+}
+
+.password-fields :deep(.el-button--primary) {
+  width: 100%;
+  height: 44px;
+  border-radius: 11px;
 }
 
 .field-label {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px;
-  font-weight: 600;
+  gap: 5px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .field-hint {
-  color: #6b7280;
-  font-size: 12px;
+  color: #94a3b8;
+  font-size: 11px;
   font-weight: 400;
-}
-
-.password-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.password-row .el-input {
-  flex: 1 1 auto;
-}
-
-.password-toggle {
-  flex: 0 0 auto;
-  white-space: nowrap;
 }
 </style>

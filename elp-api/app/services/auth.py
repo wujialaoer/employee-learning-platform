@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import math
 import secrets
 import threading
@@ -9,7 +10,7 @@ from collections import deque
 from collections.abc import Iterable
 from typing import Literal, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import security
@@ -29,6 +30,8 @@ from app.services.session import (
 
 LOGIN_RATE_LIMIT_ATTEMPTS = 5
 LOGIN_RATE_LIMIT_WINDOW_SECONDS = 300
+
+logger = logging.getLogger(__name__)
 
 _PERMISSION_ORDER = (
     "profile:self",
@@ -147,6 +150,7 @@ class LoginRateLimiter:
 
 
 login_rate_limiter = LoginRateLimiter()
+password_rate_limiter = LoginRateLimiter()
 
 
 def permissions_for_roles(role_codes: Iterable[str]) -> list[str]:
@@ -212,15 +216,23 @@ class AuthService:
                 headers={"Retry-After": str(retry_after)},
             )
 
-        user = self.db.scalar(
-            select(User)
-            .where(func.lower(User.username) == payload.username.casefold())
-            .with_for_update()
-        )
+        user = self.db.scalar(select(User).where(User.username == payload.username))
         if user is None:
             verify_password(payload.password, _DUMMY_PASSWORD_HASH)
             raise AuthError(401, "INVALID_CREDENTIALS", "Invalid username or password")
-        if not verify_password(payload.password, user.password_hash):
+
+        verified_hash = user.password_hash
+        if not verify_password(payload.password, verified_hash):
+            raise AuthError(401, "INVALID_CREDENTIALS", "Invalid username or password")
+
+        # Argon2 校验不持有用户行锁；锁内仅复核哈希与状态，避免慢校验阻塞资料/角色写入。
+        user = self.db.scalar(
+            select(User)
+            .where(User.id == user.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if user is None or user.password_hash != verified_hash:
             raise AuthError(401, "INVALID_CREDENTIALS", "Invalid username or password")
         if user.status != "ENABLED":
             raise AuthError(403, "ACCOUNT_DISABLED", "Account is disabled")
@@ -233,16 +245,34 @@ class AuthService:
         user.last_login_at = now
         issued = create_session(self.db, user, self.settings, now=now)
         self.db.commit()
+        logger.info(
+            "login_succeeded",
+            extra={"actorId": user.id, "action": "LOGIN", "result": "SUCCESS"},
+        )
         return issued
 
     def logout(self, current: CurrentSession) -> None:
         revoke_current_session(self.db, current)
+        logger.info(
+            "logout_succeeded",
+            extra={"actorId": current.user.id, "action": "LOGOUT", "result": "SUCCESS"},
+        )
 
     def change_password(
         self,
         current: CurrentSession,
         payload: ChangePasswordRequest,
+        *,
+        client_ip: str,
     ) -> IssuedSession:
+        retry_after = password_rate_limiter.check(current.user.username, client_ip)
+        if retry_after is not None:
+            raise AuthError(
+                429,
+                "RATE_LIMITED",
+                "Too many password change attempts",
+                headers={"Retry-After": str(retry_after)},
+            )
         policy_error = password_policy_error(payload.newPassword)
         if policy_error is not None:
             raise AuthError(
@@ -275,6 +305,18 @@ class AuthService:
                 "Current password is incorrect",
                 errors=(("currentPassword", "Current password is incorrect"),),
             )
+        if payload.currentPassword == payload.newPassword:
+            raise AuthError(
+                400,
+                "VALIDATION_ERROR",
+                "New password must be different from the current password",
+                errors=(
+                    (
+                        "newPassword",
+                        "New password must be different from the current password",
+                    ),
+                ),
+            )
 
         new_hash = hash_password(payload.newPassword)
         revoke_user_sessions(self.db, user.id, now=now)
@@ -283,6 +325,11 @@ class AuthService:
         user.version += 1
         issued = create_session(self.db, user, self.settings, now=now)
         self.db.commit()
+        password_rate_limiter.record_success(current.user.username, client_ip)
+        logger.info(
+            "password_change_succeeded",
+            extra={"actorId": user.id, "action": "PASSWORD_CHANGE", "result": "SUCCESS"},
+        )
         return issued
 
     def login_data(self, issued: IssuedSession) -> LoginData:

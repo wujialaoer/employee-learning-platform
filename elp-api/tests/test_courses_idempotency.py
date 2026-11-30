@@ -11,16 +11,22 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Barrier, local
 from typing import Any
 
+import pymysql
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError as SQLAlchemyOperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.services.courses import CourseService
 from tests.test_courses_support import (
+    ADMIN,
     EMPLOYEE,
     LECTURER_A,
     LECTURER_B,
@@ -110,6 +116,148 @@ def test_same_key_and_same_body_replays_first_result(actors: Any, db: Session) -
         )
         == 1
     )
+
+
+def test_replay_precedes_current_category_and_lecturer_state_validation(
+    actors: ActorFactory, db: Session
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    category_id = seed_category(db)
+    first = assert_ok(
+        create_course(
+            lecturer,
+            category_id=category_id,
+            idempotency_key="replay-before-state",
+            **FIRST_BODY,
+        ),
+        status_code=201,
+    )
+    db.execute(
+        text("UPDATE course_categories SET enabled=0, version=version+1 WHERE id=:id"),
+        {"id": category_id},
+    )
+    db.commit()
+
+    replay = assert_ok(
+        create_course(
+            lecturer,
+            category_id=category_id,
+            idempotency_key="replay-before-state",
+            **FIRST_BODY,
+        ),
+        status_code=201,
+    )
+    assert replay == first
+    conflict = create_course(
+        lecturer,
+        category_id=category_id,
+        title="不同请求",
+        summary="课程简介",
+        idempotency_key="replay-before-state",
+    )
+    assert_error(conflict, 409, "IDEMPOTENCY_CONFLICT")
+
+    admin = actors.login(ADMIN)
+    target_id = user_id_of(db, LECTURER_A)
+    admin_category_id = seed_category(db, name="管理员代建分类", sort_order=20)
+    admin_first = assert_ok(
+        create_course(
+            admin,
+            category_id=admin_category_id,
+            lecturer_id=target_id,
+            title="管理员代建",
+            summary="课程简介",
+            idempotency_key="replay-before-lecturer-state",
+        ),
+        status_code=201,
+    )
+    db.execute(
+        text("UPDATE users SET status='DISABLED', version=version+1 WHERE id=:id"),
+        {"id": target_id},
+    )
+    db.commit()
+    admin_replay = assert_ok(
+        create_course(
+            admin,
+            category_id=admin_category_id,
+            lecturer_id=target_id,
+            title="管理员代建",
+            summary="课程简介",
+            idempotency_key="replay-before-lecturer-state",
+        ),
+        status_code=201,
+    )
+    assert admin_replay == admin_first
+
+
+def test_concurrent_first_claims_return_one_first_snapshot(
+    actors: ActorFactory, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first_actor = actors.login(LECTURER_A)
+    second_actor = actors.login(LECTURER_A)
+    category_id = seed_category(db)
+    barrier = Barrier(2)
+    thread_state = local()
+    original_replay = CourseService._replay_or_conflict
+
+    def synchronized_replay(self: CourseService, user_id: str, key: str, fingerprint: str):
+        if not getattr(thread_state, "entered", False):
+            thread_state.entered = True
+            barrier.wait(timeout=10)
+        return original_replay(self, user_id, key, fingerprint)
+
+    monkeypatch.setattr(CourseService, "_replay_or_conflict", synchronized_replay)
+
+    def claim(actor: Any):
+        return create_course(
+            actor,
+            category_id=category_id,
+            idempotency_key="concurrent-first-claim",
+            **FIRST_BODY,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first_future = pool.submit(claim, first_actor)
+        second_future = pool.submit(claim, second_actor)
+        responses = [first_future.result(timeout=20), second_future.result(timeout=20)]
+
+    assert [response.status_code for response in responses] == [201, 201]
+    assert responses[0].json()["data"] == responses[1].json()["data"]
+    assert table_count(db, "courses") == 1
+    assert table_count(db, "idempotency_keys") == 1
+    assert table_count(db, "operation_logs", where="action='COURSE_CREATE'") == 1
+
+
+def test_deadlock_is_retried_and_rechecked_without_duplicate_course(
+    actors: ActorFactory, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lecturer = actors.login(LECTURER_A)
+    category_id = seed_category(db)
+    original_store = CourseService._store_idempotency
+    calls = 0
+
+    def deadlock_once(self: CourseService, **kwargs: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            original = pymysql.err.OperationalError(
+                1213, "Deadlock found when trying to get lock; try restarting transaction"
+            )
+            raise SQLAlchemyOperationalError("INSERT idempotency_keys", {}, original)
+        original_store(self, **kwargs)
+
+    monkeypatch.setattr(CourseService, "_store_idempotency", deadlock_once)
+    response = create_course(
+        lecturer,
+        category_id=category_id,
+        idempotency_key="deadlock-retry",
+        **FIRST_BODY,
+    )
+    assert_ok(response, status_code=201)
+    assert calls == 2
+    assert table_count(db, "courses") == 1
+    assert table_count(db, "idempotency_keys") == 1
+    assert table_count(db, "operation_logs", where="action='COURSE_CREATE'") == 1
 
 
 def test_same_key_with_different_body_returns_conflict(actors: Any, db: Session) -> None:

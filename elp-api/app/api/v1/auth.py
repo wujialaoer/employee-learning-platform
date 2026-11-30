@@ -68,12 +68,11 @@ async def handle_auth_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 def _client_ip(request: Request, settings: Settings) -> str:
+    # API 仅允许经可信反向代理访问；Nginx 会覆盖 X-Real-IP，避免整站共用一个代理地址。
+    real_ip = request.headers.get("X-Real-IP")
+    if real_ip:
+        return real_ip.strip()[:128]
     if settings.trust_proxy_headers:
-        # Nginx 以 $remote_addr 覆盖写入 X-Real-IP，客户端伪造值不生效；
-        # X-Forwarded-For 最左侧是客户端可控值，仅作无 X-Real-IP 时的回退。
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip.strip()[:128]
         forwarded_for = request.headers.get("X-Forwarded-For")
         if forwarded_for:
             return forwarded_for.split(",", 1)[0].strip()[:128]
@@ -179,7 +178,11 @@ def change_password(
     db: DatabaseDependency,
     settings: SettingsDependency,
 ) -> JSONResponse:
-    issued = AuthService(db, settings).change_password(current, payload)
+    issued = AuthService(db, settings).change_password(
+        current,
+        payload,
+        client_ip=_client_ip(request, settings),
+    )
     response = _success_json(
         PasswordChangeData(
             csrfToken=issued.csrf_token,

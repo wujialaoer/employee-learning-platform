@@ -11,6 +11,7 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -110,6 +111,12 @@ def _required_iso(value: datetime | None) -> str:
     if result is None:
         raise AuthError(500, "INTERNAL_ERROR", "Resource timestamp is missing")
     return result
+
+
+def _average_score(value: object) -> float | None:
+    if value is None:
+        return None
+    return float(Decimal(str(value)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
 def _course_quiz(db: Session, course_id: str, *, for_update: bool = False) -> tuple[Course, Quiz]:
@@ -1362,9 +1369,7 @@ def get_quiz_statistics(
     return QuizStatisticsData(
         participantCount=participant_count,
         attemptCount=int(summary["attempt_count"]),
-        averageScore=(
-            None if summary["average_score"] is None else round(float(summary["average_score"]), 1)
-        ),
+        averageScore=_average_score(summary["average_score"]),
         scoreDistribution=[
             QuizScoreDistributionItem(range="0-59", count=int(summary["low"])),
             QuizScoreDistributionItem(range="60-79", count=int(summary["middle"])),

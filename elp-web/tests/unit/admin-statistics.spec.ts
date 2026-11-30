@@ -17,20 +17,20 @@ const OVERVIEW = {
   scope: 'ALL_COURSES', dateRange: { from: '2026-11-01', to: '2026-11-28' },
   metrics: {
     learnerCount: 20, learningSessionCount: 50, inProgressLearnerCount: 8,
-    completedLearnerCount: 12, completedVideoCount: 60, reviewCount: 15, averageRating: 4.7,
+    completedLearnerCount: 12, completedVideoCount: 60, ratingCount: 15, averageRating: 4.7,
   },
   learningStatusDistribution: { notStartedCount: 10, inProgressCount: 20, completedCount: 30 },
   courseRankings: [], completedCourseComparison: [{
     courseId: 'course-1', courseTitle: '课程一', completedLearnerCount: 12, previousCompletedLearnerCount: 9,
   }],
-  reviewSummary: { visibleCount: 15, hiddenCount: 3 },
+  commentSummary: { visibleCount: 15, hiddenCount: 3 },
 }
 const TRENDS = { items: [{ date: '2026-11-28', learnerCount: 20, learningSessionCount: 50, completedVideoCount: 60 }] }
 const COURSE_STATS = {
   items: [{
     courseId: 'course-1', courseTitle: '课程一', lecturer: { id: 'lecturer-1', displayName: '讲师' },
     learnerCount: 20, inProgressLearnerCount: 8, completedLearnerCount: 12,
-    completedVideoCount: 60, reviewCount: 15, averageRating: 4.7,
+    completedVideoCount: 60, ratingCount: 15, averageRating: 4.7,
   }],
   total: 21, page: 1, pageSize: 20, totalPages: 2,
 }
@@ -45,6 +45,12 @@ const LEARNERS = {
 
 function ok(data: unknown) {
   return { code: 'OK', message: 'success', data, requestId: 'req_admin_stats' }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
 }
 
 let host: HTMLElement | null = null
@@ -142,5 +148,80 @@ describe('admin statistics', () => {
     const refresh = [...root.querySelectorAll('button')].find((button) => button.textContent?.trim() === '刷新')
     refresh?.click()
     await until(() => root.textContent?.includes('课程统计加载失败') === true, () => root.textContent ?? '')
+  })
+
+  it('loads every page of course filter options, including lecturers from later pages', async () => {
+    mock.onGet('/management/courses').reply((config) => {
+      const page = Number(new URLSearchParams(config.params).get('page') ?? '1')
+      const item = page === 1
+        ? { courseId: 'course-1', courseTitle: '课程一', lecturer: { id: 'lecturer-1', displayName: '讲师一' } }
+        : { courseId: 'course-2', courseTitle: '课程二', lecturer: { id: 'lecturer-2', displayName: '讲师二' } }
+      return [200, ok({ items: [item], total: 2, page, pageSize: 100, totalPages: 2 })]
+    })
+    const root = await mount()
+    await until(() => mock.history.get.filter((request) => request.url === '/management/courses').length >= 2, () => 'course options were not paginated')
+
+    const requests = mock.history.get.filter((request) => request.url === '/management/courses')
+    expect(requests.map((request) => Object.fromEntries(request.params ?? []).page)).toEqual(['1', '2'])
+    const lecturerSelect = root.querySelectorAll<HTMLElement>('.filter-grid .el-select')[2]
+    lecturerSelect?.querySelector<HTMLInputElement>('input')?.click()
+    await nextTick()
+    expect(document.body.textContent).toContain('讲师二')
+  })
+
+  it('shows filter option failures and retries without swallowing the error', async () => {
+    let attempts = 0
+    mock.onGet('/management/courses').reply(() => {
+      attempts += 1
+      if (attempts === 1) return Promise.reject(new Error('Network Error'))
+      return [200, ok({
+        items: [{ courseId: 'course-1', courseTitle: '课程一', lecturer: { id: 'lecturer-1', displayName: '讲师' } }],
+        total: 1, page: 1, pageSize: 100, totalPages: 1,
+      })]
+    })
+    const root = await mount()
+    await until(() => root.textContent?.includes('筛选选项加载失败') === true, () => root.textContent ?? '')
+    const retry = [...root.querySelectorAll('button')].find((button) => button.textContent?.trim() === '重试筛选选项')
+    expect(retry).toBeDefined()
+    retry?.click()
+    await until(() => root.textContent?.includes('筛选选项加载失败') === false, () => root.textContent ?? '')
+    expect(mock.history.get.filter((request) => request.url === '/management/courses')).toHaveLength(2)
+  })
+
+  it('ignores stale course statistic responses after newer sorting and pagination', async () => {
+    const stale = deferred<[number, ReturnType<typeof ok>]>()
+    const latest = deferred<[number, ReturnType<typeof ok>]>()
+    let statsCalls = 0
+    mock.onGet(COURSE_STATS_URL).reply(() => {
+      statsCalls += 1
+      if (statsCalls === 2) return stale.promise
+      if (statsCalls === 3) return latest.promise
+      return [200, ok(COURSE_STATS)]
+    })
+    const root = await mount()
+    await until(() => root.textContent?.includes('课程一') === true, () => root.textContent ?? '')
+
+    const sortInput = root.querySelector<HTMLInputElement>('.sort-select input')!
+    sortInput.click()
+    await nextTick()
+    ;[...document.querySelectorAll('.el-select-dropdown__item')].find((item) => item.textContent?.includes('按已完成人数'))?.click()
+    await until(() => statsCalls === 2, () => `statsCalls=${statsCalls}`)
+    root.querySelector<HTMLButtonElement>('.el-pagination .btn-next')?.click()
+    await until(() => statsCalls === 3, () => `statsCalls=${statsCalls}`)
+
+    latest.resolve([200, ok({
+      ...COURSE_STATS,
+      items: [{ ...COURSE_STATS.items[0], courseId: 'course-2', courseTitle: '第二页最新课程' }],
+      page: 2,
+    })])
+    await until(() => root.textContent?.includes('第二页最新课程') === true, () => root.textContent ?? '')
+    stale.resolve([200, ok({
+      ...COURSE_STATS,
+      items: [{ ...COURSE_STATS.items[0], courseTitle: '过期排序结果' }],
+      page: 1,
+    })])
+    await nextTick()
+    expect(root.textContent).toContain('第二页最新课程')
+    expect(root.textContent).not.toContain('过期排序结果')
   })
 })

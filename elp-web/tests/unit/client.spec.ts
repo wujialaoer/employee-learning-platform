@@ -120,7 +120,34 @@ describe('API client scaffold', () => {
       code: 'FORBIDDEN',
       message: '无权访问',
       requestId: 'request-1',
+      status: 403,
     })
+  })
+
+  it.each([
+    [500, 'INTERNAL_ERROR'],
+    [503, 'SERVICE_UNAVAILABLE'],
+    [429, 'RATE_LIMITED'],
+  ])('preserves structured HTTP %s failures without treating them as session expiry', async (status, code) => {
+    const { replace, sessionStorage } = stubBrowser('/employee/dashboard')
+    sessionStorage.setItem('elp:learning:sessionKey', 'active-session')
+    const userStore = seedSession()
+    setCsrfToken('session-token')
+    mock.onGet('/temporary-failure').reply(status, {
+      code,
+      message: 'temporary failure',
+      requestId: `request-${status}`,
+    })
+
+    await expect(apiClient.get('/temporary-failure')).rejects.toMatchObject<ApiError>({
+      code,
+      status,
+    })
+
+    expect(userStore.isAuthenticated).toBe(true)
+    expect(userStore.csrfToken).toBe('session-token')
+    expect(sessionStorage.getItem('elp:learning:sessionKey')).toBe('active-session')
+    expect(replace).not.toHaveBeenCalled()
   })
 })
 

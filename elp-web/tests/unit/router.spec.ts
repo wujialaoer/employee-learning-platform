@@ -121,20 +121,35 @@ describe('router guard', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     mock.reset()
+    mock.resetHistory()
+    window.sessionStorage.clear()
   })
 
   afterEach(() => {
     mock.reset()
   })
 
-  it('renders the public scaffold route without a session', async () => {
+  it('forces unauthenticated root visits to restore the session and open login', async () => {
+    mock.onGet(ME_URL).reply(401, failure('UNAUTHENTICATED'))
     const router = createAppRouter(createMemoryHistory())
 
     await router.push('/')
     await router.isReady()
 
-    expect(router.currentRoute.value.name).toBe('scaffold')
-    expect(mock.history.get ?? []).toHaveLength(0)
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/')
+    expect(mock.history.get ?? []).toHaveLength(1)
+  })
+
+  it('sends an authenticated root visit to the server-provided home path', async () => {
+    mock.onGet(ME_URL).reply(200, envelope(meData('admin')))
+    const router = createAppRouter(createMemoryHistory())
+
+    await router.push('/')
+    await router.isReady()
+
+    expect(router.currentRoute.value.path).toBe('/admin/dashboard')
+    expect(useUserStore().user?.username).toBe('admin')
   })
 
   it('restores the server session before opening a protected route after refresh', async () => {
@@ -244,7 +259,7 @@ describe('router guard', () => {
     expect(String(router.currentRoute.value.query.redirect)).not.toContain('evil')
   })
 
-  it('treats a malformed /users/me payload as a failed restore and clears memory', async () => {
+  it('clears untrusted state when /users/me returns a malformed payload', async () => {
     mock
       .onGet(ME_URL)
       .reply(200, envelope({ ...meData('employee'), csrfToken: '' }))
@@ -260,6 +275,72 @@ describe('router guard', () => {
     expect(userStore.csrfToken).toBe('')
     expect(userStore.sessionExpiresAt).toBe('')
     expect(userStore.sessionRestored).toBe(false)
+  })
+
+  it.each([
+    [500, 'INTERNAL_ERROR'],
+    [503, 'SERVICE_UNAVAILABLE'],
+    [429, 'RATE_LIMITED'],
+  ])('keeps session state and learning data when restore returns HTTP %s', async (status, code) => {
+    window.sessionStorage.setItem('elp:learning:sessionKey', 'active-session')
+    mock.onGet(ME_URL).reply(status, { ...failure(code), requestId: `req_${status}` })
+    const router = createAppRouter(createMemoryHistory())
+
+    await router.push('/admin/dashboard')
+    await router.isReady()
+
+    expect(router.currentRoute.value.name).toBe('network-error')
+    expect(router.currentRoute.value.query.redirect).toBe('/admin/dashboard')
+    expect(useUserStore().sessionRestored).toBe(false)
+    expect(window.sessionStorage.getItem('elp:learning:sessionKey')).toBe('active-session')
+  })
+
+  it('coalesces concurrent session restores into one request', async () => {
+    let release: (value: [number, unknown]) => void = () => undefined
+    mock.onGet(ME_URL).reply(
+      () =>
+        new Promise<[number, unknown]>((resolve) => {
+          release = resolve
+        }),
+    )
+    const userStore = useUserStore()
+
+    const first = userStore.restoreSession()
+    const second = userStore.restoreSession()
+    await vi.waitFor(() => expect(mock.history.get).toHaveLength(1))
+
+    release([200, envelope(meData('employee'))])
+    const [firstResult, secondResult] = await Promise.all([first, second])
+
+    expect(firstResult.status).toBe('authenticated')
+    expect(secondResult.status).toBe('authenticated')
+    expect(userStore.user?.username).toBe('employee')
+    expect(mock.history.get).toHaveLength(1)
+  })
+
+  it('does not let a stale restore overwrite a newer session', async () => {
+    let release: (value: [number, unknown]) => void = () => undefined
+    mock.onGet(ME_URL).reply(
+      () =>
+        new Promise<[number, unknown]>((resolve) => {
+          release = resolve
+        }),
+    )
+    const userStore = useUserStore()
+    const pendingRestore = userStore.restoreSession()
+    const newerUser = summaryFrom(meData('admin'))
+    userStore.setSession({
+      user: newerUser,
+      csrfToken: 'new-session-token',
+      sessionExpiresAt: '2026-11-27T12:00:00Z',
+    })
+
+    release([200, envelope(meData('employee'))])
+    const result = await pendingRestore
+
+    expect(result).toEqual({ status: 'authenticated', user: newerUser })
+    expect(userStore.user?.username).toBe('admin')
+    expect(userStore.csrfToken).toBe('new-session-token')
   })
 
   it('routes a network failure during restore to the retry page without clearing state', async () => {

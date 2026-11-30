@@ -143,9 +143,12 @@ def test_real_ffprobe_writes_ready_and_triggers_downstream_jobs(
     assert row[2] == 320
     assert row[3] == 240
     assert row[4] is None
-    assert db.execute(
-        text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
-    ).scalar_one() == "SUCCEEDED"
+    assert (
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
+        ).scalar_one()
+        == "SUCCEEDED"
+    )
     downstream = db.execute(
         text(
             "SELECT type, status FROM media_jobs WHERE course_id = :course_id"
@@ -175,9 +178,12 @@ def test_real_ffprobe_writes_ready_and_triggers_downstream_jobs(
     assert list(Path(settings.worker_temp_dir).iterdir()) == []
 
     process_metadata_job(db, settings, job)
-    assert db.execute(
-        text("SELECT COUNT(*) FROM media_jobs WHERE type = 'COVER_EXTRACT'")
-    ).scalar_one() == 1
+    assert (
+        db.execute(
+            text("SELECT COUNT(*) FROM media_jobs WHERE type = 'COVER_EXTRACT'")
+        ).scalar_one()
+        == 1
+    )
 
 
 def test_sensitive_course_never_enqueues_asr_or_assist(db: Session) -> None:
@@ -192,9 +198,7 @@ def test_sensitive_course_never_enqueues_asr_or_assist(db: Session) -> None:
     db.commit()
     assert (
         db.execute(
-            text(
-                "SELECT COUNT(*) FROM media_jobs WHERE type IN ('ASR', 'LEARNING_ASSIST')"
-            ),
+            text("SELECT COUNT(*) FROM media_jobs WHERE type IN ('ASR', 'LEARNING_ASSIST')"),
         ).scalar_one()
         == 0
     )
@@ -247,17 +251,31 @@ def test_corrupt_file_marks_video_and_job_failed_and_cleans_temp_files(
     job = claim_job(db, settings)
     assert job is not None
 
+    original_commit = Session.commit
+    commits = 0
+
+    def counted_commit(self: Session) -> None:
+        nonlocal commits
+        if self is db:
+            commits += 1
+        original_commit(self)
+
+    monkeypatch.setattr(Session, "commit", counted_commit)
     process_metadata_job(db, settings, job)
 
+    assert commits == 1
     row = db.execute(
         text("SELECT status, failure_reason FROM videos WHERE id = :video_id"),
         {"video_id": seeded["videoId"]},
     ).one()
     assert row[0] == "FAILED"
     assert row[1] == "VIDEO_METADATA_INVALID"
-    assert db.execute(
-        text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
-    ).scalar_one() == "FAILED"
+    assert (
+        db.execute(
+            text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
+        ).scalar_one()
+        == "FAILED"
+    )
     assert (
         db.execute(
             text(

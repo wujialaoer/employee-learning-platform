@@ -3,11 +3,12 @@ import signal
 import threading
 import time
 
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
-from app.db.session import SessionLocal
+from app.db.session import SessionLocal, is_transient_db_error
 from app.models.media_job import MediaJob
 from app.services.idempotency import cleanup_expired_keys
 from app.services.media.assistance import process_assistance_job
@@ -101,7 +102,19 @@ def main() -> None:
                         logger.exception("idempotency_cleanup_failed")
                     next_idempotency_cleanup = now + 86400
 
-                job = claim_job(db, settings)
+                try:
+                    job = claim_job(db, settings)
+                except DBAPIError as exc:
+                    db.rollback()
+                    if not is_transient_db_error(exc):
+                        raise
+                    original_args = getattr(exc.orig, "args", ())
+                    logger.warning(
+                        "job_claim_retry",
+                        extra={"exceptionCode": original_args[0] if original_args else None},
+                    )
+                    stop_event.wait(settings.worker_poll_interval_seconds)
+                    continue
                 if job is None:
                     write_heartbeat(settings)
                     stop_event.wait(settings.worker_poll_interval_seconds)

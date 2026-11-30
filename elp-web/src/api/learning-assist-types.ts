@@ -10,6 +10,8 @@ export interface LearningAssistSource {
   chapterId: string
   videoId: string
   title: string
+  startSec?: number
+  endSec?: number
 }
 
 export interface LearningAssistQuestion {
