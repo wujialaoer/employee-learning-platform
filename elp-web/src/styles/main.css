@@ -413,6 +413,9 @@ summary:focus-visible,
 }
 
 .app-subbar {
+  position: sticky;
+  top: 64px;
+  z-index: 40;
   display: flex;
   align-items: center;
   justify-content: space-between;
