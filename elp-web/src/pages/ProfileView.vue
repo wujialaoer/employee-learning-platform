@@ -20,6 +20,7 @@ import type {
 import { clearUserScopedBrowserState, logout } from '@/api/session/logout'
 import ChangePasswordForm from '@/components/auth/ChangePasswordForm.vue'
 import ProfileForm from '@/components/profile/ProfileForm.vue'
+import { permissionLabel } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -55,6 +56,11 @@ const roleCount = computed(
 )
 const permissionCount = computed(
   () => profile.value?.permissions.length ?? userStore.permissions.length,
+)
+const permissionText = computed(() =>
+  (profile.value?.permissions ?? userStore.permissions)
+    .map(permissionLabel)
+    .join('、') || '暂无权限',
 )
 
 const canSubmit = computed(() => userStore.isAuthenticated && profile.value !== null)
@@ -346,7 +352,7 @@ onMounted(() => {
           </div>
           <div class="fact-wide">
             <dt>权限</dt>
-            <dd class="permission-text">{{ profile.permissions.join('、') || '暂无权限' }}</dd>
+            <dd class="permission-text">{{ permissionText }}</dd>
           </div>
           <div>
             <dt>会话到期时间</dt>

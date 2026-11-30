@@ -19,6 +19,7 @@ import { ApiError } from '@/api/client'
 import type { AccountStatus } from '@/api/auth/types'
 import { isSessionLost } from '@/api/auth/auth'
 import { loginLocation } from '@/api/auth/redirect'
+import { permissionLabel } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
 
 const props = defineProps<{
@@ -417,7 +418,7 @@ watch(
         <el-card>
           <template #header>权限并集（只读）</template>
           <div class="tag-list">
-            <el-tag v-for="permission in user.permissions" :key="permission" type="info" size="small">{{ permission }}</el-tag>
+            <el-tag v-for="permission in user.permissions" :key="permission" type="info" size="small">{{ permissionLabel(permission) }}</el-tag>
             <span v-if="user.permissions.length === 0" class="muted">暂无权限</span>
           </div>
         </el-card>
