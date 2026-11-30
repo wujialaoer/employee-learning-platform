@@ -794,6 +794,10 @@ summary:focus-visible,
   padding: 22px 24px;
 }
 
+.elp-transparent-modal {
+  background: transparent !important;
+}
+
 .el-backtop {
   border: 1px solid var(--elp-border);
   border-radius: 12px;

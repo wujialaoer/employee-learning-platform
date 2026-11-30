@@ -128,9 +128,9 @@ onBeforeUnmount(() => {
     title="实时 AI 问答"
     :size="380"
     append-to-body
-    :modal="false"
+    modal-class="elp-transparent-modal"
     :show-close="false"
-    :close-on-click-modal="false"
+    :close-on-click-modal="true"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template #header>

@@ -76,6 +76,8 @@ onMounted(() => {
     :model-value="modelValue"
     title="课程学员明细"
     :size="'min(860px, 94vw)'"
+    modal-class="elp-transparent-modal"
+    :close-on-click-modal="true"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <p class="course-title">{{ courseTitle }}</p>

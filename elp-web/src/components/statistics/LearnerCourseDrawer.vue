@@ -93,6 +93,8 @@ onMounted(() => {
     :model-value="modelValue"
     title="学员跨课程明细"
     :size="'min(980px, 94vw)'"
+    modal-class="elp-transparent-modal"
+    :close-on-click-modal="true"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <p class="learner-title">{{ learnerName }} 的学习记录</p>

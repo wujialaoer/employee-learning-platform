@@ -243,13 +243,19 @@ describe('AI question API', () => {
 })
 
 describe('AiQuestionDrawer', () => {
-  it('uses a compact non-modal drawer without preset question buttons', async () => {
+  it('uses a compact transparent drawer and closes when the left side is clicked', async () => {
     mountDrawer()
     await until(() => document.body.querySelector('#ai-question-input') !== null, () => document.body.textContent ?? '')
-    expect(document.body.querySelector('.el-overlay')).toBeNull()
+    const overlay = document.body.querySelector('.elp-transparent-modal')
+    expect(overlay).not.toBeNull()
     expect(document.body.querySelector('.ai-suggestions')).toBeNull()
     expect(document.body.textContent).not.toContain('本章核心概念')
     expect(drawer()?.style.width).toBe('380px')
+    overlay?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    overlay?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    overlay?.click()
+    await nextTick()
+    await until(() => drawerState.open === false, () => 'drawer did not close from left click')
   })
 
   it('shows success, citations and disclaimer while rendering all content as text', async () => {
