@@ -18,15 +18,11 @@ const router = useRouter()
 const userStore = useUserStore()
 const search = reactive({ keyword: '' })
 const loggingOut = ref(false)
-const lecturerMenuOpen = ref(false)
-const adminMenuOpen = ref(false)
 const accountMenuOpen = ref(false)
 
 watch(
   () => route.path,
   () => {
-    lecturerMenuOpen.value = false
-    adminMenuOpen.value = false
     accountMenuOpen.value = false
   },
 )
@@ -181,20 +177,8 @@ function isActive(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`)
 }
 
-function isGroupActive(items: NavItem[]): boolean {
-  return items.some((item) => isActive(item.path))
-}
-
 function navigate(path: string): void {
   if (route.path !== path) void router.push(path)
-}
-
-function handleLecturerVisibleChange(visible: boolean): void {
-  lecturerMenuOpen.value = visible
-}
-
-function handleAdminVisibleChange(visible: boolean): void {
-  adminMenuOpen.value = visible
 }
 
 function handleAccountVisibleChange(visible: boolean): void {
@@ -268,71 +252,27 @@ async function handleLogout(): Promise<void> {
             {{ item.label }}
           </RouterLink>
 
-          <el-dropdown
-            v-if="lecturerNav.length"
-            :key="`lecturer-${route.path}`"
-            trigger="click"
-            placement="bottom-start"
-            @command="navigate"
-            @visible-change="handleLecturerVisibleChange"
+          <RouterLink
+            v-for="item in lecturerNav"
+            :key="item.path"
+            :to="item.path"
+            class="nav-link"
+            :class="{ active: isActive(item.path) }"
+            :aria-current="isActive(item.path) ? 'page' : undefined"
           >
-            <button
-              type="button"
-              class="nav-link nav-dropdown-trigger"
-              :class="{ active: isGroupActive(lecturerNav) }"
-              :aria-current="isGroupActive(lecturerNav) ? 'page' : undefined"
-              aria-haspopup="menu"
-              :aria-expanded="lecturerMenuOpen ? 'true' : 'false'"
-            >
-              教学管理
-              <span class="chevron" aria-hidden="true">⌄</span>
-            </button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item
-                  v-for="item in lecturerNav"
-                  :key="item.path"
-                  :command="item.path"
-                  :class="{ 'is-selected': isActive(item.path) }"
-                >
-                  {{ item.label }}
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+            {{ item.label }}
+          </RouterLink>
 
-          <el-dropdown
-            v-if="adminNav.length"
-            :key="`admin-${route.path}`"
-            trigger="click"
-            placement="bottom-start"
-            @command="navigate"
-            @visible-change="handleAdminVisibleChange"
+          <RouterLink
+            v-for="item in adminNav"
+            :key="item.path"
+            :to="item.path"
+            class="nav-link"
+            :class="{ active: isActive(item.path) }"
+            :aria-current="isActive(item.path) ? 'page' : undefined"
           >
-            <button
-              type="button"
-              class="nav-link nav-dropdown-trigger"
-              :class="{ active: isGroupActive(adminNav) }"
-              :aria-current="isGroupActive(adminNav) ? 'page' : undefined"
-              aria-haspopup="menu"
-              :aria-expanded="adminMenuOpen ? 'true' : 'false'"
-            >
-              平台管理
-              <span class="chevron" aria-hidden="true">⌄</span>
-            </button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item
-                  v-for="item in adminNav"
-                  :key="item.path"
-                  :command="item.path"
-                  :class="{ 'is-selected': isActive(item.path) }"
-                >
-                  {{ item.label }}
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+            {{ item.label }}
+          </RouterLink>
         </nav>
 
         <div class="header-actions">

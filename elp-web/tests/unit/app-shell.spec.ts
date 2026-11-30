@@ -68,6 +68,12 @@ function buttonByText(text: string): HTMLButtonElement | undefined {
   )
 }
 
+function navLinkByText(text: string): HTMLAnchorElement | undefined {
+  return [...(host?.querySelectorAll<HTMLAnchorElement>('a.nav-link') ?? [])].find(
+    (link) => link.textContent?.trim() === text,
+  )
+}
+
 async function openAccountMenu(): Promise<void> {
   const trigger = host?.querySelector<HTMLButtonElement>('button[aria-label="打开账号菜单"]')
   if (!trigger) throw new Error('missing account menu trigger')
@@ -124,42 +130,34 @@ describe('App shell authentication and navigation', () => {
       'stats:all',
       'user:manage',
     ])
-    const trigger = buttonByText('教学管理')
-    expect(trigger).toBeDefined()
-    trigger?.click()
-    await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('我的课程')
-    })
-    expect(document.body.textContent).not.toContain('教学工作台')
+    expect(navLinkByText('我的课程')).toBeDefined()
+    expect(navLinkByText('教学工作台')).toBeUndefined()
+    expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
   })
 
   it('filters each administrator destination by the matching route permission', async () => {
     await mountApp(['user:manage'])
-    const trigger = buttonByText('平台管理')
-    expect(trigger).toBeDefined()
-    trigger?.click()
-    await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('用户管理')
-    })
-    expect(document.body.textContent).not.toContain('平台工作台')
-    expect(document.body.textContent).not.toContain('全部课程')
+    expect(navLinkByText('用户管理')).toBeDefined()
+    expect(navLinkByText('平台工作台')).toBeUndefined()
+    expect(navLinkByText('全部课程')).toBeUndefined()
+    expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
   })
 
-  it('exposes menu state through aria-haspopup and aria-expanded', async () => {
+  it('keeps only the account menu as a dropdown in the top bar', async () => {
     await mountApp(['course:manage:own', 'course:audit'])
-    const lecturer = buttonByText('教学管理')
-    const admin = buttonByText('平台管理')
     const account = host?.querySelector<HTMLButtonElement>('button[aria-label="打开账号菜单"]')
 
-    for (const trigger of [lecturer, admin, account]) {
-      expect(trigger?.getAttribute('aria-haspopup')).toBe('menu')
-      expect(trigger?.getAttribute('aria-expanded')).toBe('false')
-    }
+    expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
+    expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
+    expect(navLinkByText('我的课程')).toBeDefined()
+    expect(navLinkByText('课程审核')).toBeDefined()
+    expect(account?.getAttribute('aria-haspopup')).toBe('menu')
+    expect(account?.getAttribute('aria-expanded')).toBe('false')
 
-    lecturer?.click()
-    await vi.waitFor(() => expect(lecturer.getAttribute('aria-expanded')).toBe('true'))
-    lecturer?.click()
-    await vi.waitFor(() => expect(lecturer.getAttribute('aria-expanded')).toBe('false'))
+    account?.click()
+    await vi.waitFor(() => expect(account.getAttribute('aria-expanded')).toBe('true'))
+    account?.click()
+    await vi.waitFor(() => expect(account.getAttribute('aria-expanded')).toBe('false'))
   })
 
   it('keeps the session and asks for retry when logout fails with a server error', async () => {
