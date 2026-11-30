@@ -167,6 +167,11 @@ class CourseListData(BaseModel):
     totalPages: int
 
 
+class CourseDeleteData(BaseModel):
+    courseId: str
+    deleted: bool
+
+
 class DashboardSummaryData(BaseModel):
     """§9.2 教学工作台统计，只聚合当前讲师本人课程。"""
 

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { loginLocation } from '@/api/auth/redirect'
 import { isSessionLost } from '@/api/auth/auth'
 import {
+  deleteCourse,
   describeManagementError,
   getEnabledCategories,
   listCourses,
@@ -13,6 +14,7 @@ import type {
   CategoryData,
   CourseListData,
   CourseStatus,
+  ManagementCourseItem,
 } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
 import PermissionGate from '@/components/common/PermissionGate.vue'
@@ -26,6 +28,9 @@ const courses = ref<CourseListData | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
 const statusText = ref('正在加载课程列表……')
+const deleteTarget = ref<ManagementCourseItem | null>(null)
+const deleteError = ref('')
+const deletingId = ref('')
 const filters = reactive({
   keyword: '',
   categoryId: '',
@@ -58,6 +63,34 @@ const statusTypes: Record<CourseStatus, 'info' | 'warning' | 'success' | 'danger
   PUBLISHED: 'success',
   REJECTED: 'danger',
   OFFLINE: 'info',
+}
+
+function openDelete(course: ManagementCourseItem): void {
+  deleteTarget.value = course
+  deleteError.value = ''
+}
+
+function closeDelete(): void {
+  if (deletingId.value) return
+  deleteTarget.value = null
+  deleteError.value = ''
+}
+
+async function confirmDelete(): Promise<void> {
+  const target = deleteTarget.value
+  if (!target || deletingId.value) return
+  deletingId.value = target.courseId
+  deleteError.value = ''
+  try {
+    await deleteCourse(target.courseId)
+    deleteTarget.value = null
+    statusText.value = '草稿课程已删除。'
+    await loadCourses()
+  } catch (error) {
+    deleteError.value = describeManagementError(error).message
+  } finally {
+    deletingId.value = ''
+  }
 }
 
 function formatDateTime(value: string | null): string {
@@ -260,10 +293,17 @@ onMounted(() => {
           <el-table-column label="更新时间" min-width="170">
             <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="160" fixed="right">
+          <el-table-column label="操作" width="220" fixed="right">
             <template #default="{ row }">
               <el-button v-if="row.capabilities.canEdit" link type="primary" @click="goEdit(row.courseId)">编辑</el-button>
               <el-button v-if="row.capabilities.canPreview" link type="primary" @click="goPreview(row.courseId)">预览</el-button>
+              <el-button
+                v-if="row.status === 'DRAFT'"
+                link
+                type="danger"
+                :disabled="deletingId === row.courseId"
+                @click="openDelete(row)"
+              >删除</el-button>
               <el-tag v-if="!row.capabilities.canEdit" type="info" size="small">只读</el-tag>
             </template>
           </el-table-column>
@@ -280,6 +320,22 @@ onMounted(() => {
         />
       </div>
     </section>
+
+    <el-dialog
+      :model-value="deleteTarget !== null"
+      title="删除草稿课程"
+      width="min(480px, 92vw)"
+      :close-on-click-modal="!deletingId"
+      @update:model-value="(value) => { if (!value) closeDelete() }"
+    >
+      <p>确定删除草稿课程「{{ deleteTarget?.courseTitle }}」吗？</p>
+      <p class="muted">仅无章节、视频、审核、学习、评分、评论和媒体任务的空草稿可删除；操作不可撤销。</p>
+      <p v-if="deleteError" class="error" role="alert">{{ deleteError }}</p>
+      <template #footer>
+        <el-button :disabled="Boolean(deletingId)" @click="closeDelete">取消</el-button>
+        <el-button type="danger" :loading="Boolean(deletingId)" @click="confirmDelete">确认删除</el-button>
+      </template>
+    </el-dialog>
   </main>
 </template>
 

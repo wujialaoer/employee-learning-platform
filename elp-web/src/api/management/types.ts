@@ -62,6 +62,11 @@ export interface CourseListData {
   totalPages: number
 }
 
+export interface CourseDeleteData {
+  courseId: string
+  deleted: boolean
+}
+
 export interface DashboardSummaryData {
   courseCount: number
   draftCount: number

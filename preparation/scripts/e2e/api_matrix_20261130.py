@@ -298,6 +298,10 @@ def main() -> None:
         add_case("删除视频", "/api/v1/management/courses/{courseId}/videos/{videoId}", "DELETE", lecturer, f"/management/courses/{disposable['id']}/videos/{disposable_video['id']}")
         add_case("删除章节", "/api/v1/management/courses/{courseId}/chapters/{chapterId}", "DELETE", lecturer, f"/management/courses/{disposable['id']}/chapters/{disposable_chapter['id']}", expected=200)
 
+        empty_draft = flow.create_course(lecturer, f"矩阵空草稿-{uuid4().hex[:8]}", category["id"])
+        flow.envelope_data(lecturer.request("DELETE", f"/management/courses/{empty_draft['id']}"))
+        add_case("删除空草稿", "/api/v1/management/courses/{courseId}", "DELETE", lecturer, f"/management/courses/{empty_draft['id']}", prevalidated=True)
+
         if os.getenv("E2E_TEST_AI") == "1":
             flow.wait_learning_assist(employee, course_id)
             add_case(

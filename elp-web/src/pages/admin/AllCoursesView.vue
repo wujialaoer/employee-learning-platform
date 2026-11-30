@@ -7,7 +7,7 @@ import { changeCourseStatus } from '@/api/admin/course-status'
 import { ApiError } from '@/api/client'
 import { loginLocation } from '@/api/auth/redirect'
 import { isSessionLost } from '@/api/auth/auth'
-import { listCourses, newIdempotencyKey } from '@/api/management/courses'
+import { listCourses, newIdempotencyKey, deleteCourse } from '@/api/management/courses'
 import type { CategoryData, CourseListData, CourseStatus, ManagementCourseItem } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
 import { useUserStore } from '@/stores/user'
@@ -35,6 +35,9 @@ const offlineKey = ref('')
 const offlineReason = ref('')
 const offlineConfirmed = ref(false)
 const offlineError = ref('')
+const deleteTarget = ref<ManagementCourseItem | null>(null)
+const deleteError = ref('')
+const deletingId = ref('')
 const statusOptions: Array<{ value: CourseStatus; label: string }> = [
   { value: 'DRAFT', label: '草稿' },
   { value: 'PENDING_REVIEW', label: '待审核' },
@@ -112,6 +115,34 @@ function closeOfflineDialog(): void {
   if (submitting.value) return
   offlineTarget.value = null
   offlineError.value = ''
+}
+
+function openDelete(course: ManagementCourseItem): void {
+  deleteTarget.value = course
+  deleteError.value = ''
+}
+
+function closeDeleteDialog(): void {
+  if (deletingId.value) return
+  deleteTarget.value = null
+  deleteError.value = ''
+}
+
+async function confirmDelete(): Promise<void> {
+  const target = deleteTarget.value
+  if (!target || deletingId.value) return
+  deletingId.value = target.courseId
+  deleteError.value = ''
+  try {
+    await deleteCourse(target.courseId)
+    deleteTarget.value = null
+    statusText.value = '草稿课程已删除。'
+    await loadCourses(true)
+  } catch (error) {
+    deleteError.value = error instanceof ApiError ? error.message : '删除失败，请稍后重试。'
+  } finally {
+    deletingId.value = ''
+  }
 }
 
 async function confirmOffline(): Promise<void> {
@@ -255,6 +286,13 @@ onMounted(() => {
               <el-button v-if="row.capabilities.canEdit" link type="primary" @click="router.push(`/lecturer/courses/${row.courseId}/edit`)">编辑</el-button>
               <el-button v-if="row.status !== 'DRAFT'" link type="primary" @click="router.push(`/admin/courses/${row.courseId}/audit`)">审核详情</el-button>
               <el-button v-if="row.status === 'PUBLISHED'" link type="danger" :disabled="submitting" @click="openOffline(row)">下架</el-button>
+              <el-button
+                v-if="row.status === 'DRAFT'"
+                link
+                type="danger"
+                :disabled="deletingId === row.courseId"
+                @click="openDelete(row)"
+              >删除</el-button>
             </template>
           </el-table-column>
           </el-table>
@@ -302,6 +340,22 @@ onMounted(() => {
       <template #footer>
         <el-button :disabled="submitting" @click="closeOfflineDialog">取消</el-button>
         <el-button type="danger" :loading="submitting" :disabled="submitting" @click="confirmOffline">确认下架</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      :model-value="deleteTarget !== null"
+      title="删除草稿课程"
+      width="min(480px, 92vw)"
+      :close-on-click-modal="!deletingId"
+      @update:model-value="(value) => { if (!value) closeDeleteDialog() }"
+    >
+      <p>确定删除草稿课程「{{ deleteTarget?.courseTitle }}」吗？</p>
+      <p class="muted">仅无章节、视频、审核、学习、评分、评论和媒体任务的空草稿可删除；操作不可撤销。</p>
+      <p v-if="deleteError" class="error" role="alert">{{ deleteError }}</p>
+      <template #footer>
+        <el-button :disabled="Boolean(deletingId)" @click="closeDeleteDialog">取消</el-button>
+        <el-button type="danger" :loading="Boolean(deletingId)" @click="confirmDelete">确认删除</el-button>
       </template>
     </el-dialog>
   </main>

@@ -352,6 +352,25 @@ describe('lecturer course pages', () => {
     expect(root.querySelector('.dashboard-side')).toBeNull()
   })
 
+  it('deletes an empty draft only after confirmation', async () => {
+    mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
+    mock.onGet(COURSES_URL).replyOnce(200, envelope({ items: [COURSE_ITEM], total: 1, page: 1, pageSize: 20, totalPages: 1 }))
+    mock.onGet(COURSES_URL).reply(200, envelope({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 0 }))
+    mock.onDelete(`${COURSES_URL}/${COURSE_ID}`).reply(200, envelope({ courseId: COURSE_ID, deleted: true }))
+    const root = await openPage(CoursesView, '/lecturer/courses')
+    await waitStatus('共 1 门课程')
+
+    const deleteButton = [...root.querySelectorAll('button')].find((button) => button.textContent?.trim() === '删除')
+    expect(deleteButton).toBeDefined()
+    deleteButton?.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('删除草稿课程'))
+    const confirm = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === '确认删除')
+    confirm?.click()
+    await vi.waitFor(() => expect(mock.history.delete).toHaveLength(1))
+    expect(mock.history.delete[0]?.url).toBe(`${COURSES_URL}/${COURSE_ID}`)
+    await waitStatus('共 0 门课程')
+  })
+
   it('shows read-only courses without an edit action', async () => {
     const readOnly = {
       ...COURSE_ITEM,

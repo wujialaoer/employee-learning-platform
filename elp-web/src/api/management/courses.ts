@@ -5,6 +5,7 @@ import type { ApiEnvelope } from '@/api/types'
 
 import type {
   CategoryData,
+  CourseDeleteData,
   CourseDetailData,
   CourseListData,
   CourseListQuery,
@@ -61,6 +62,8 @@ export function describeManagementError(error: unknown): ManagementErrorDisplay 
       FORBIDDEN: '当前账号没有执行该操作的权限。',
       COURSE_NOT_FOUND: '课程不存在或不可见。',
       COURSE_CONTENT_LOCKED: '课程当前状态不允许编辑。',
+      COURSE_NOT_EMPTY: '草稿课程已包含章节、视频、审核、学习或互动数据，不能删除。',
+      INVALID_STATE_TRANSITION: '仅空草稿课程可以删除。',
       IDEMPOTENCY_CONFLICT: '提交内容与首次请求不一致，请重新发起创建。',
       NETWORK_ERROR: '网络连接异常，请检查网络后重试。',
     }
@@ -127,6 +130,15 @@ export async function updateCourse(
   )
   const data = unwrapData(response.data)
   if (!data || typeof data.id !== 'string') throw new ApiError('课程更新响应格式不正确', 'INVALID_RESPONSE')
+  return data
+}
+
+export async function deleteCourse(courseId: string): Promise<CourseDeleteData> {
+  const response = await apiClient.delete<ApiEnvelope<CourseDeleteData>>(
+    `${COURSES_PATH}/${courseId}`,
+  )
+  const data = unwrapData(response.data)
+  if (!data || data.deleted !== true) throw new ApiError('课程删除响应格式不正确', 'INVALID_RESPONSE')
   return data
 }
 

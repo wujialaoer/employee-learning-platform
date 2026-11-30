@@ -43,6 +43,7 @@ from app.schemas.course import (
     CourseAuditRecordItem,
     CourseCategoryRef,
     CourseChapterItem,
+    CourseDeleteData,
     CourseDetailData,
     CourseLearningAssistData,
     CourseLecturerRef,
@@ -238,6 +239,70 @@ SELECT COUNT(*) AS course_count,
         """§9.4 课程编辑详情：只读，不写任何表。"""
         load_visible_course(self.db, course_id, access)
         return self._detail(course_id, access)
+
+    def delete_draft(
+        self,
+        current: CurrentSession,
+        access: CourseAccess,
+        course_id: str,
+        request_id: str,
+    ) -> CourseDeleteData:
+        """仅删除无任何业务依赖的 DRAFT 课程，并保留不可变操作日志。"""
+        course = load_visible_course(self.db, course_id, access, for_update=True)
+        if course.status != "DRAFT":
+            raise AuthError(
+                409,
+                "INVALID_STATE_TRANSITION",
+                "Only draft courses can be deleted",
+            )
+        dependencies = self.db.execute(
+            text(
+                "SELECT"
+                " (SELECT COUNT(*) FROM course_chapters WHERE course_id = :course_id) AS chapters,"
+                " (SELECT COUNT(*) FROM videos v JOIN course_chapters ch ON ch.id = v.chapter_id"
+                "   WHERE ch.course_id = :course_id) AS videos,"
+                " (SELECT COUNT(*) FROM media_jobs WHERE course_id = :course_id) AS media_jobs,"
+                " (SELECT COUNT(*) FROM course_audit_records"
+                "   WHERE course_id = :course_id) AS audits,"
+                " (SELECT COUNT(*) FROM learning_sessions"
+                "   WHERE course_id = :course_id) AS sessions,"
+                " (SELECT COUNT(*) FROM course_learning_records"
+                "   WHERE course_id = :course_id) AS learning,"
+                " (SELECT COUNT(*) FROM video_progress WHERE course_id = :course_id) AS progress,"
+                " (SELECT COUNT(*) FROM course_ratings WHERE course_id = :course_id) AS ratings,"
+                " (SELECT COUNT(*) FROM course_comments WHERE course_id = :course_id) AS comments,"
+                " (SELECT COUNT(*) FROM quizzes WHERE course_id = :course_id) AS quizzes"
+            ),
+            {"course_id": course_id},
+        ).mappings().one()
+        if any(int(value) for value in dependencies.values()):
+            raise AuthError(
+                409,
+                "COURSE_NOT_EMPTY",
+                "Draft course has business dependencies and cannot be deleted",
+            )
+        self._write_operation_log(
+            operator_id=current.user.id,
+            action="COURSE_DELETE",
+            target_id=course_id,
+            detail={"title": course.title},
+            request_id=request_id,
+        )
+        try:
+            self.db.delete(course)
+            self.db.commit()
+        except DBAPIError as exc:
+            self.db.rollback()
+            original = getattr(exc, "orig", None)
+            arguments = getattr(original, "args", ())
+            if arguments and arguments[0] in {1451, 1452}:
+                raise AuthError(
+                    409,
+                    "COURSE_NOT_EMPTY",
+                    "Draft course has business dependencies and cannot be deleted",
+                ) from exc
+            raise
+        return CourseDeleteData(courseId=course_id, deleted=True)
 
     def preview(self, access: CourseAccess, course_id: str) -> CoursePreviewData:
         """§9.6 课程预览。

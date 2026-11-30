@@ -19,6 +19,7 @@ from app.core import security
 from app.core.responses import success_response
 from app.schemas.common import Envelope
 from app.schemas.course import (
+    CourseDeleteData,
     CourseDetailData,
     CourseListData,
     CourseListQuery,
@@ -107,6 +108,19 @@ def update_course(
     """§9.4 修改课程基本信息，携带当前 ``version``；冲突返回最新 ``version``。"""
     access = resolve_access(current)
     data = CourseService(db).update(current, access, courseId, payload, _request_id(request))
+    return _success_json(data, _request_id(request))
+
+
+@router.delete("/management/courses/{courseId}", response_model=Envelope[CourseDeleteData])
+def delete_course(
+    request: Request,
+    courseId: str,  # noqa: N803 - API 契约路径参数使用 camelCase
+    current: CurrentSessionDependency,
+    db: DatabaseDependency,
+) -> JSONResponse:
+    """删除无业务依赖的 DRAFT 课程；其他状态返回 409。"""
+    access = resolve_access(current)
+    data = CourseService(db).delete_draft(current, access, courseId, _request_id(request))
     return _success_json(data, _request_id(request))
 
 

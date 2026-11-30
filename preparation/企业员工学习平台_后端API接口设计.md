@@ -1244,6 +1244,7 @@ Cache-Control: private, no-cache
 | POST | `/management/courses` | P0 | `course:create` | 创建课程草稿 |
 | GET | `/management/courses/{courseId}` | P0 | 归属校验 | 课程编辑详情 |
 | PATCH | `/management/courses/{courseId}` | P0 | 归属校验 | 修改课程基本信息 |
+| DELETE | `/management/courses/{courseId}` | P0 | 归属校验 | 删除无业务依赖的空草稿课程 |
 | POST | `/management/courses/{courseId}/submit` | P0 | 归属校验 | 提交审核 |
 | GET | `/management/courses/{courseId}/preview` | P0 | 归属校验 | 课程预览 |
 | GET | `/management/courses/{courseId}/videos/{videoId}/preview-stream` | P0 | 归属校验 | 非公开课程视频预览 |
@@ -1426,6 +1427,14 @@ Idempotency-Key: 必填
 - `NORMAL` 课程的标题、简介、分类、讲师或敏感性等作者内容变化后，服务端按新 `version` 立即使旧学习辅助失效并重新调度；未变化的视频 ASR 结果可按视频版本复用，学习辅助不得停留在旧版本的 `PENDING`。
 - 管理员编辑 `OFFLINE` 课程时写入 `action=EDIT` 的不可变审核记录（`from_status=to_status=OFFLINE`）；讲师编辑 `DRAFT/REJECTED` 不产生审核记录，只写操作日志。
 - 详情中的 `chapters`、`videos` 字段与 9.7、9.8 的模型一致；`UPLOADING/PROCESSING` 视频的 `durationSec`、`width`、`height` 为 `null`，`READY` 后冻结只读。
+
+#### 9.4.1 删除空草稿课程
+
+```text
+DELETE /management/courses/{courseId}
+```
+
+仅 `DRAFT` 课程可删除，且必须没有任何章节、视频、媒体任务、审核记录、学习会话、学习记录、视频进度、评分、评论或测验。讲师只能删除本人空草稿，管理员可删除任意空草稿；越权访问返回 `404 COURSE_NOT_FOUND`。非草稿返回 `409 INVALID_STATE_TRANSITION`，存在业务依赖返回 `409 COURSE_NOT_EMPTY`。删除前写入不可变 `COURSE_DELETE` 操作日志，成功后返回 `{ "courseId": "…", "deleted": true }`。已提交、已发布、已驳回或已下架课程不提供物理删除，以保留审核和学习历史。
 
 ### 9.5 提交审核
 
@@ -2797,6 +2806,7 @@ Idempotency-Key: 必填
 | 409 | `SEQUENCE_CONFLICT` | 进度序号超前，需查询 `nextSequence` 后重放 |
 | 409 | `SESSION_SUPERSEDED` | 学习会话已被新会话替代，旧进度请求不再接受 |
 | 409 | `COURSE_HAS_LEARNING_HISTORY` | 课程已有学习记录，禁止变更章节/视频结构或启用状态 |
+| 409 | `COURSE_NOT_EMPTY` | 空草稿课程已存在章节、视频、审核、学习或互动依赖，不能删除 |
 | 409 | `IDEMPOTENCY_CONFLICT` | 幂等键对应请求内容不一致 |
 | 409 | `INVALID_STATE_TRANSITION` | 当前状态不允许该操作：课程状态流转、审核决策、上下架、评论处置 |
 | 409 | `ATTEMPT_NOT_SUBMITTED` | 作答尚未交卷 |
