@@ -192,6 +192,8 @@ describe('course center and detail', () => {
     expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
     expect(root.querySelector('.detail-toolbar')).toBeNull()
     expect(root.querySelector('.course-overview')).not.toBeNull()
+    expect(root.querySelector('.feedback-stack .rating-panel')).toBeNull()
+    expect(root.querySelector('.feedback-stack .comments-panel')).not.toBeNull()
     expect(root.textContent).toContain('第一章')
     expect(root.textContent).toContain('视频二')
     expect(root.textContent).toContain('学习中')

@@ -9,7 +9,6 @@ import type { CourseDetailData, LearningAction } from '@/api/courses/types'
 import { describeManagementError } from '@/api/management/courses'
 import CourseComments from '@/components/course/CourseComments.vue'
 import CourseDirectory from '@/components/course/CourseDirectory.vue'
-import CourseRatingPanel from '@/components/course/CourseRatingPanel.vue'
 import QuizEntryLink from '@/components/quiz/QuizEntryLink.vue'
 import { useUserStore } from '@/stores/user'
 
@@ -314,13 +313,7 @@ onMounted(() => {
         </aside>
       </div>
 
-      <div class="feedback-stack" aria-label="课程评分与评论区">
-        <section class="panel">
-          <CourseRatingPanel
-            :course-id="detail.course.id"
-            :can-rate="detail.viewerCapabilities.canRate"
-          />
-        </section>
+      <div class="feedback-stack" aria-label="课程评论区">
         <section class="panel">
           <CourseComments
             :course-id="detail.course.id"
