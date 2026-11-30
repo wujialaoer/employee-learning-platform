@@ -96,7 +96,6 @@ const lecturerNav = computed<NavItem[]>(() =>
   [
     { path: '/lecturer/dashboard', label: '教学工作台' },
     { path: '/lecturer/courses', label: '我的课程' },
-    { path: '/lecturer/comments', label: '课程评论' },
     { path: '/lecturer/statistics', label: '教学统计' },
   ].filter((item) => {
     if (item.path === '/lecturer/dashboard') {
@@ -107,9 +106,6 @@ const lecturerNav = computed<NavItem[]>(() =>
         PERMISSIONS.courseManageOwn,
         PERMISSIONS.courseManageAll,
       ])
-    }
-    if (item.path === '/lecturer/comments') {
-      return userStore.hasPermission(PERMISSIONS.courseReplyOwn)
     }
     if (item.path === '/lecturer/statistics') {
       return userStore.hasPermission(PERMISSIONS.statsOwnCourses)
@@ -124,7 +120,6 @@ const adminNav = computed<NavItem[]>(() =>
     { path: '/admin/course-audits', label: '课程审核' },
     { path: '/admin/courses', label: '全部课程' },
     { path: '/admin/categories', label: '分类管理' },
-    { path: '/admin/comments', label: '评论管理' },
     { path: '/admin/statistics', label: '学习统计' },
     { path: '/admin/users', label: '用户管理' },
   ].filter((item) => {
@@ -140,9 +135,6 @@ const adminNav = computed<NavItem[]>(() =>
     if (item.path === '/admin/categories') {
       return userStore.hasPermission(PERMISSIONS.categoryManage)
     }
-    if (item.path === '/admin/comments') {
-      return userStore.hasPermission(PERMISSIONS.reviewModerate)
-    }
     if (item.path === '/admin/statistics') {
       return userStore.hasPermission(PERMISSIONS.statsAll)
     }
@@ -157,12 +149,6 @@ const notificationItems = computed<NavItem[]>(() => {
   const items: NavItem[] = []
   if (userStore.hasPermission(PERMISSIONS.courseAudit)) {
     items.push({ path: '/admin/course-audits', label: '课程审核' })
-  }
-  if (userStore.hasPermission(PERMISSIONS.reviewModerate)) {
-    items.push({ path: '/admin/comments', label: '评论处置' })
-  }
-  if (userStore.hasPermission(PERMISSIONS.courseReplyOwn)) {
-    items.push({ path: '/lecturer/comments', label: '评论回复' })
   }
   if (userStore.hasPermission(PERMISSIONS.quizTake)) {
     items.push({ path: '/quizzes', label: '测验中心' })

@@ -127,17 +127,20 @@ describe('App shell authentication and navigation', () => {
       'course:audit',
       'category:manage',
       'review:moderate',
+      'course:reply:own',
       'stats:all',
       'user:manage',
     ])
     expect(navLinkByText('我的课程')).toBeDefined()
     expect(navLinkByText('教学工作台')).toBeUndefined()
+    expect(navLinkByText('课程评论')).toBeUndefined()
     expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
   })
 
   it('filters each administrator destination by the matching route permission', async () => {
-    await mountApp(['user:manage'])
+    await mountApp(['user:manage', 'review:moderate'])
     expect(navLinkByText('用户管理')).toBeDefined()
+    expect(navLinkByText('评论管理')).toBeUndefined()
     expect(navLinkByText('平台工作台')).toBeUndefined()
     expect(navLinkByText('全部课程')).toBeUndefined()
     expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()

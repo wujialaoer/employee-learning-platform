@@ -7,7 +7,6 @@ import NetworkErrorView from '@/pages/NetworkErrorView.vue'
 import NotFoundView from '@/pages/NotFoundView.vue'
 import ScaffoldView from '@/pages/ScaffoldView.vue'
 
-import { adminCommentRoutes } from './admin-comments'
 import { adminCoreRoutes } from './admin-core'
 import { adminCourseRoutes } from './admin-courses'
 import { adminStatisticsRoutes } from './admin-statistics'
@@ -17,7 +16,6 @@ import { courseLearningRoutes } from './course-learning'
 import { coursesRoutes } from './courses'
 import { employeeRoutes } from './employee'
 import { lecturerRoutes } from './lecturer'
-import { lecturerCommentRoutes } from './lecturer-comments'
 import { lecturerStatisticsRoutes } from './lecturer-statistics'
 import { profileRoutes } from './profile'
 import { quizRoutes } from './quiz'
@@ -63,9 +61,7 @@ export const P0_ROUTE_MODULES: RouteRecordRaw[][] = [
   adminStatisticsRoutes,
   profileRoutes,
   lecturerRoutes,
-  lecturerCommentRoutes,
   lecturerStatisticsRoutes,
-  adminCommentRoutes,
   coursePreviewRoutes,
   courseLearningRoutes,
   coursesRoutes,

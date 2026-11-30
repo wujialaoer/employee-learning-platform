@@ -87,10 +87,6 @@ function goCourses(): void {
   void router.push('/lecturer/courses')
 }
 
-function goComments(): void {
-  void router.push('/lecturer/comments')
-}
-
 function goStatistics(): void {
   void router.push('/lecturer/statistics')
 }
@@ -123,9 +119,6 @@ onMounted(() => {
       <div class="page-actions">
         <PermissionGate :permission="PERMISSIONS.courseCreate">
           <el-button type="primary" @click="goCreate">创建课程</el-button>
-        </PermissionGate>
-        <PermissionGate :permission="PERMISSIONS.courseReplyOwn">
-          <el-button plain @click="goComments">回复评论</el-button>
         </PermissionGate>
       </div>
     </header>
@@ -225,18 +218,6 @@ onMounted(() => {
           </div>
 
           <div v-if="pendingTaskCount > 0" class="todo-list">
-            <button
-              v-if="dashboard.summary.pendingReplyCount > 0"
-              type="button"
-              class="todo-item"
-              @click="goComments"
-            >
-              <span class="todo-copy">
-                <strong>待回复评论</strong>
-                <small>及时回应学员反馈</small>
-              </span>
-              <span class="todo-count">{{ dashboard.summary.pendingReplyCount }}</span>
-            </button>
             <button
               v-if="dashboard.summary.rejectedCount > 0"
               type="button"

@@ -473,6 +473,8 @@ describe('router guard', () => {
       expect(paths).toContain('/quizzes/attempts/:attemptId')
       expect(paths).toContain('/admin/users')
       expect(paths).toContain('/profile')
+      expect(paths).not.toContain('/lecturer/comments')
+      expect(paths).not.toContain('/admin/comments')
       expect(paths).toContain('/:pathMatch(.*)*')
     })
 

@@ -146,14 +146,6 @@ onMounted(() => {
             <span class="metric-mark" aria-hidden="true">评</span>
           </div>
           <strong class="metric-value">{{ dashboard.summary.pendingModerationCount }}</strong>
-          <el-button
-            v-if="userStore.hasPermission(PERMISSIONS.reviewModerate)"
-            link
-            type="primary"
-            @click="router.push('/admin/comments')"
-          >
-            评论管理
-          </el-button>
         </article>
       </section>
 
@@ -223,18 +215,6 @@ onMounted(() => {
               <span class="shortcut-copy">
                 <strong>分类管理</strong>
                 <small>维护分类名称与启停状态</small>
-              </span>
-              <span class="shortcut-arrow" aria-hidden="true">→</span>
-            </button>
-            <button
-              v-if="userStore.hasPermission(PERMISSIONS.reviewModerate)"
-              type="button"
-              class="shortcut-item"
-              @click="router.push('/admin/comments')"
-            >
-              <span class="shortcut-copy">
-                <strong>评论处置</strong>
-                <small>隐藏或恢复公开评论</small>
               </span>
               <span class="shortcut-arrow" aria-hidden="true">→</span>
             </button>
