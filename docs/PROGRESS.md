@@ -14,7 +14,7 @@
 - `elp-web/` 已建立 Node.js 26 + Vue 3/TypeScript/Vite 工程：Router/Pinia/Element Plus/Axios、内存会话、P0 业务页面与 Vitest；P1 实时 AI 抽屉、用户管理和学员明细已实现，测验前后端已接入共享路由。
 - web/api/worker 镜像已构建，使用正式数据目录和可见配置覆盖的完整 Compose 链路已验证：web/API/MariaDB/MinIO 健康、Worker 运行、迁移幂等、Bucket 私有、CORS 与生命周期通过；MariaDB 与 MinIO 正式目录分别为 `/Users/woo/container/mariadb`、`/Users/woo/container/minio/data`，同一目录不得被两个实例同时写入。MinIO 初始化已移除不受支持的中断上传生命周期规则，未完成上传由 Worker 清理；默认 Compose 的项目配置文件 bind mount 仍受 R-10 限制。
 - 三篇参考文献 PDF 已归档于 `preparation/参考文献/`；16 周实施手册已定制为 V1.1，开题报告框架与文献综述仍按 GRAD-01 完善，PR-01 保持闭环。
-- PR-00～PR-09 已完成；W1～W15 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收。2026-11-30 已完成 UI-03 上中下布局改造、CR-11 本地转写/GLM 集成、CR-12 评分/评论区拆分、CR-13 播放页交互修复与全权限回归：后端 525 项（2 项按设计跳过）、前端 368 项通过，15 项真实五角色闭环、84 例接口矩阵（80 个唯一 OpenAPI 操作，84 通过/0 跳过）与 30/30 路由矩阵通过。认证态原生浏览器、Edge、读屏、200% 缩放仍待用户补证，不声明 P0/P1 冻结。
+- PR-00～PR-09 已完成；W1～W15 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收。2026-12-01～12-02 完成 CR-14 十项交互修复、CR-15 全局审查修复、对象存储 Silo 切换与部署入口重构：后端 530 项（2 项按设计跳过）、前端 33 文件 369 项、Ruff/mypy/type-check/build 通过；接口矩阵需按新增课程删除接口重跑（OpenAPI 实测 66 路径 / 81 唯一操作），15 项真实闭环与 28 条路由矩阵结论沿用 CR-14 候选。认证态原生浏览器、Edge、读屏、200% 缩放仍待用户补证，不声明 P0/P1 冻结。
 
 ## 2. 状态定义与更新规则
 
@@ -87,6 +87,7 @@
 | CR-12 | `REVIEW` | 2026-11-30 | 按用户确认拆分评分与评论区：一人一课一次独立评分、无限评论、每条评论多条讲师回复、管理员隐藏/恢复；Alembic `0005_split_ratings_comments`、canonical SQL、API、前端、演示种子与 Word V2.6 已同步；后端 524 项、前端 366 项、82/82 接口矩阵、15/15 真实闭环、30/30 路由矩阵和认证态浏览器流程通过；报告见 `docs/evidence/cr12-final-report.md` |
 | CR-13 | `REVIEW` | 2026-11-30 | 修复播放页 AI 助手遮罩与尺寸、升级 1～10 分一次性评分、评论成功清空与作者自回复、移除简介下指定卡片和评分/评论 Tab、清理评分英文文案；Alembic head `0006_rating_ten_and_self_reply`；后端 525 项、前端 368 项、84/84 接口矩阵、15/15 真实闭环、数据库三路径与认证态浏览器流程通过；报告见 `docs/evidence/cr13-final-report.md` |
 | CR-14 | `DOING` | 2026-11-30 | 执行用户提出的 10 项全局交互修复：AI/右侧面板关闭、每条评论无限回复、移除详情评分区、固定面包屑、隐藏独立评论页、课程删除策略、权限中文、改密密码框、顶栏直链菜单；每项完成后提交，最终统一回归 |
+| CR-15 | `REVIEW` | 2026-12-02 | 全局代码审查：五个域并行审查 + 主控跨域复核，共 30 项发现，已修 20 项（认证代理头信任、生产密钥与幂等指纹回退、CSRF 只读误吊销、封面令牌日志脱敏、CSRF_ENABLED 死配置、生产文档端点、课程完成计数口径、watchedDeltaSec 上限、会话过期单调、签名 POST 按剩余额度封顶、REPUBLISH 就绪复核、Worker 敏感判断异常兜底、清理日志逐键提交防配额泄漏、API 文档回复权限两处、前端 CSRF 刷新守卫、直传错误分层、文件输入复位、详情页 403 分支、迁移单一事实源注释、ruff E501）；遗留 11 项已定级并说明，其中“评论处置失去 UI 入口”待用户决策；报告见 `docs/evidence/cr15-global-review-20261202.md` |
 | E2E-01 | `DONE` | 2026-11-30 | 独立 Podman 测试库/Bucket 上五账号直接入库并完成 15 项真实业务闭环（含本地 ASR、GLM 摘要/时间戳/实时问答、十分制评分、无限评论、作者自回复与多条讲师回复）；后端 525 项通过、2 项跳过，前端 368 项、84/84 接口矩阵、Ruff/mypy、Nginx 代理通过；报告见 `docs/evidence/business-e2e-20261130.md` |
 | CR-10 | `REVIEW` | 2026-11-30 | 十轮分域审查完成，按根因归并 40 项发现（17 High/18 Medium/5 Low）并全部修复；CR-10 完成时为后端 505 项、前端 366 项、80 例接口矩阵（79 通过/1 跳过）、30/30 路由矩阵、14 项真实闭环，当前候选经 CR-11/CR-12/CR-13 复验为后端 525 项、前端 368 项、84/84 接口矩阵、15/15 真实闭环；Word V2.7 回读一致；报告见 `docs/evidence/code-review-10-rounds.md`。认证态原生浏览器、Edge、读屏和 200% 缩放待补 |
 | GRAD-01 | `DOING` | 2026-11-27 | 三篇 PDF 已归档；文献综述、开题报告和进度计划仍需整理 |
@@ -97,19 +98,19 @@
 
 | 资产 | 状态 | 证据 | 尚未验证 |
 |---|---|---|---|
-| 需求与技术方案 | 已形成并同步 | `preparation/企业员工学习平台_完整技术方案20261126.docx` V2.7；revision 30、版本 `401165dd1e741677261cdf3ce4723b06c455a8eefb7e9add13b8945e76118542`；保存后回读一致、结构检查 0 项 | 最终人工验收与冻结 |
-| 前端页面规划 | 已形成并同步 | `preparation/企业员工学习平台_前端页面规划.md`；30 条路由矩阵通过 | 认证态浏览器、无障碍和兼容性 |
-| API 契约 | 已形成并验证 | `preparation/企业员工学习平台_后端API接口设计.md`；84 例真实接口矩阵覆盖 80 个唯一操作，84 通过/0 跳过 | 人工浏览器与无障碍验收 |
-| 数据库设计 | 已形成并完成兼容验证 | `preparation/企业员工学习平台_数据库设计20261126.md`（唯一基线，无对应 DOCX）；Alembic head `0006_rating_ten_and_self_reply` | 后续结构变更需重新执行安装、冒烟、约束和恢复完整性检查 |
+| 需求与技术方案 | 已形成并同步 | `preparation/企业员工学习平台_完整技术方案20261126.docx` V2.8；revision 10、版本 `3d0bd10a16fe7699d2144c336f8faa6c122d66f5c499d36e0730f2837658d666`；保存后回读一致、结构检查 0 项 | CR-14 与 CR-15 结论并入、最终人工验收与冻结 |
+| 前端页面规划 | 已形成并同步 | `preparation/企业员工学习平台_前端页面规划.md`；28 条路由矩阵通过（独立评论页路由已注销） | 认证态浏览器、无障碍和兼容性 |
+| API 契约 | 已形成并验证 | `preparation/企业员工学习平台_后端API接口设计.md`；OpenAPI 实测 66 路径 / 81 唯一操作，接口矩阵需按新增 `DELETE /management/courses/{courseId}` 重跑（任务 E2E-01） | 人工浏览器与无障碍验收 |
+| 数据库设计 | 已形成并完成兼容验证 | `preparation/企业员工学习平台_数据库设计20261126.md`（唯一基线，无对应 DOCX）；Alembic head `0007_open_comment_replies` | 后续结构变更需重新执行安装、冒烟、约束和恢复完整性检查 |
 | 数据库 SQL 与测试 | 运行时验证通过 | `preparation/database/`；MariaDB 13.0.2 独立空库两遍安装 + 冒烟 + 约束 + `03_restore_integrity.sql`；26/248/52/6；CR-12 全新安装、旧评价迁移与全新 Alembic 三路径通过 | 后续结构变更需重新执行安装、冒烟、约束和恢复完整性检查 |
-| 容器与运维骨架 | 镜像与完整链路验证通过 | `preparation/podman-compose.yml`、`preparation/deploy/`；三镜像构建、web/API/MariaDB/MinIO 健康、迁移一次、Bucket 私有、CORS 正确；MariaDB/MinIO 宿主目录绑定已同步 | R-10 已接受为默认命令限制；浏览器按钮点击/截图待用户打开内置 Browser |
-| 本地环境示例 | 已形成并完成本地配置 | `preparation/.env.example`、本地忽略的 `preparation/.env` | 无；真实密钥不提交 |
+| 容器与运维骨架 | 镜像与完整链路验证通过 | 根目录 `Dockerfile`（多 target）、`podman-compose.yml`、`preparation/deploy/`；五镜像构建、web/API/MariaDB/Silo 健康、迁移一次、Bucket 私有、CORS 正确；配置改为构建期注入，仅绑定 MariaDB/对象存储宿主目录 | R-10 已接受为默认命令限制；浏览器按钮点击/截图待用户打开内置 Browser |
+| 本地环境示例 | 已形成并完成本地配置 | 根目录 `.env.example` 与本地忽略的 `.env`（原 `preparation/` 位置已迁移） | 无；真实密钥不提交 |
 | 参考文献 | 已确认基线 | `preparation/参考文献/` 下 3 篇 PDF；`preparation/毕设16周完整实施手册.docx` V1.1 | 开题报告框架与文献综述 |
 | 16 周实施手册 | 已定制并回读校验 | `preparation/毕设16周完整实施手册.docx`；revision 19、516 块、check_document 0 项 | 学校具体日程映射与视觉分页 |
-| 后端实现 | P0/P1 候选已实现 | `elp-api/`：认证、课程媒体、审核、学习进度、1～10 分一次性评分、无限评论/作者自回复、统计、实时 AI、测验、用户管理与学员明细均已接入共享路由；最终回归 525 passed/2 skipped | 人工浏览器与无障碍验收 |
-| 前端实现 | P0/P1 候选已实现 | `elp-web/`：上中下布局、十分制评分、评论清空/自回复、播放页 AI 非遮罩面板、P0 全部业务页面、AI 抽屉、测验、用户管理和学员明细均已实现并注册路由；33 文件 368 项 Vitest、类型检查与构建通过 | 人工浏览器与无障碍验收 |
+| 后端实现 | P0/P1 候选已实现 | `elp-api/`：认证、课程媒体、审核、学习进度、1～10 分一次性评分、无限评论/开放回复、统计、实时 AI、测验、用户管理与学员明细均已接入共享路由；CR-15 全局审查后回归 530 passed/2 skipped | 人工浏览器与无障碍验收、接口矩阵重跑 |
+| 前端实现 | P0/P1 候选已实现 | `elp-web/`：上中下布局、十分制评分、评论清空/自回复、播放页 AI 非遮罩面板、P0 全部业务页面、AI 抽屉、测验、用户管理和学员明细均已实现并注册路由；33 文件 369 项 Vitest、类型检查与构建通过 | 人工浏览器与无障碍验收 |
 | 演示业务数据 | 本地已完成 | `preparation/database/demo/seed_demo.py`；`elp` 库含五账号、多状态/敏感课程、学习进度、独立评分、无限评论、多条回复与处置记录 | 真实视频与接近生产的数据后续按用户任务导入 |
-| 自动化质量体系 | 当前候选回归通过 | `elp-api/tests/`、`elp-web/tests/unit/`、`preparation/scripts/e2e/`；后端 525/2、前端 368、84/84 接口矩阵、30/30 路由矩阵、15/15 真实闭环 | 人工浏览器、Edge、读屏与 200% 缩放 |
+| 自动化质量体系 | 当前候选回归通过 | `elp-api/tests/`、`elp-web/tests/unit/`、`preparation/scripts/e2e/`；后端 530/2、前端 369、28/28 路由矩阵、15/15 真实闭环；接口矩阵待按 81 个唯一操作重跑 | 人工浏览器、Edge、读屏与 200% 缩放 |
 
 ## 5. 里程碑跟踪
 
@@ -1124,3 +1125,4 @@ Word：V2.7，revision 30，version 401165dd1e741677261cdf3ce4723b06c455a8eefb7e
 | 2026-12-01 | 按 D-063 切换部署镜像基线：对象存储 MinIO→Silo（`docker.io/pgsty/silo` + `docker.io/pgsty/mc`），开发/生产统一 `mariadb:13.0.2`，uv 来源改 `docker.io/astral/uv:0.13.10`，web 运行镜像改 `docker.io/library/nginx:stable-alpine-slim`；同步 compose/prod overlay/`.env.example`/三个 Dockerfile 与 README、AGENTS、API 与数据库文档、Word V2.8；`preparation/.env` 的 `MINIO_IMAGE`/`MINIO_MC_IMAGE` 改名为 `SILO_IMAGE`/`SILO_MC_IMAGE`（备份移到仓库外）；证据 `docs/evidence/silo-storage-switch-20261201.md` |
 | 2026-12-01 | 按 D-064 重构部署入口：`Dockerfile`（多 target）与 `podman-compose.yml` 移到仓库根目录，删除 `preparation/podman-compose{,.prod}.yml` 与 `preparation/deploy/{web,api,worker}/Dockerfile`，`.env.example` 移到根目录；配置与脚本改为构建期写入镜像以消除 macOS bind mount `statfs` 失败；更新 `tls-guard.sh` 生效条件与备份/恢复/改密脚本的 compose 路径；同步 README、AGENTS、API/数据库文档与 Word V2.8（revision 10 / `3d0bd10a…`）；根目录 compose 全新构建与拉起验证通过；未提交 Git |
 | 2026-12-02 | 对部署重构提交（`8385d4c`、`e2f57ba`）执行一轮代码审查：8 项发现（1 Medium/3 Low/2 Info/1 Security 检查/1 待用户决定的 .gitignore 风险），已修内联多余 YAML 锚点、补齐 `.env.example` 基础镜像与 `WEB_HEALTHCHECK_URL`、补 HTTPS 的 443 端口说明、更正证据中残留的 prod overlay 表述；`podman-compose config`、`sh -n`、`git diff --check` 与引用扫描复验通过；审查表见 `docs/evidence/silo-storage-switch-20261201.md` §7 |
+| 2026-12-02 | 执行 CR-15 全局代码审查（认证授权 / 课程媒体 / 进度统计评论AI / 前端 / 数据库与部署跨制品五域并行 + 主控复核）：30 项发现，修复 20 项（含 Worker 异常兜底、清理日志逐键提交防配额泄漏、签名 POST 按剩余额度封顶、REPUBLISH 就绪复核、代理头信任收紧、生产密钥校验、CSRF 只读误吊销、封面令牌脱敏、课程完成计数口径、会话过期单调、`watchedDeltaSec` 上限、CSRF_ENABLED 死配置、生产 docs 关闭、前端 4 项与 API 文档回复权限 2 处），登记遗留 11 项；`tests/test_config.py` 新增 2 组断言；后端 530 passed/2 skipped、前端 33 文件 369 项、ruff/mypy/type-check/build 全绿，Alembic 全新库实测 26/248/52/6；报告 `docs/evidence/cr15-global-review-20261202.md` |

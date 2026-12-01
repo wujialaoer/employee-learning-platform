@@ -6,7 +6,7 @@
 ## 1. 当前项目基线
 
 - 项目：基于 B/S 架构的企业员工学习平台，作为本科毕业设计项目。
-- 当前阶段：UI 参考落地、全站一致性适配、上中下布局改造、十轮代码审查与评分/评论区拆分已完成，CR-10/CR-11/CR-12/CR-13/CR-14 报告待复核。W1～W15 与 P1-01～P1-07 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收；Alembic head 为 `0007_open_comment_replies`，数据库基线及 Nginx 实测通过。后端 525 项、前端 368 项回归与静态检查通过，84 例接口矩阵（80 个唯一 OpenAPI 操作，84 通过/0 跳过）与 30/30 路由矩阵通过；本地 FFmpeg/MLX Whisper 与 GLM-5.3-Flash 分块摘要、重点时间戳已接入，外部 AI 真实问答与敏感课程阻断已验证；浏览器 Native viewport、Edge/读屏/缩放仍待用户补证；未提交、未打标签或冻结。
+- 当前阶段：UI 参考落地、全站一致性适配、上中下布局改造、十轮代码审查、评分/评论区拆分与 CR-14 交互修复已完成并提交，CR-15 全局审查修复完成待复核，CR-10～CR-14 报告待用户复核。W1～W15 与 P1-01～P1-07 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收；Alembic head 为 `0007_open_comment_replies`，数据库基线 26/248/52/6 由全新库实测，Nginx 与 Silo 对象存储链路实测通过。后端 530 项（2 项按设计跳过）、前端 33 文件 369 项回归与 ruff/mypy/type-check/build 静态检查通过，28/28 路由矩阵通过，接口矩阵需按 OpenAPI 实测 66 路径 / 81 唯一操作重跑；本地 FFmpeg/MLX Whisper 与 GLM-5.3-Flash 分块摘要、重点时间戳已接入，外部 AI 真实问答与敏感课程阻断已验证；浏览器 Native viewport、Edge/读屏/缩放仍待用户补证；已提交但未打标签或冻结。
 - 技术栈：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Element Plus + Axios；FastAPI + SQLAlchemy + Pydantic + Alembic + Uvicorn；MariaDB 13.0.2；Silo 对象存储（MinIO 兼容分支，镜像 `docker.io/pgsty/silo`，客户端 `docker.io/pgsty/mc`）；Nginx；Podman Compose。文中 “MinIO” 与 `MINIO_*` 变量名一律指该 S3 兼容对象存储服务及其接口，Silo 直接复用同名环境变量与磁盘格式。
 - 运行目标：API/Worker 使用 Python 3.14，Web 构建使用 Node.js 26 LTS，数据库使用 MariaDB 13.0.2。本机版本不一致时，以容器和锁文件为准。
 - 开发与生产统一使用 `mariadb:13.0.2`（本机镜像仓库已无 `mariadb:latest` 标签），可复用宿主数据目录 `/Users/woo/container/mariadb`；对象存储复用宿主目录 `/Users/woo/container/minio/data`，由 Silo 直接读取原 MinIO 磁盘格式；不得让两个实例同时写入同一目录。
