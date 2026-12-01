@@ -234,14 +234,14 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
     const response = await apiClient.get<ApiEnvelope<CurrentUserData>>('/users/me')
     const data = response.data?.data
     if (!data || typeof data.csrfToken !== 'string' || !data.csrfToken) return false
+    // 退出登录与刷新可能交错：无用户时不得把旧会话 Token 写回内存。
+    if (!userStore.user) return false
     setCsrfToken(data.csrfToken)
-    if (userStore.user) {
-      userStore.setSession({
-        user: userStore.user,
-        csrfToken: data.csrfToken,
-        sessionExpiresAt: data.sessionExpiresAt,
-      })
-    }
+    userStore.setSession({
+      user: userStore.user,
+      csrfToken: data.csrfToken,
+      sessionExpiresAt: data.sessionExpiresAt,
+    })
     return true
   }
 

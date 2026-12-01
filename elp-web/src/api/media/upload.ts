@@ -111,14 +111,18 @@ export function uploadToMinio(
         resolve()
         return
       }
+      // 对象存储直传的失败分层：5xx 与网络中断是可重试故障，401/403/404 才是
+      // 凭证或 policy 失效；把 5xx 也说成“链接已过期”会诱导用户反复重传。
       const code =
         xhr.status === 413
           ? 'UPLOAD_TOO_LARGE'
           : xhr.status === 415
             ? 'UNSUPPORTED_MEDIA_TYPE'
-            : xhr.status === 0
+            : xhr.status === 0 || xhr.status >= 500
               ? 'NETWORK_ERROR'
-              : 'UPLOAD_URL_EXPIRED'
+              : xhr.status === 401 || xhr.status === 403 || xhr.status === 404
+                ? 'UPLOAD_URL_EXPIRED'
+                : 'UPLOAD_REJECTED'
       reject(new MediaUploadError(code, `MinIO upload failed with HTTP ${xhr.status}`))
     }
     xhr.onerror = () => reject(new MediaUploadError('NETWORK_ERROR', 'Network upload failed'))

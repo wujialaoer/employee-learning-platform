@@ -21,6 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const file = ref<File | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 const title = ref('')
 const uploading = ref(false)
 const progress = ref(0)
@@ -112,6 +113,8 @@ async function submit(): Promise<void> {
     progress.value = 100
     completionPending.value = false
     completed.value = true
+    // 清空 input.value，否则再次选择同一文件不会触发 change，无法直接重传。
+    if (fileInput.value) fileInput.value.value = ''
     statusText.value = '上传已确认，视频进入异步处理。'
     emit('complete', result)
   } catch (error) {
@@ -134,7 +137,9 @@ async function submit(): Promise<void> {
                 ? '上传地址已失效，请重新上传。'
                 : display.code === 'NETWORK_ERROR'
                   ? '网络中断，请重新上传；系统会生成新的幂等键。'
-                  : display.message
+                  : display.code === 'UPLOAD_REJECTED'
+                    ? '对象存储拒绝了本次上传，请重新上传；若持续失败请联系管理员。'
+                    : display.message
       statusText.value = '上传失败，请重试。'
       contract.value = null
       completionPending.value = false
@@ -163,6 +168,7 @@ async function submit(): Promise<void> {
       <label for="video-file">选择 MP4 文件</label>
       <input
         id="video-file"
+        ref="fileInput"
         type="file"
         accept="video/mp4"
         :disabled="disabled || uploading || completionPending"

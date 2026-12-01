@@ -103,6 +103,11 @@ async function loadDetail(): Promise<void> {
       await router.replace('/404')
       return
     }
+    // 与 CourseLearnView/CourseEditView/CoursePreviewView 保持一致的跨模块授权分支。
+    if (display.code === 'FORBIDDEN') {
+      await router.replace('/403')
+      return
+    }
     errorMessage.value = display.message
     statusText.value = '课程详情加载失败，请重试。'
   } finally {
