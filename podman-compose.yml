@@ -15,7 +15,8 @@
 #   启用反向代理时 FORWARDED_ALLOW_IPS=<明确 CIDR>。API 启动时会校验这些口径，
 #   不合规直接拒绝启动（见 elp-api/app/core/config.py 与 deploy/api/entrypoint.sh）。
 # 需要 HTTPS 时用 `NGINX_CONF=nginx-tls.conf podman-compose build web` 重建 web 镜像，
-# 并把证书目录加入 web 服务的 volumes（路径必须位于 Podman Machine 已共享的宿主目录）：
+# 在 web.ports 追加 443 映射（生产把 NGINX_HTTP_PORT 设为 80），并把证书目录加入
+# web.volumes（路径必须位于 Podman Machine 已共享的宿主目录）：
 #   - "${NGINX_TLS_DIR:?证书目录}:/etc/nginx/tls:ro"
 
 x-app-environment: &app-environment
@@ -73,15 +74,6 @@ x-app-environment: &app-environment
   ASR_LOCAL_MODEL_DIR: ${ASR_LOCAL_MODEL_DIR:-}
   ASR_LANGUAGE: ${ASR_LANGUAGE:-zh}
 
-# api 与 migrate 复用同一构建产物，避免同一 target 构建两次。
-x-api-build: &api-build
-  context: .
-  dockerfile: Dockerfile
-  target: api
-  args:
-    PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
-    UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.13.10}
-
 services:
   web:
     build:
@@ -108,7 +100,14 @@ services:
       start_period: 10s
 
   api:
-    build: *api-build
+    # migrate 直接复用这一构建产物，不重复声明 build。
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.13.10}
     image: ${API_IMAGE:-elp-api:local}
     restart: unless-stopped
     environment: *app-environment

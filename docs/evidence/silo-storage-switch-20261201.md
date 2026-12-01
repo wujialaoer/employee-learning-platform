@@ -119,6 +119,26 @@ web 日志：[tls-guard] HTTP-only nginx config; TLS placeholder check skipped.
 
 ## 6. 残留事项
 
-- Silo 与 mc 目前只有 `latest` 标签可用，本机无法枚举 registry 标签以确认不可变标签；prod overlay 记录实测构建版本 `RELEASE.2026-11-12T00-00-00Z`，确认可用固定标签后应在 `podman-compose.prod.yml` 中替换。
+- Silo 与 mc 目前只有 `latest` 标签可用，本机无法枚举 registry 标签以确认不可变标签；已实测构建版本为 `RELEASE.2026-11-12T00-00-00Z`。确认可用的固定标签后，应同时替换 `podman-compose.yml` 的 `SILO_IMAGE`/`SILO_MC_IMAGE`、根目录 `Dockerfile` 的 `ARG` 默认值与 `.env.example`。
 - 本轮验证的候选栈与克隆数据目录在证据归档后已清理；正式数据目录未被任何验证容器写入。
 - 真实视频「上传初始化 → 直传 → Worker 处理 READY → API Range 播放」业务闭环尚未在本候选栈重跑（存储层分步断言已全部通过），可在 CR-14 最终回归（任务 E2E-01/#66）中一并覆盖。
+
+## 7. 代码审查（部署重构轮，2026-12-02）
+
+审查范围：`8385d4c`、`e2f57ba` 两个提交的全部差异，以及 `Dockerfile`、`podman-compose.yml`、`preparation/deploy/**` 与相关文档。
+
+| # | 级别 | 发现 | 处置 |
+|---|---|---|---|
+| 1 | Medium | `x-api-build` YAML 锚点只被 `api` 一处引用，属多余抽象，且 `migrate` 未引用它、易被误读为两处共用构建 | 已内联到 `api.build` 并删除锚点，注释改为说明 migrate 复用镜像而非 build |
+| 2 | Low | `PYTHON_IMAGE`/`NODE_IMAGE`/`NGINX_IMAGE`/`UV_IMAGE`/`WEB_HEALTHCHECK_URL` 在 compose 中可覆盖，但 `.env.example` 未列出，运维侧不可发现 | 已补齐并加注释（含 HTTPS 时 `WEB_HEALTHCHECK_URL` 改 https 的说明） |
+| 3 | Low | compose 头部 HTTPS 说明只提证书挂载，漏了 443 端口映射，照做会得到“配置了 TLS 但外部不可达” | 已补“在 web.ports 追加 443 映射，生产把 NGINX_HTTP_PORT 设为 80” |
+| 4 | Low | 证据文档残留 “prod overlay / `podman-compose.prod.yml`” 表述，该文件本轮已删除 | 已改为指向根目录 compose 与 Dockerfile ARG |
+| 5 | Info | `my.cnf`/`nginx.conf`/`init.sh` 改为构建期注入后，改配置不改镜像会静默沿用旧内容 | 属预期权衡（消除 statfs 失败）；已在 README 与 compose 注释写明需 `--build` |
+| 6 | Info | 干净机器上不带 `--build` 的 `up -d` 会因缺 `elp-db:local`/`elp-init:local` 失败（此前可直接用官方镜像名） | README 与 AGENTS 命令均为 `up -d --build`，保持现状 |
+| 7 | Security | 检查提交内容是否带入凭据；检查端口暴露面 | `.env` 未被跟踪；Dockerfile/compose 只引用变量名；`minio` API/控制台仍绑 `127.0.0.1`；`/backups/` 改为仓库根后已确认被忽略 |
+| 8 | Risk(待用户) | `.gitignore` 中 `preparation/database/demo/*` 等原有忽略规则处于被注释状态（非本轮改动，本轮仅追加根目录规则） | 未替用户改回；建议恢复，以免把生成型 demo 数据或本地种子脚本提交 |
+
+已核实为正常、无需修改的行为：`minio-init` 与 `migrate` 作为一次性任务容器 `Exited (0)`；api/worker 入口用 `alembic heads|current` 探测迁移就绪，因此日志中会出现额外的 alembic INFO 行；`Waiting for MariaDB: OperationalError` 是等待重试日志。
+
+验证：`podman-compose config` 通过且五个 target 解析正确；四个 shell 脚本 `sh -n` 通过；`git diff --check` 无空白错误；`preparation/` 与代码、测试目录中已无对被删文件的引用。
+
