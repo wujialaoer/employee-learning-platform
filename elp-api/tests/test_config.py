@@ -69,5 +69,57 @@ def test_production_requires_secure_cookie_and_https_endpoints() -> None:
         session_cookie_secure=True,
         minio_public_endpoint="https://media.example.test",
         cors_allowed_origins=["https://learn.example.test"],
+        minio_secret_key="deployment-secret",
     )
     assert settings.session_cookie_secure is True
+
+
+def test_production_requires_signing_secret() -> None:
+    """生产缺少部署密钥时，会话 CSRF 与幂等指纹会退化为进程随机或公开键。"""
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            session_cookie_secure=True,
+            minio_public_endpoint="https://media.example.test",
+            cors_allowed_origins=["https://learn.example.test"],
+            auth_secret="",
+            minio_secret_key="",
+        )
+
+    fallback = Settings(
+        _env_file=None,
+        app_env="production",
+        session_cookie_secure=True,
+        minio_public_endpoint="https://media.example.test",
+        cors_allowed_origins=["https://learn.example.test"],
+        minio_secret_key="deployment-secret",
+    )
+    assert fallback.auth_signing_secret == "deployment-secret"
+
+    explicit = Settings(
+        _env_file=None,
+        app_env="production",
+        session_cookie_secure=True,
+        minio_public_endpoint="https://media.example.test",
+        cors_allowed_origins=["https://learn.example.test"],
+        auth_secret="auth-domain-secret",
+        minio_secret_key="deployment-secret",
+    )
+    assert explicit.auth_signing_secret == "auth-domain-secret"
+
+
+def test_samesite_none_requires_secure_cookie() -> None:
+    """浏览器会丢弃未标记 Secure 的 SameSite=None Cookie，配置层直接拒绝。"""
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            session_cookie_samesite="none",
+            session_cookie_secure=False,
+        )
+
+    assert Settings(
+        _env_file=None,
+        session_cookie_samesite="none",
+        session_cookie_secure=True,
+    ).session_cookie_samesite == "none"

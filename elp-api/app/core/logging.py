@@ -24,6 +24,8 @@ _URL_PATTERN = re.compile(r"https?://[^\s]+")
 _SENSITIVE_TEXT_PATTERNS = (
     re.compile(r"(?i)(password|token|secret|csrf|sessionkey|apikey)(\s*[=:]\s*)[^&\s]+"),
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"),
+    # 封面路径本身携带无有效期的 AEAD 令牌，请求日志按前缀脱敏。
+    re.compile(r"(cov2_)[A-Za-z0-9_-]+"),
 )
 
 

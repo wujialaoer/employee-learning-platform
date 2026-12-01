@@ -202,8 +202,11 @@ def change_course_status(
     expected = "PUBLISHED" if payload.action == "OFFLINE" else "OFFLINE"
     if course.status != expected:
         raise _invalid_transition(course)
-    if payload.action == "REPUBLISH" and course.approved_version != int(course.version):
-        raise _invalid_transition(course)
+    if payload.action == "REPUBLISH":
+        if course.approved_version != int(course.version):
+            raise _invalid_transition(course)
+        # 下架期间分类可能被停用、视频可能被置为非 READY，直接上架会绕过 §4.2 就绪口径。
+        _require_ready(db, course)
 
     before = course.status
     now = utc_now()

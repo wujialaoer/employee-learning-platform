@@ -172,7 +172,8 @@ def create_or_resume_session(
             video_id = str(selected["id"])
         existing.current_video_id = video_id
         existing.last_activity_at = now
-        existing.expires_at = now + ttl
+        # 续期不得缩短已登记的过期时间，否则 TTL 调小会触发起续期约束的触发器 SIGNAL。
+        existing.expires_at = max(existing.expires_at, now + ttl)
         db.commit()
         video = _video_row(db, current, course_id, video_id)
         return _response(db, current, existing, video)

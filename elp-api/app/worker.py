@@ -28,10 +28,10 @@ def run_job(db: Session, settings: Settings, job: MediaJob) -> None:
     回滚后尝试把任务收敛为可重试失败（``PROCESSOR_CRASHED``），保证其余任务
     继续消费；失败收敛自身出错时再次回滚并记录，不向外抛出。
     """
-    if is_sensitive_job(db, job):
-        fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
-        return
     try:
+        if is_sensitive_job(db, job):
+            fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
+            return
         if job.type == "VIDEO_METADATA":
             process_metadata_job(db, settings, job)
         elif job.type == "COVER_EXTRACT":

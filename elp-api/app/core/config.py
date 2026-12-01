@@ -27,7 +27,6 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = Field(default=7200, ge=1)
     learning_session_ttl_seconds: int = Field(default=1800, ge=1)
     learning_completion_threshold_ratio: float = Field(default=0.90, gt=0, le=1)
-    csrf_enabled: bool = True
 
     trusted_hosts: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["localhost", "127.0.0.1"]
@@ -119,9 +118,17 @@ class Settings(BaseSettings):
             raise ValueError(
                 "API_WORKERS must be 1 until rate limits and CSRF replay state are shared"
             )
+        if self.session_cookie_samesite == "none" and not self.session_cookie_secure:
+            raise ValueError("SESSION_COOKIE_SAMESITE=none requires SESSION_COOKIE_SECURE=true")
         if self.app_env == "production":
             if not self.session_cookie_secure:
                 raise ValueError("SESSION_COOKIE_SECURE must be true in production")
+            if not self.auth_signing_secret:
+                raise ValueError(
+                    "AUTH_SECRET or MINIO_SECRET_KEY must be set in production; "
+                    "otherwise session CSRF and idempotency signatures fall back to "
+                    "process-random or public keys"
+                )
             public_endpoints = [self.minio_public_endpoint, *self.cors_allowed_origins]
             if any(not endpoint.startswith("https://") for endpoint in public_endpoints):
                 raise ValueError("Production public endpoints must use HTTPS")

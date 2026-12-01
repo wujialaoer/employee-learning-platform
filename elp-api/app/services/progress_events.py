@@ -248,7 +248,9 @@ def apply_progress_event(
 
     if event.sequence < next_sequence:
         session.last_activity_at = now
-        session.expires_at = now + timedelta(seconds=session_ttl_seconds)
+        session.expires_at = max(
+        session.expires_at, now + timedelta(seconds=session_ttl_seconds)
+    )
         append_event(
             db,
             event_id=event.event_id,
@@ -291,7 +293,10 @@ def apply_progress_event(
         completion_threshold_ratio=completion_threshold_ratio,
     )
     session.last_activity_at = now
-    session.expires_at = now + timedelta(seconds=session_ttl_seconds)
+    # TTL 被调小时不得让 ACTIVE 会话过期时间回退，否则触发器 SIGNAL 导致 500。
+    session.expires_at = max(
+        session.expires_at, now + timedelta(seconds=session_ttl_seconds)
+    )
     position = min(max(decision.position_sec, Decimal(0)), Decimal(duration))
     valid_delta = max(decision.valid_delta_sec, Decimal(0))
     applied = apply_progress(

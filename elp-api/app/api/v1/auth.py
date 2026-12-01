@@ -68,11 +68,12 @@ async def handle_auth_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 def _client_ip(request: Request, settings: Settings) -> str:
-    # API 仅允许经可信反向代理访问；Nginx 会覆盖 X-Real-IP，避免整站共用一个代理地址。
-    real_ip = request.headers.get("X-Real-IP")
-    if real_ip:
-        return real_ip.strip()[:128]
+    # 代理头只有在显式声明可信代理时才采信：否则直连 API 的客户端可每请求伪造
+    # X-Real-IP/X-Forwarded-For，让登录的 IP 维度限流形同虚设并便于跨账号喷洒。
     if settings.trust_proxy_headers:
+        real_ip = request.headers.get("X-Real-IP")
+        if real_ip:
+            return real_ip.strip()[:128]
         forwarded_for = request.headers.get("X-Forwarded-For")
         if forwarded_for:
             return forwarded_for.split(",", 1)[0].strip()[:128]

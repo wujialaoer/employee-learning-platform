@@ -62,10 +62,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     active_settings = settings or get_settings()
     configure_logging(active_settings.log_level)
 
+    # 交互式文档与 OpenAPI 端点只用于开发/测试；生产不对外暴露接口清单。
+    expose_docs = active_settings.app_env != "production"
     application = FastAPI(
         title="企业员工学习平台 API",
         version="0.1.0",
         default_response_class=JSONResponse,
+        docs_url="/docs" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
         redoc_url=None,
     )
     application.state.settings = active_settings

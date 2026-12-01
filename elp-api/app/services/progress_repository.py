@@ -243,7 +243,11 @@ def update_course_summary(
     progress_statuses = db.execute(
         text(
             "SELECT vp.status FROM video_progress vp"
-            " WHERE vp.user_id = :user_id AND vp.course_id = :course_id FOR UPDATE"
+            " JOIN videos v ON v.id = vp.video_id"
+            " JOIN course_chapters ch ON ch.id = v.chapter_id"
+            " WHERE vp.user_id = :user_id AND vp.course_id = :course_id"
+            "   AND ch.course_id = :course_id AND ch.enabled = 1 AND v.enabled = 1"
+            "   AND v.status = 'READY' FOR UPDATE"
         ),
         {"user_id": user_id, "course_id": course_id},
     ).scalars().all()

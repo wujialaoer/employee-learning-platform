@@ -14,14 +14,14 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import utc_now
+from app.core.security import auth_key, utc_now
 from app.services.session import AuthError
 
 IDEMPOTENCY_RETENTION = timedelta(hours=24)
 IDEMPOTENCY_KEY_MAX_LENGTH = 128
-# 仅在本地/测试环境没有任何部署密钥时使用的指纹回退键；生产 compose 强制
-# MINIO_APP_PASSWORD 非空，因此 auth_signing_secret 不会为空。
-_EMPTY_SECRET_FALLBACK = b"elp-idempotency-fingerprint-fallback"
+# 未配置部署密钥时退化为进程随机密钥（与 auth_key 的本地回退一致），而不是可公开
+# 推导的常量；否则 idempotency_keys.request_hash 可被离线验证请求体中的敏感字段。
+# 生产启动由 config.validate_security_boundaries 强制密钥非空。
 
 
 def require_idempotency_key(value: str | None) -> str:
@@ -42,7 +42,7 @@ def request_fingerprint(payload: object, *, key: str | bytes | None = None) -> s
     if isinstance(secret, str):
         secret = secret.encode("utf-8")
     if not secret:
-        secret = _EMPTY_SECRET_FALLBACK
+        secret = auth_key("")
     return hmac.new(secret, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
 
 

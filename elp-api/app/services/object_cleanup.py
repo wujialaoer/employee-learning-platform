@@ -303,6 +303,9 @@ def _log_result(
         detail=detail,
         request_id="worker-object-cleanup",
     )
+    # S3 删除已生效且不可回滚：逐键提交，避免后续异常触发整体 rollback 时丢失
+    # 成功记录，导致 video_quota 永远无法释放该对象的字节数。
+    db.commit()
 
 
 def _log_invalidated(db: Session, key: str, registered_at: datetime) -> None:

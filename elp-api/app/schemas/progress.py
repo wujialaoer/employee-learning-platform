@@ -33,5 +33,5 @@ class SaveVideoProgressRequest(BaseModel):
     eventId: str = Field(min_length=1, max_length=36)
     sequence: int = Field(ge=1)
     positionSec: Decimal = Field(ge=0)
-    watchedDeltaSec: Decimal = Field(ge=0)
+    watchedDeltaSec: Decimal = Field(ge=0, le=86400)
     clientOccurredAt: datetime

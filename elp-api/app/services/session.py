@@ -160,7 +160,11 @@ def get_current_session(
     if not security.hmac_compare_digest(
         security.token_hash(csrf_token), record.csrf_token_hash
     ):
-        _reject_session(db, record, now)
+        # 派生 CSRF 不匹配通常来自签名密钥轮换。只读请求不因此吊销会话，否则轮换后
+        # 首个 GET 就会把全部会话打死且无法自愈；写请求仍按失效处理。
+        if request.method.upper() in _WRITE_METHODS:
+            _reject_session(db, record, now)
+        raise AuthError(401, "UNAUTHENTICATED", "Authentication required")
 
     if request.method.upper() in _WRITE_METHODS:
         if not x_csrf_token:

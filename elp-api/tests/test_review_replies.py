@@ -151,7 +151,9 @@ def test_comment_author_can_reply_to_own_comment(actors: Any, db: Session) -> No
     assert other_reply["user"]["id"] == employee.user_id
 
 
-def test_any_user_with_comment_permission_can_reply_and_missing_is_rejected(actors: Any, db: Session) -> None:
+def test_any_user_with_comment_permission_can_reply_and_missing_is_rejected(
+    actors: Any, db: Session
+) -> None:
     owner = actors.login(LECTURER_A)
     other = actors.login(LECTURER_B)
     seeded = seed_comment_course(db, LECTURER_A, "归属课程")

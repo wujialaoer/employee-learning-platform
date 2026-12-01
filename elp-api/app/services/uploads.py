@@ -94,7 +94,9 @@ def _safe_file_name(value: str) -> str:
     return safe
 
 
-def _presigned_post(settings: Settings, *, object_key: str) -> tuple[str, dict[str, str], str]:
+def _presigned_post(
+    settings: Settings, *, object_key: str, max_bytes: int
+) -> tuple[str, dict[str, str], str]:
     client = _s3_client(settings, public=True)
     expires = settings.presigned_upload_expires_seconds
     result = client.generate_presigned_post(
@@ -103,7 +105,7 @@ def _presigned_post(settings: Settings, *, object_key: str) -> tuple[str, dict[s
         Fields={"Content-Type": "video/mp4"},
         Conditions=[
             {"Content-Type": "video/mp4"},
-            ["content-length-range", 1, settings.max_video_size_bytes],
+            ["content-length-range", 1, max_bytes],
         ],
         ExpiresIn=expires,
     )
@@ -192,7 +194,7 @@ def initialize_upload(
         )
 
     _lock_quota_owner(db, course.lecturer_id)
-    ensure_capacity(db, course.lecturer_id, payload.sizeBytes)
+    quota = ensure_capacity(db, course.lecturer_id, payload.sizeBytes)
     video_id = str(uuid4())
     object_key = f"raw/{course.lecturer_id}/{video_id}/{file_name}"
     next_sort = int(
@@ -221,7 +223,15 @@ def initialize_upload(
         db.add(video)
         db.flush()
         snapshot = quota_snapshot(db, course.lecturer_id)
-        upload_url, fields, expires_at = _presigned_post(settings, object_key=object_key)
+        # policy 上限取“单文件上限与剩余额度中的较小值”，避免申报 1 字节后直传 2 GiB
+        # 绕过配额；剩余额度并发叠加仍由 upload-complete 二次校验与小时级清理兜底。
+        upload_url, fields, expires_at = _presigned_post(
+            settings,
+            object_key=object_key,
+            max_bytes=max(
+                min(settings.max_video_size_bytes, quota.quotaBytes - quota.usedBytes), 1
+            ),
+        )
         data = UploadData(
             videoId=video.id,
             uploadId=video.id,
