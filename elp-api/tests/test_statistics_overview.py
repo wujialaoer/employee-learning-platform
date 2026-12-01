@@ -68,7 +68,9 @@ def actors(application: FastAPI) -> Iterator[ActorFactory]:
 
 
 def seed_historical_session(db: Session, *, user_id: str, course_id: str, video_id: str) -> None:
-    now = datetime.now(UTC).replace(tzinfo=None)
+    started = datetime.now(SHANGHAI).replace(
+        hour=12, minute=0, second=0, microsecond=0
+    ).astimezone(UTC).replace(tzinfo=None)
     db.execute(
         text(
             "INSERT INTO learning_sessions (id,user_id,course_id,session_key,current_video_id,"
@@ -82,8 +84,8 @@ def seed_historical_session(db: Session, *, user_id: str, course_id: str, video_
             "course_id": course_id,
             "session_key": str(uuid4()),
             "video_id": video_id,
-            "started": now - timedelta(hours=1),
-            "expires": now - timedelta(minutes=30),
+            "started": started,
+            "expires": started + timedelta(minutes=30),
         },
     )
     db.commit()
