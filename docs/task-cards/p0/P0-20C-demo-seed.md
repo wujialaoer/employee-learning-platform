@@ -26,7 +26,7 @@
 
 只读或禁改：
 
-- `preparation/.env`、真实媒体、备份、生产数据库和 MinIO 正式目录。
+- 根目录 `.env`、真实媒体、备份、生产数据库和对象存储正式目录。
 - canonical schema、Alembic、API/前端实现和 `docs/PROGRESS.md`。
 - 不在脚本中硬编码真实口令、密码哈希、Session、CSRF、MinIO 或 AI 密钥。
 

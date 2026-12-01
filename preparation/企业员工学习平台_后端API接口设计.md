@@ -3035,7 +3035,7 @@ POST /courses/{courseId}/ai/questions
 
 ### 19.5 容器化部署与运行要求
 
-- 演示环境使用 Podman Compose，服务包括 `web`、`api`、`worker`、`mariadb`、`minio`、一次性 `minio-init` 和 `migrate`；Node.js 仅用于构建 Vue 静态产物。本地开发可复用现有 `mariadb:latest`（必须实测为 13.0.2）与 `docker.io/minio/minio:latest`，生产覆盖文件固定 `mariadb:13.0.2` 及 MinIO/mc 版本。
+- 演示环境使用 Podman Compose，服务包括 `web`、`api`、`worker`、`mariadb`、`minio`、一次性 `minio-init` 和 `migrate`；Node.js 仅用于构建 Vue 静态产物。编排入口是仓库根目录的 `Dockerfile`（多 target：`web`/`api`/`worker`/`database`/`storage-init`）与 `podman-compose.yml`，不再维护单独的 prod overlay；开发/演示/生产通过根目录 `.env` 切换，生产口径由 API 启动校验强制。nginx 配置、MariaDB `my.cnf` 与对象存储初始化脚本在构建期 COPY 进镜像，容器运行只绑定宿主数据目录，避免 macOS Podman Machine 未共享仓库路径导致的 bind 失败。MinIO 开源镜像已停更，`minio` 服务改由 Silo（`docker.io/pgsty/silo:latest`，MinIO 兼容分支）承载，`minio-init` 使用 `docker.io/pgsty/mc:latest` 派生的初始化镜像；服务名与 `MINIO_*` 环境变量名保持不变，Silo 沿用同一批变量、`/minio/health/live` 健康检查路径与 MinIO 磁盘格式。数据库镜像由 `docker.io/library/mariadb:13.0.2` 派生，宿主数据目录复用 `/Users/woo/container/mariadb`，对象存储目录复用 `/Users/woo/container/minio/data`。
 - API、Worker、MariaDB、MinIO 通过 Compose 内网通信；浏览器仅访问 `web`（Nginx）和 `MINIO_PUBLIC_ENDPOINT`。
 - MariaDB 使用 `MARIADB_DATA_DIR` 指定的宿主目录绑定（本机为 `/Users/woo/container/mariadb`），MinIO 使用 `MINIO_DATA_DIR` 指定的宿主目录绑定（本机为 `/Users/woo/container/minio/data`）；同一目录不得同时被两个实例写入。Worker 临时目录使用可清理命名卷。`podman-compose down` 保留两类持久化数据，`down -v` 只删除 Worker 临时命名卷、不删除两个宿主目录，仅用于确认后的环境重置。
 - Worker 镜像包含 FFmpeg；任务队列使用数据库 `media_jobs`，首版不引入 Redis 或 Kubernetes。

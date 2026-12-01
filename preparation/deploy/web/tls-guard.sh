@@ -12,6 +12,13 @@ if [ ! -f "$CONF" ]; then
   exit 1
 fi
 
+# 该脚本已随镜像内置，开发/演示用纯 HTTP 配置也会执行它。只有真正监听 443 的
+# TLS 配置才需要占位符守卫，否则 nginx.conf 里合法的 server_name _ 会被误判。
+if ! grep -Eq 'listen[[:space:]]+443' "$CONF"; then
+  echo "[tls-guard] HTTP-only nginx config; TLS placeholder check skipped."
+  exit 0
+fi
+
 if grep -Eq 'server_name[[:space:]]*_;' "$CONF"; then
   echo "[tls-guard] refusing to start: placeholder 'server_name _;' found in $CONF" >&2
   echo "[tls-guard] replace it with the explicit production hostnames before enabling TLS." >&2

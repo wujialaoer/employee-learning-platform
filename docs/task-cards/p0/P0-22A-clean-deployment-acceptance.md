@@ -54,7 +54,7 @@
 ## 测试与证据
 
 ```bash
-cd preparation
+# 仓库根目录执行（podman-compose.yml 与 Dockerfile 均在根目录）
 podman-compose config
 podman-compose up -d --build
 podman-compose ps

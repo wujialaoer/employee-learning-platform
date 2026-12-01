@@ -6,10 +6,10 @@
 ## 1. 当前项目基线
 
 - 项目：基于 B/S 架构的企业员工学习平台，作为本科毕业设计项目。
-- 当前阶段：UI 参考落地、全站一致性适配、上中下布局改造、十轮代码审查与评分/评论区拆分已完成，CR-10/CR-11/CR-12/CR-13 报告待复核。W1～W15 与 P1-01～P1-07 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收；Alembic head 为 `0007_open_comment_replies`，数据库基线及 Nginx 实测通过。后端 525 项、前端 368 项回归与静态检查通过，84 例接口矩阵（80 个唯一 OpenAPI 操作，84 通过/0 跳过）与 30/30 路由矩阵通过；本地 FFmpeg/MLX Whisper 与 GLM-5.3-Flash 分块摘要、重点时间戳已接入，外部 AI 真实问答与敏感课程阻断已验证；浏览器 Native viewport、Edge/读屏/缩放仍待用户补证；未提交、未打标签或冻结。
-- 技术栈：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Element Plus + Axios；FastAPI + SQLAlchemy + Pydantic + Alembic + Uvicorn；MariaDB 13.0.2；MinIO；Nginx；Podman Compose。
+- 当前阶段：UI 参考落地、全站一致性适配、上中下布局改造、十轮代码审查与评分/评论区拆分已完成，CR-10/CR-11/CR-12/CR-13/CR-14 报告待复核。W1～W15 与 P1-01～P1-07 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收；Alembic head 为 `0007_open_comment_replies`，数据库基线及 Nginx 实测通过。后端 525 项、前端 368 项回归与静态检查通过，84 例接口矩阵（80 个唯一 OpenAPI 操作，84 通过/0 跳过）与 30/30 路由矩阵通过；本地 FFmpeg/MLX Whisper 与 GLM-5.3-Flash 分块摘要、重点时间戳已接入，外部 AI 真实问答与敏感课程阻断已验证；浏览器 Native viewport、Edge/读屏/缩放仍待用户补证；未提交、未打标签或冻结。
+- 技术栈：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Element Plus + Axios；FastAPI + SQLAlchemy + Pydantic + Alembic + Uvicorn；MariaDB 13.0.2；Silo 对象存储（MinIO 兼容分支，镜像 `docker.io/pgsty/silo`，客户端 `docker.io/pgsty/mc`）；Nginx；Podman Compose。文中 “MinIO” 与 `MINIO_*` 变量名一律指该 S3 兼容对象存储服务及其接口，Silo 直接复用同名环境变量与磁盘格式。
 - 运行目标：API/Worker 使用 Python 3.14，Web 构建使用 Node.js 26 LTS，数据库使用 MariaDB 13.0.2。本机版本不一致时，以容器和锁文件为准。
-- 本地开发可短期复用已有 `mariadb:latest` 及其 `/Users/woo/container/mariadb` 数据目录，但必须实测版本为 13.0.2；生产与最终验收仍固定 `mariadb:13.0.2`，且不得让两个实例同时写入同一目录。
+- 开发与生产统一使用 `mariadb:13.0.2`（本机镜像仓库已无 `mariadb:latest` 标签），可复用宿主数据目录 `/Users/woo/container/mariadb`；对象存储复用宿主目录 `/Users/woo/container/minio/data`，由 Silo 直接读取原 MinIO 磁盘格式；不得让两个实例同时写入同一目录。
 - P0 为十周核心闭环，P1 为 P0 验收后的四周增强；P2 不纳入当前开发范围。
 
 ## 2. 必读文件与职责
@@ -25,7 +25,8 @@
 | [preparation/企业员工学习平台_后端API接口设计.md](preparation/企业员工学习平台_后端API接口设计.md) | HTTP 路径、请求响应、权限、错误码和业务契约 |
 | [preparation/企业员工学习平台_数据库设计20261126.md](preparation/企业员工学习平台_数据库设计20261126.md) | 数据模型、约束、状态机、统计口径和验证基线 |
 | [preparation/database/](preparation/database/) | 可执行 SQL、初始化数据和数据库测试 |
-| [preparation/podman-compose.yml](preparation/podman-compose.yml) | 开发/演示环境服务拓扑与配置 |
+| [Dockerfile](Dockerfile) | 仓库根目录统一构建文件，多 target：`web`、`api`、`worker`、`database`、`storage-init` |
+| [podman-compose.yml](podman-compose.yml) | 开发/演示/生产同一份服务拓扑与配置编排入口（已取消 prod overlay 文件） |
 
 领域内以对应专门文档为准：数据库物理结构看数据库文档与 SQL，HTTP 契约看 API 文档，页面行为看前端规划，部署行为看 Compose 与部署脚本。发现冲突时不得静默选择一种口径；先在 `docs/PROGRESS.md` 记录冲突和影响，再与项目负责人确认。
 
@@ -113,7 +114,8 @@
 
 - `elp-api/`：后端工程，Python 3.14 + uv（`pyproject.toml`/`uv.lock`），入口固定为 `app.main:app`，Worker 入口固定为 `app.worker`。
 - `elp-web/`：前端工程，Node.js 26 LTS + npm（`package.json`/`package-lock.json`），构建产物为 `dist/`。
-- `preparation/`：设计资料、SQL、部署和运维脚本。
+- `preparation/`：设计资料、SQL 和部署运维脚本（`preparation/deploy/` 存 nginx 配置、MariaDB 参数、对象存储初始化与备份脚本，构建时 COPY 进镜像）。
+- 仓库根目录：`Dockerfile`（多 target 统一构建）与 `podman-compose.yml`（唯一编排入口，开发/演示/生产靠 `.env` 切换，不再使用 prod overlay）。
 - `docs/`：项目任务与进度管理，不进入运行时镜像。
 
 后端按 `api/v1`、`services`、`models`、`schemas`、`core`、`db` 分层，`app/worker.py` 为 Worker 入口；路由层不承载复杂业务，事务和授权在服务层完成。前端按 `api`、`router`、`stores`、`components`、`pages`、`composables` 组织，统一 API 客户端和权限守卫。
@@ -152,7 +154,7 @@
 - 日志必须脱敏，统一记录 `requestId`、操作人、动作、资源和结果，不返回堆栈、SQL 或内部地址。
 - 生产环境启用 HTTPS、`Secure` Cookie、显式 `TRUSTED_HOSTS` 和可信代理；`FORWARDED_ALLOW_IPS` 不得使用 `*`。
 - CORS 只允许明确前端来源，不使用 `*`。
-- 数据库、MinIO 控制台和 Worker 不直接暴露公网。
+- 数据库、对象存储控制台（Silo WebUI）和 Worker 不直接暴露公网。
 - `podman-compose down` 默认保留数据卷；`down -v`、恢复覆盖、凭据轮换等破坏性或高风险操作必须先确认。
 - 不自动提交、推送、强推或修改共享配置；提交与推送必须在用户明确要求时进行。
 
@@ -218,7 +220,7 @@ podman stop elp-db-test
 # 恢复真实数据库后使用 database/tests/03_restore_integrity.sql 做只读完整性检查；
 # 不得在恢复的真实库运行 02_constraints.sql。
 
-# 容器：完成前后端脚手架并准备本地 .env 后，在 preparation/ 执行
+# 容器：完成前后端脚手架并在仓库根目录准备本地 .env 后执行
 podman-compose config
 podman-compose up -d --build
 podman-compose ps

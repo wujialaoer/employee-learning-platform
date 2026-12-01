@@ -100,13 +100,15 @@ for line in manifest.splitlines():
 PY
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-compose_dir=$(CDPATH='' cd -- "$script_dir/../.." && pwd)
+compose_dir=$(CDPATH='' cd -- "$script_dir/../../.." && pwd)
+compose_file=${COMPOSE_FILE:-"$compose_dir/podman-compose.yml"}
 env_file=${ENV_FILE:-"$compose_dir/.env"}
 case "$env_file" in
     /*) ;;
     *) env_file="$compose_dir/$env_file" ;;
 esac
 [ -r "$env_file" ] || fail "Cannot read environment file: $env_file"
+[ -r "$compose_file" ] || fail "Cannot read compose file: $compose_file"
 
 if podman compose version >/dev/null 2>&1; then
     compose_backend=plugin
@@ -118,9 +120,9 @@ fi
 
 compose_cmd() {
     if [ "$compose_backend" = plugin ]; then
-        podman compose --env-file "$env_file" "$@"
+        podman compose -f "$compose_file" --env-file "$env_file" "$@"
     else
-        podman-compose --env-file "$env_file" "$@"
+        podman-compose -f "$compose_file" --env-file "$env_file" "$@"
     fi
 }
 
@@ -240,7 +242,7 @@ compose_cmd exec -T mariadb sh -c \
 # Validate the restored database before replacing object storage or starting
 # application services. This check is read-only and safe for real restored data;
 # unlike the fresh-install smoke test it does not assert seed category values.
-restore_check_file="$compose_dir/database/tests/03_restore_integrity.sql"
+restore_check_file="$compose_dir/preparation/database/tests/03_restore_integrity.sql"
 [ -r "$restore_check_file" ] || fail "Restore integrity script is missing: $restore_check_file"
 podman cp "$restore_check_file" "$mariadb_container:/tmp/elp_restore_integrity.sql"
 # shellcheck disable=SC2016

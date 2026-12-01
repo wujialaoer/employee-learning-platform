@@ -8,13 +8,15 @@ fail() {
 }
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-compose_dir=$(CDPATH='' cd -- "$script_dir/../.." && pwd)
+compose_dir=$(CDPATH='' cd -- "$script_dir/../../.." && pwd)
+compose_file=${COMPOSE_FILE:-"$compose_dir/podman-compose.yml"}
 env_file=${ENV_FILE:-"$compose_dir/.env"}
 case "$env_file" in
     /*) ;;
     *) env_file="$compose_dir/$env_file" ;;
 esac
 [ -r "$env_file" ] || fail "Cannot read environment file: $env_file"
+[ -r "$compose_file" ] || fail "Cannot read compose file: $compose_file"
 
 read_env_value() {
     python3 - "$env_file" "$1" <<'PY'
@@ -66,9 +68,9 @@ fi
 
 compose_cmd() {
     if [ "$compose_backend" = plugin ]; then
-        podman compose --env-file "$env_file" "$@"
+        podman compose -f "$compose_file" --env-file "$env_file" "$@"
     else
-        podman-compose --env-file "$env_file" "$@"
+        podman-compose -f "$compose_file" --env-file "$env_file" "$@"
     fi
 }
 

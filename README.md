@@ -11,10 +11,11 @@
 | Python | 3.14，使用 uv 管理版本与依赖（`pyproject.toml` + `uv.lock`） |
 | 前端运行时 | Node.js 26 LTS，使用 npm 与 `package-lock.json` |
 | 数据库 | MariaDB 13.0.2 + InnoDB + `utf8mb4_0900_ai_ci` |
-| 对象存储 | MinIO 私有 Bucket，浏览器签名 POST 直传，视频经 API Range 流 |
+| 对象存储 | Silo（MinIO 兼容分支，`docker.io/pgsty/silo`）私有 Bucket，浏览器签名 POST 直传，视频经 API Range 流 |
 | 部署 | Nginx + Podman Compose |
+| 基础镜像 | `python:3.14-slim-bookworm`、`node:26-alpine`、`nginx:stable-alpine-slim`、`astral/uv:0.13.10`、`mariadb:13.0.2`、`pgsty/silo:latest`、`pgsty/mc:latest` |
 | 认证 | 服务端 Session + 全链路 CSRF，不使用 JWT 作为业务认证 |
-| 业务基线 | 26 张业务表、248 个字段、52 个命名触发器、6 个视图；Alembic head `0006_rating_ten_and_self_reply`；`alembic_version` 为迁移元数据表，不计入业务数量 |
+| 业务基线 | 26 张业务表、248 个字段、52 个命名触发器、6 个视图；Alembic head `0007_open_comment_replies`；`alembic_version` 为迁移元数据表，不计入业务数量 |
 
 ## 当前实现范围
 
@@ -28,7 +29,7 @@
 - Vue 3 基础布局、路由守卫、Pinia 内存会话、Axios 统一客户端、Element Plus 基础页面。
 - Vitest 前端路由、API 客户端与业务组件测试、类型检查与生产构建。
 
-已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、十分制一次性独立评分、无限评论/多条讲师或作者回复、评论处置、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 525 项（2 项跳过）、前端 368 项回归、15 项真实五角色闭环、84 例接口矩阵（80 个唯一 OpenAPI 操作，84 通过/0 跳过）和 30/30 路由矩阵，仍受人工浏览器、Edge、读屏和缩放验收约束。
+已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、十分制一次性独立评分、无限评论/所有登录用户多条回复、空草稿删除、评论处置、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 525 项（2 项跳过）、前端 368 项回归、15 项真实五角色闭环、84 例接口矩阵（80 个唯一 OpenAPI 操作，84 通过/0 跳过）和 30/30 路由矩阵，仍受人工浏览器、Edge、读屏和缩放验收约束。
 
 ## 目录结构
 
@@ -36,6 +37,9 @@
 employee-learning-platform/
 ├── AGENTS.md
 ├── README.md
+├── Dockerfile                  # 多 target 统一构建：web/api/worker/database/storage-init
+├── podman-compose.yml          # 唯一编排入口（开发/演示/生产由 .env 切换）
+├── .env.example                # 复制为根目录 .env 后填写，不提交
 ├── docs/
 │   ├── TASKS.md
 │   └── PROGRESS.md
@@ -54,6 +58,7 @@ employee-learning-platform/
 │   │       ├── 0004_course_readiness_scope.py
 │   │       ├── 0005_split_ratings_comments.py
 │   │       ├── 0006_rating_ten_and_self_reply.py
+│   │       ├── 0007_open_comment_replies.py
 │   │       └── __init__.py
 │   ├── app/
 │   │   ├── __init__.py
@@ -129,11 +134,8 @@ employee-learning-platform/
 │   ├── node_modules/          # npm 生成，忽略
 │   └── dist/                  # 构建产物，忽略
 ├── preparation/
-│   ├── .env.example
-│   ├── podman-compose.yml
-│   ├── podman-compose.prod.yml
 │   ├── database/
-│   ├── deploy/
+│   ├── deploy/                  # nginx/mariadb/minio/backup 配置与脚本，构建期 COPY 进镜像
 │   └── 参考文献/
 └── LICENSE
 ```
@@ -148,7 +150,7 @@ uv sync --frozen
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-本地直跑时，在 `elp-api/.env` 配置 `DATABASE_URL`、MinIO 等变量（可从 `preparation/.env.example` 复制，不要提交），或直接导出环境变量；未配置依赖时应用仍可启动，但健康检查会返回 `DOWN`。
+本地直跑时，在 `elp-api/.env` 配置 `DATABASE_URL`、MinIO 等变量（可从根目录 `.env.example` 复制，不要提交），或直接导出环境变量；未配置依赖时应用仍可启动，但健康检查会返回 `DOWN`。
 
 本地语音转写（Apple Silicon）：
 
@@ -212,10 +214,11 @@ npm run build
 
 ## 容器运行
 
+部署入口在仓库根目录：`Dockerfile`（多 target 统一构建 web/api/worker/database/storage-init）与 `podman-compose.yml`（唯一编排文件，已取消 prod overlay）。nginx 配置、MariaDB `my.cnf` 与对象存储初始化脚本都在构建期 COPY 进镜像，容器运行只绑定两个宿主数据目录，因此不会再因为 macOS Podman Machine 未共享仓库路径而报 `statfs ... no such file or directory`。
+
 ```bash
-cp preparation/.env.example preparation/.env
-# 编辑 preparation/.env，替换全部 ChangeMe 值；不要提交真实密钥
-cd preparation
+cp .env.example .env
+# 编辑根目录 .env，替换全部 ChangeMe 值；不要提交真实密钥
 podman-compose config
 podman-compose up -d --build
 podman-compose ps
@@ -225,10 +228,12 @@ podman-compose ps
 
 - Web：`http://localhost:8080`
 - API 健康检查：`http://localhost:8080/api/v1/health`
-- MinIO API：`http://localhost:9000`
-- MinIO 控制台：`http://localhost:9001`
+- 对象存储 API（Silo）：`http://localhost:9000`
+- 对象存储控制台（Silo WebUI）：`http://localhost:9001`
 
-MariaDB、MinIO 控制台和 Worker 不直接暴露公网。本地开发可复用现有 `mariadb:latest`（已实测为 13.0.2）及其 `/Users/woo/container/mariadb` 数据目录，MinIO 使用 `docker.io/minio/minio:latest` 和 `/Users/woo/container/minio/data`；生产覆盖文件固定 `mariadb:13.0.2` 与 MinIO/mc 版本。同一目录不得同时被两个实例写入；`podman-compose down` 会保留两个宿主目录，`down -v` 只删除 Worker 临时命名卷，不会删除它们，仅在确认后使用。
+生产不再叠加 overlay 文件：在 `.env` 中设置 `APP_ENV=production`、`SESSION_COOKIE_SECURE=true`、`TRUSTED_HOSTS`、`CORS_ALLOWED_ORIGINS`、`MINIO_PUBLIC_ENDPOINT`（HTTPS）和需要时的 `FORWARDED_ALLOW_IPS`，API 启动会校验这些口径并拒绝不合规配置。启用 HTTPS 用 `NGINX_CONF=nginx-tls.conf podman-compose build web` 重建 web 镜像，并把证书目录挂到 `/etc/nginx/tls`（`tls-guard.sh` 只在监听 443 的配置上强制检查占位域名）。
+
+MariaDB、对象存储控制台和 Worker 不直接暴露公网。MinIO 开源镜像已停更，对象存储改用 Silo（`docker.io/pgsty/silo:latest`，实测构建版本 `RELEASE.2026-11-12T00-00-00Z`），初始化客户端使用 `docker.io/pgsty/mc:latest`；服务名与 `MINIO_*` 变量名保持不变，因为 Silo 沿用同一批环境变量、`/minio/health/live` 健康检查路径和 MinIO 磁盘格式，可直接读取既有 `/Users/woo/container/minio/data`。数据库镜像由 `docker.io/library/mariadb:13.0.2` 派生（本机已无 `mariadb:latest` 标签），数据目录仍为 `/Users/woo/container/mariadb`。同一目录不得同时被两个实例写入；`podman-compose down` 会保留两个宿主目录，`down -v` 只删除 Worker 临时命名卷，不会删除它们，仅在确认后使用。
 
 ## 范围与文档
 
