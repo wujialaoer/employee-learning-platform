@@ -46,7 +46,7 @@ from app.services.idempotency import (
 )
 from app.services.media_cleanup import write_operation_log
 from app.services.session import AuthError, CurrentSession
-from app.services.video_quota import ensure_capacity, quota_snapshot
+from app.services.video_quota import ensure_capacity, pending_upload_reservation, quota_snapshot
 
 
 @dataclass(frozen=True)
@@ -223,14 +223,21 @@ def initialize_upload(
         db.add(video)
         db.flush()
         snapshot = quota_snapshot(db, course.lecturer_id)
-        # policy 上限取“单文件上限与剩余额度中的较小值”，避免申报 1 字节后直传 2 GiB
-        # 绕过配额；剩余额度并发叠加仍由 upload-complete 二次校验与小时级清理兜底。
+        # policy 上限取“单文件上限与可用额度中的较小值”，并扣除其它在途 UPLOADING 视频
+        # 按签名上限的预占，避免申报 1 字节后各自封顶叠加突破配额。
+        pending = pending_upload_reservation(
+            db,
+            course.lecturer_id,
+            max_video_size_bytes=settings.max_video_size_bytes,
+            exclude_video_id=video.id,
+        )
+        available = quota.quotaBytes - quota.usedBytes - pending
+        if available < 1:
+            raise AuthError(413, "STORAGE_QUOTA_EXCEEDED", "User storage quota exceeded")
         upload_url, fields, expires_at = _presigned_post(
             settings,
             object_key=object_key,
-            max_bytes=max(
-                min(settings.max_video_size_bytes, quota.quotaBytes - quota.usedBytes), 1
-            ),
+            max_bytes=max(min(settings.max_video_size_bytes, available), 1),
         )
         data = UploadData(
             videoId=video.id,

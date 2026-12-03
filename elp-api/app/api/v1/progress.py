@@ -56,5 +56,13 @@ def write_video_progress(
     db: DatabaseDependency,
     settings: SettingsDependency,
 ) -> JSONResponse:
-    data = save_video_progress(db, current, courseId, videoId, payload, settings)
+    data = save_video_progress(
+        db,
+        current,
+        courseId,
+        videoId,
+        payload,
+        settings,
+        str(getattr(request.state, "request_id", "") or security.random_token()),
+    )
     return _success(request, data)

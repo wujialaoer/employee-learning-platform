@@ -44,6 +44,13 @@ def resolve_scope(current: CurrentSession) -> StatisticsScope:
     raise AuthError(403, "FORBIDDEN", "Statistics permission is required")
 
 
+def shanghai_offset_minutes(reference: datetime | None = None) -> int:
+    """Asia/Shanghai 相对 UTC 的偏移分钟数，供 SQL 按日分桶复用同一时区口径。"""
+    moment = reference or datetime.now(UTC)
+    offset = moment.astimezone(SHANGHAI).utcoffset() or timedelta(0)
+    return int(offset.total_seconds() // 60)
+
+
 def window(start: date, end: date) -> DateWindow:
     return DateWindow(
         start=start,

@@ -230,24 +230,24 @@ __marimo__/
 .DS_Store
 
 # Local deployment secrets and generated assets
-#preparation/.env
-#preparation/**/.env
+preparation/.env
+preparation/**/.env
 /演示视频.mp4
 *.mp4
 *.mov
 *.mkv
-#preparation/deploy/nginx/tls/*
-#!preparation/deploy/nginx/tls/.gitkeep
-#preparation/backups/
-#preparation/database/demo/*
-#!preparation/database/demo/seed_demo.py
-#!preparation/database/demo/scenarios.json
-#!preparation/database/demo/README.md
-#!preparation/database/demo/verify_demo.py
-#!preparation/database/demo/tests/
-#preparation/database/demo/tests/*
-#!preparation/database/demo/tests/*.py
-#preparation/.qoder-office-docx-locks/
+preparation/deploy/nginx/tls/*
+!preparation/deploy/nginx/tls/.gitkeep
+preparation/backups/
+preparation/database/demo/*
+!preparation/database/demo/seed_demo.py
+!preparation/database/demo/scenarios.json
+!preparation/database/demo/README.md
+!preparation/database/demo/verify_demo.py
+!preparation/database/demo/tests/
+preparation/database/demo/tests/*
+!preparation/database/demo/tests/*.py
+preparation/.qoder-office-docx-locks/
 elp-api/.venv/
 elp-web/node_modules/
 

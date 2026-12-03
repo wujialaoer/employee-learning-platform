@@ -348,16 +348,20 @@ onBeforeUnmount(() => {
             aria-label="学习侧栏"
           >
             <button
+              id="learn-tab-directory"
               type="button"
               role="tab"
+              aria-controls="learn-panel-directory"
               :aria-selected="activePanel === 'directory' ? 'true' : 'false'"
               :class="{ active: activePanel === 'directory' }"
               @click="activePanel = 'directory'"
             >章节目录</button>
             <button
               v-if="canUseLearningAssist"
+              id="learn-tab-assist"
               type="button"
               role="tab"
+              aria-controls="learn-panel-assist"
               :aria-selected="activePanel === 'assist' ? 'true' : 'false'"
               :class="{ active: activePanel === 'assist' }"
               @click="activePanel = 'assist'"
@@ -372,17 +376,26 @@ onBeforeUnmount(() => {
             <span>已完成视频 {{ completedCount }} / 有效视频 {{ totalCount }}</span>
           </div>
 
-          <div class="side-panel-body" role="tabpanel">
-            <ChapterDirectory
+          <div class="side-panel-body">
+            <div
+              id="learn-panel-directory"
+              role="tabpanel"
+              aria-labelledby="learn-tab-directory"
               v-show="activePanel === 'directory'"
-              :chapters="detail.chapters"
-              :selected-video-id="currentVideoId"
-              variant="dark"
-              @select="switchVideo($event)"
-            />
+            >
+              <ChapterDirectory
+                :chapters="detail.chapters"
+                :selected-video-id="currentVideoId"
+                variant="dark"
+                @select="switchVideo($event)"
+              />
+            </div>
             <div
               v-if="canUseLearningAssist"
+              id="learn-panel-assist"
               v-show="activePanel === 'assist'"
+              role="tabpanel"
+              aria-labelledby="learn-tab-assist"
               class="assist-panel-slot"
             >
               <slot

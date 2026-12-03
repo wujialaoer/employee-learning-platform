@@ -216,6 +216,11 @@ class AuthService:
                 headers={"Retry-After": str(retry_after)},
             )
 
+        # 预登录 Token 一次性使用：在进入凭据校验前消费，避免同一 Token 在有效期内
+        # 对任意账号反复尝试（跨账号密码喷洒）。前端每次提交登录都会重新取得 Token。
+        if not security.consume_pre_csrf(header_token, self.key):
+            raise AuthError(403, "CSRF_TOKEN_INVALID", "CSRF token has already been used")
+
         user = self.db.scalar(select(User).where(User.username == payload.username))
         if user is None:
             verify_password(payload.password, _DUMMY_PASSWORD_HASH)
@@ -236,9 +241,6 @@ class AuthService:
             raise AuthError(401, "INVALID_CREDENTIALS", "Invalid username or password")
         if user.status != "ENABLED":
             raise AuthError(403, "ACCOUNT_DISABLED", "Account is disabled")
-
-        if not security.consume_pre_csrf(header_token, self.key):
-            raise AuthError(403, "CSRF_TOKEN_INVALID", "CSRF token has already been used")
 
         login_rate_limiter.record_success(payload.username, client_ip)
         now = security.utc_now()

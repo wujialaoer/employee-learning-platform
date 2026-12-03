@@ -30,6 +30,7 @@ from app.services.statistics.common import (
     query_window,
     resolve_scope,
     scoped_courses,
+    shanghai_offset_minutes,
 )
 
 _VALID_VIDEO_JOIN = (
@@ -231,23 +232,25 @@ def statistics_trends(
     dates = query_window(query)
     cte, params = scoped_courses(scope, query)
     params.update({"from": dates.utc_from, "to": dates.utc_to})
+    # 分桶时区与日期窗口共用 Asia/Shanghai 派生的偏移，避免 SQL 里再写死 +8 小时。
+    tz_minutes = shanghai_offset_minutes()
     rows = (
         db.execute(
             text(
                 cte
-                + """
+                + f"""
             SELECT day, SUM(learner_count) AS learner_count,
                    SUM(session_count) AS session_count,
                    SUM(completed_video_count) AS completed_video_count
             FROM (
-             SELECT DATE(DATE_ADD(ls.started_at, INTERVAL 8 HOUR)) AS day,
+             SELECT DATE(DATE_ADD(ls.started_at, INTERVAL {tz_minutes} MINUTE)) AS day,
                     COUNT(DISTINCT ls.user_id) AS learner_count,
                     COUNT(*) AS session_count, 0 AS completed_video_count
              FROM learning_sessions ls JOIN scoped_courses s ON s.id=ls.course_id
              WHERE ls.started_at >= :from AND ls.started_at < :to
              GROUP BY day
              UNION ALL
-             SELECT DATE(DATE_ADD(vp.completed_at, INTERVAL 8 HOUR)) AS day,
+             SELECT DATE(DATE_ADD(vp.completed_at, INTERVAL {tz_minutes} MINUTE)) AS day,
                     0 AS learner_count, 0 AS session_count,
                     COUNT(DISTINCT vp.user_id, vp.video_id) AS completed_video_count
              FROM video_progress vp JOIN scoped_courses s ON s.id=vp.course_id

@@ -265,11 +265,12 @@ def test_login_rejects_expired_pre_csrf(
     assert_error(response, 403, "CSRF_TOKEN_INVALID")
 
 
-def test_wrong_password_does_not_consume_pre_csrf(
+def test_wrong_password_consumes_pre_csrf(
     client: TestClient,
     db: Session,
     roles: dict[str, Role],
 ) -> None:
+    """预登录 Token 一次性使用：密码错误也要消费，避免同一 Token 跨账号反复尝试。"""
     seed_user(db, roles)
     token, _ = get_pre_csrf(client)
     payload = {"username": "employee", "password": "WrongPass123"}
@@ -283,7 +284,7 @@ def test_wrong_password_does_not_consume_pre_csrf(
         json={"username": "employee", "password": TEST_PASSWORD},
         headers=headers,
     )
-    assert response.status_code == 200
+    assert_error(response, 403, "CSRF_TOKEN_INVALID")
 
 
 def test_unknown_username_returns_generic_invalid_credentials(client: TestClient) -> None:

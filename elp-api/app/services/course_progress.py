@@ -76,6 +76,7 @@ def save_video_progress(
     video_id: str,
     payload: SaveVideoProgressRequest,
     settings: Settings,
+    request_id: str = "",
 ) -> VideoProgressSaveData:
     learning_video(db, current, course_id, video_id)
     event = ProgressEventInput(
@@ -95,6 +96,7 @@ def save_video_progress(
         policy=ServerProgressPolicy(),
         completion_threshold_ratio=settings.learning_completion_threshold_ratio,
         session_ttl_seconds=settings.learning_session_ttl_seconds,
+        request_id=request_id,
     )
     return VideoProgressSaveData(
         videoId=result.videoId,

@@ -218,7 +218,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="composer-meta">
           <p id="ai-question-hint" class="hint">最多 {{ MAX_QUESTION_LENGTH }} 字；问题与回答均按纯文本展示。</p>
-          <p v-if="submitting" class="submitting" role="status" aria-live="polite">正在生成回答，视频播放可继续……</p>
+          <p v-if="submitting" class="submitting" role="status" aria-live="polite">正在生成回答，视频继续播放；点击左侧区域可收起面板。</p>
         </div>
         <p v-if="validationMessage" id="ai-question-error" class="error" role="alert">{{ validationMessage }}</p>
       </form>

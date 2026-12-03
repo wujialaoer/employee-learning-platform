@@ -10,11 +10,14 @@ import { describeManagementError } from '@/api/management/courses'
 import CourseComments from '@/components/course/CourseComments.vue'
 import CourseDirectory from '@/components/course/CourseDirectory.vue'
 import QuizEntryLink from '@/components/quiz/QuizEntryLink.vue'
+import { PERMISSIONS } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+// 独立评论管理页已隐藏，处置能力内联到课程评论区；后端仍独立校验 review:moderate。
+const canModerateComments = computed(() => userStore.hasPermission(PERMISSIONS.reviewModerate))
 const courseId = ref('')
 const detail = ref<CourseDetailData | null>(null)
 const selectedVideoId = ref('')
@@ -324,6 +327,7 @@ onMounted(() => {
             :course-id="detail.course.id"
             :can-comment="detail.viewerCapabilities.canComment"
             :can-reply-comments="detail.viewerCapabilities.canReplyComments"
+            :can-moderate="canModerateComments"
             :lecturer-id="detail.course.lecturer.id"
           />
         </section>

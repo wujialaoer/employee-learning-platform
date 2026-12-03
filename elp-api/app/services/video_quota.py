@@ -55,6 +55,27 @@ def used_bytes(db: Session, user_id: str) -> int:
     return int(row)
 
 
+def pending_upload_reservation(
+    db: Session, user_id: str, *, max_video_size_bytes: int, exclude_video_id: str | None = None
+) -> int:
+    """未完成 UPLOADING 视频按签名上限预占剩余额度。
+
+    初始化只申报 sizeBytes，实际大小在 upload-complete 才校验；不预占的话并发初始化
+    多份凭证可以各自按当时剩余额度封顶，叠加后突破用户配额。
+    """
+    statement = (
+        "SELECT COALESCE(SUM(GREATEST(:max_bytes - v.size_bytes, 0)), 0)"
+        " FROM videos v JOIN course_chapters ch ON ch.id = v.chapter_id"
+        " JOIN courses c ON c.id = ch.course_id"
+        " WHERE c.lecturer_id = :user_id AND v.status = 'UPLOADING'"
+    )
+    params: dict[str, object] = {"user_id": user_id, "max_bytes": max_video_size_bytes}
+    if exclude_video_id is not None:
+        statement += " AND v.id <> :exclude_id"
+        params["exclude_id"] = exclude_video_id
+    return int(db.execute(text(statement), params).scalar_one())
+
+
 def quota_snapshot(db: Session, user_id: str) -> VideoQuotaSnapshot:
     return VideoQuotaSnapshot(
         quotaBytes=get_settings().max_user_storage_bytes,

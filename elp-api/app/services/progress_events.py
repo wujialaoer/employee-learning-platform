@@ -123,7 +123,9 @@ def _from_snapshot(snapshot: dict[str, object]) -> ProgressEventResult:
     )
 
 
-def _log_snapshot(db: Session, event_id: str, result: ProgressEventResult, user_id: str) -> None:
+def _log_snapshot(
+    db: Session, event_id: str, result: ProgressEventResult, user_id: str, request_id: str
+) -> None:
     write_operation_log(
         db,
         operator_id=user_id,
@@ -135,7 +137,8 @@ def _log_snapshot(db: Session, event_id: str, result: ProgressEventResult, user_
         target_type="progress_event",
         target_id=event_id,
         detail=_snapshot(result),
-        request_id=event_id,
+        # AGENTS §6 要求日志按 requestId 贯通；缺失时退回事件 ID 以保证可关联但不留空值。
+        request_id=request_id or event_id,
     )
 
 
@@ -171,6 +174,7 @@ def apply_progress_event(
     policy: ProgressPolicy,
     completion_threshold_ratio: float,
     session_ttl_seconds: int = 1800,
+    request_id: str = "",
 ) -> ProgressEventResult:
     existing = event_by_id(db, event.event_id)
     if existing is not None:
@@ -248,9 +252,7 @@ def apply_progress_event(
 
     if event.sequence < next_sequence:
         session.last_activity_at = now
-        session.expires_at = max(
-        session.expires_at, now + timedelta(seconds=session_ttl_seconds)
-    )
+        # STALE 事件不改变服务端进度事实，因此不续期会话；否则客户端可用旧序号无限保活。
         append_event(
             db,
             event_id=event.event_id,
@@ -266,7 +268,7 @@ def apply_progress_event(
             processing_result="STALE",
         )
         result = _result(video_id, state, "STALE")
-        _log_snapshot(db, event.event_id, result, user_id)
+        _log_snapshot(db, event.event_id, result, user_id, request_id)
         # 并发重放同一 eventId 时 STALE 分支同样会撞 uk_progress_events_event；
         # 与 APPLIED 分支一致地回滚后按首次快照返回，契约要求"重复事件返回首次结果"。
         try:
@@ -329,7 +331,7 @@ def apply_progress_event(
         processing_result="APPLIED",
     )
     result = _result(video_id, applied, "APPLIED")
-    _log_snapshot(db, event.event_id, result, user_id)
+    _log_snapshot(db, event.event_id, result, user_id, request_id)
     try:
         db.commit()
     except IntegrityError:
