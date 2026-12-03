@@ -99,7 +99,6 @@ services:
       start_period: 10s
 
   api:
-    # migrate 直接复用这一构建产物，不重复声明 build。
     build:
       context: .
       dockerfile: Dockerfile
@@ -112,6 +111,10 @@ services:
     environment: *app-environment
     expose:
       - "8000"
+    # 需要宿主直接访问容器内 API（如原生 Vite dev server 代理 /api → 127.0.0.1:8000）时取消
+    # 下面两行注释；若宿主自己运行 uvicorn 会占用 8000，此时保持注释或换宿主端口。
+    # ports:
+    #   - "127.0.0.1:8000:8000"
     depends_on:
       - mariadb
       - minio
@@ -146,7 +149,16 @@ services:
     stop_grace_period: 30s
 
   migrate:
-    # 复用 api 镜像，仅覆盖入口执行 alembic upgrade head。
+    # 与 api 同一构建产物（target: api），仅覆盖入口执行 alembic upgrade head。
+    # 必须重复声明 build：没有 build 块时 podman-compose 会把本地标签当作远程镜像名去
+    # 非限定注册表拉取，本机 elp-api:local 因此报 invalid character '<' 而不是直接使用。
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.13.10}
     image: ${API_IMAGE:-elp-api:local}
     restart: "no"
     environment: *app-environment
@@ -177,6 +189,14 @@ services:
       - --collation-server=utf8mb4_0900_ai_ci
       # Server time zone must stay UTC so DEFAULT CURRENT_TIMESTAMP(6) stores UTC.
       - --default-time-zone=+00:00
+    ports:
+      # 开发期把 3306 发布到宿主回环地址，供容器外的脚本、原生 Worker 与后端测试直连库。
+      # 生产部署删除本段（仅保留容器网络内访问）或保持 127.0.0.1 绑定；数据库端口不得
+      # 暴露公网。宿主 3306 已被其它实例占用时用 MARIADB_HOST_PORT 换端口。
+      # 只发布 IPv4 回环：本机 Podman Machine 的端口转发不接受同一容器端口的第二条
+      # 宿主绑定（加 [::1] 会 cannot bind tcp port :3306），因此宿主侧一律用 127.0.0.1，
+      # 不要用 localhost（macOS 优先解析 ::1 会连不上）。
+      - "${MARIADB_HOST_BIND:-127.0.0.1}:${MARIADB_HOST_PORT:-3306}:3306"
     volumes:
       # 宿主正式数据目录；同一目录不能同时被两个 MariaDB 实例写入。
       - "${MARIADB_DATA_DIR:-/Users/woo/container/mariadb}:/var/lib/mysql"

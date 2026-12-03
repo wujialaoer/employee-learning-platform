@@ -18,7 +18,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     tz: str = "Asia/Shanghai"
 
-    database_url: str = "mariadb+pymysql://elp_app@localhost:3306/elp?charset=utf8mb4"
+    # 宿主侧默认连 IPv4 回环：compose 只发布 127.0.0.1:3306，macOS 上 localhost 会先解析到
+    # ::1 导致 Connection refused；容器内一律用 DATABASE_URL 覆盖为 mariadb 主机名。
+    # 该默认值指向开发库，接口测试必须显式设置 DATABASE_URL 到独立测试库。
+    database_url: str = "mariadb+pymysql://elp_app@127.0.0.1:3306/elp?charset=utf8mb4"
     database_pool_size: int = Field(default=10, ge=1)
     database_max_overflow: int = Field(default=20, ge=0)
 

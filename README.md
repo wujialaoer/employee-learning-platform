@@ -29,7 +29,7 @@
 - Vue 3 基础布局、路由守卫、Pinia 内存会话、Axios 统一客户端、Element Plus 基础页面。
 - Vitest 前端路由、API 客户端与业务组件测试、类型检查与生产构建。
 
-已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、十分制一次性独立评分、无限评论/所有登录用户多条回复、空草稿删除、评论处置、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 530 项（2 项跳过）、前端 33 文件 369 项回归、15 项真实五角色闭环和 28/28 路由矩阵，Ruff/mypy/type-check/build 全绿；接口矩阵需按 OpenAPI 实测的 66 路径 / 81 唯一操作重跑，仍受人工浏览器、Edge、读屏和缩放验收约束。CR-15 全局审查结论与遗留项见 `docs/evidence/cr15-global-review-20261202.md`。
+已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、十分制一次性独立评分、无限评论/所有登录用户多条回复、空草稿删除、评论处置、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 532 项（2 项跳过）、前端 32 文件 366 项回归、15 项真实五角色闭环和 28/28 路由矩阵，Ruff/mypy/type-check/build 全绿；接口矩阵需按 OpenAPI 实测的 66 路径 / 81 唯一操作重跑，仍受人工浏览器、Edge、读屏和缩放验收约束。CR-15 全局审查结论与遗留项见 `docs/evidence/cr15-global-review-20261202.md`。
 
 ## 目录结构
 
@@ -230,6 +230,9 @@ podman-compose ps
 - API 健康检查：`http://localhost:8080/api/v1/health`
 - 对象存储 API（Silo）：`http://localhost:9000`
 - 对象存储控制台（Silo WebUI）：`http://localhost:9001`
+- MariaDB：`127.0.0.1:3306`（开发期发布到宿主回环，供原生 Worker、脚本和后端接口测试直连；`MARIADB_HOST_BIND`/`MARIADB_HOST_PORT` 可调，生产部署删除该发布或保持回环，不得暴露公网）
+
+容器内 API 默认只在 compose 网络内可达（`expose: 8000`），宿主访问统一走 web 的 `/api` 反代；需要宿主直连容器 API 时按 `podman-compose.yml` 中注释开启 `127.0.0.1:8000`。compose 中每个使用本地镜像的服务都带 `build` 块：缺失时 podman 会把 `elp-api:local` 这类非限定名称当作远程镜像名走注册表拉取并报错，因此 `migrate` 复用 api 构建产物时也需重复声明 `build`（`target: api`）。
 
 生产不再叠加 overlay 文件：在 `.env` 中设置 `APP_ENV=production`、`SESSION_COOKIE_SECURE=true`、`TRUSTED_HOSTS`、`CORS_ALLOWED_ORIGINS`、`MINIO_PUBLIC_ENDPOINT`（HTTPS）和需要时的 `FORWARDED_ALLOW_IPS`，API 启动会校验这些口径并拒绝不合规配置。启用 HTTPS 用 `NGINX_CONF=nginx-tls.conf podman-compose build web` 重建 web 镜像，并把证书目录挂到 `/etc/nginx/tls`（`tls-guard.sh` 只在监听 443 的配置上强制检查占位域名）。
 
