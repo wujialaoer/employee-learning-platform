@@ -13,7 +13,7 @@
 | 数据库 | MariaDB 13.0.2 + InnoDB + `utf8mb4_0900_ai_ci` |
 | 对象存储 | Silo（MinIO 兼容分支，`docker.io/pgsty/silo`）私有 Bucket，浏览器签名 POST 直传，视频经 API Range 流 |
 | 部署 | Nginx + Podman Compose |
-| 基础镜像 | `python:3.14-slim-bookworm`、`node:26-alpine`、`nginx:stable-alpine-slim`、`astral/uv:0.13.10`、`mariadb:13.0.2`、`pgsty/silo:latest`、`pgsty/mc:latest` |
+| 基础镜像 | `python:3.14-slim-bookworm`、`node:26-alpine`、`nginx:stable-alpine-slim`、`astral/uv:0.13.10`、`mariadb:13.0.2`、`pgsty/silo:RELEASE.2026-11-12T00-00-00Z`、`pgsty/mc:RELEASE.2026-11-12T00-00-00Z` |
 | 认证 | 服务端 Session + 全链路 CSRF，不使用 JWT 作为业务认证 |
 | 业务基线 | 26 张业务表、248 个字段、52 个命名触发器、6 个视图；Alembic head `0007_open_comment_replies`；`alembic_version` 为迁移元数据表，不计入业务数量 |
 
@@ -29,7 +29,7 @@
 - Vue 3 基础布局、路由守卫、Pinia 内存会话、Axios 统一客户端、Element Plus 基础页面。
 - Vitest 前端路由、API 客户端与业务组件测试、类型检查与生产构建。
 
-已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、十分制一次性独立评分、无限评论/所有登录用户多条回复、空草稿删除、评论处置、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 532 项（2 项跳过）、前端 32 文件 366 项回归、15 项真实五角色闭环和 28/28 路由矩阵，Ruff/mypy/type-check/build 全绿；接口矩阵需按 OpenAPI 实测的 66 路径 / 81 唯一操作重跑，仍受人工浏览器、Edge、读屏和缩放验收约束。CR-15 全局审查结论与遗留项见 `docs/evidence/cr15-global-review-20261202.md`。
+已实现：P0 认证、课程与媒体管理、Worker 学习辅助、审核、学习会话与进度、十分制一次性独立评分、无限评论/所有登录用户多条回复、空草稿删除、评论处置、核心统计和容器化部署；P1 实时 AI、测验、用户管理和单学员明细前后端已全部实现并接入共享路由。当前候选已通过后端 534 项（2 项跳过）与 2 项真实服务集成测试、前端 32 文件 366 项回归，Ruff/mypy/type-check/build 全绿；接口矩阵 85 例覆盖全部 81 个唯一操作（84 通过、1 跳过），真实五角色业务闭环 14/14（外部 AI 实时问答未配置，沿用 11-30 的真实调用结论），28/28 路由矩阵；仍受人工浏览器、Edge、读屏和缩放验收约束。CR-15 全局审查结论与遗留项见 `docs/evidence/cr15-global-review-20261202.md`，第二轮严格审查与修复见 `docs/evidence/strict-audit-20261205.md`。
 
 ## 目录结构
 
@@ -175,19 +175,23 @@ curl http://127.0.0.1:8000/api/v1/health
 质量检查：
 
 ```bash
-uv run pytest
 uv run ruff check .
 uv run mypy app
+# pytest 不连开发库：先起一次性隔离 MariaDB（127.0.0.1:13306），再用统一入口跑三段测试
+bash preparation/scripts/test/backend_tests.sh                  # 主集 + 用户管理 + 分类专项
+bash preparation/scripts/test/backend_tests.sh --integration   # 追加真实服务集成（还需 127.0.0.1:13307 与 19000）
 ```
 
-数据库迁移前先准备独立 MariaDB 13.0.2 测试库，并设置 `DATABASE_URL`：
+pytest 固定访问隔离实例 `127.0.0.1:13306`，主集与分类专项分别使用 `elp_w3b_test`、`elp_w3a_test` 两个库且会清空其中的表，所以不能指向开发库；脚本会拒绝 3306 端口并自动补建两个测试库。依赖容器的一次性启动命令见脚本头部注释与 AGENTS §8。
+
+数据库迁移前先准备独立 MariaDB 13.0.2 测试库，并设置 `DATABASE_URL`（不要指向开发库）：
 
 ```bash
-DATABASE_URL='mariadb+pymysql://user:password@127.0.0.1:3306/elp?charset=utf8mb4' \
+DATABASE_URL='mariadb+pymysql://root@127.0.0.1:13306/elp_migrate_test?charset=utf8mb4' \
   uv run alembic upgrade head
 ```
 
-首个迁移会执行 `preparation/database/schema/`、视图与参考数据 SQL；`alembic_version` 只记录迁移版本，业务表/字段断言会显式排除它。MariaDB 开启 binlog 时通过 `log_bin_trust_function_creators=1` 允许应用 schema owner 创建触发器，不授予应用账号 `SUPER` 权限。
+首个迁移会执行 `preparation/database/schema/`、视图与参考数据 SQL；`alembic_version` 只记录迁移版本，业务表/字段断言会显式排除它。迁移不提供降级：0001～0007 的 `downgrade` 均为 `NotImplementedError`。MariaDB 开启 binlog 时通过 `log_bin_trust_function_creators=1` 允许应用 schema owner 创建触发器，不授予应用账号 `SUPER` 权限。
 
 ## 前端开发
 
@@ -230,13 +234,13 @@ podman-compose ps
 - API 健康检查：`http://localhost:8080/api/v1/health`
 - 对象存储 API（Silo）：`http://localhost:9000`
 - 对象存储控制台（Silo WebUI）：`http://localhost:9001`
-- MariaDB：`127.0.0.1:3306`（开发期发布到宿主回环，供原生 Worker、脚本和后端接口测试直连；`MARIADB_HOST_BIND`/`MARIADB_HOST_PORT` 可调，生产部署删除该发布或保持回环，不得暴露公网）
+- MariaDB：`127.0.0.1:3306`（开发期发布到宿主回环，供原生 Worker 与脚本直连；后端 pytest 使用独立的 `127.0.0.1:13306` 测试实例，不连该端口。`MARIADB_HOST_BIND`/`MARIADB_HOST_PORT` 可调，生产部署删除该发布或保持回环，不得暴露公网）
 
 容器内 API 默认只在 compose 网络内可达（`expose: 8000`），宿主访问统一走 web 的 `/api` 反代；需要宿主直连容器 API 时按 `podman-compose.yml` 中注释开启 `127.0.0.1:8000`。compose 中每个使用本地镜像的服务都带 `build` 块：缺失时 podman 会把 `elp-api:local` 这类非限定名称当作远程镜像名走注册表拉取并报错，因此 `migrate` 复用 api 构建产物时也需重复声明 `build`（`target: api`）。
 
-生产不再叠加 overlay 文件：在 `.env` 中设置 `APP_ENV=production`、`SESSION_COOKIE_SECURE=true`、`TRUSTED_HOSTS`、`CORS_ALLOWED_ORIGINS`、`MINIO_PUBLIC_ENDPOINT`（HTTPS）和需要时的 `FORWARDED_ALLOW_IPS`，API 启动会校验这些口径并拒绝不合规配置。启用 HTTPS 用 `NGINX_CONF=nginx-tls.conf podman-compose build web` 重建 web 镜像，并把证书目录挂到 `/etc/nginx/tls`（`tls-guard.sh` 只在监听 443 的配置上强制检查占位域名）。
+生产不再叠加 overlay 文件：在 `.env` 中设置 `APP_ENV=production`、`DEBUG=false`、`SESSION_COOKIE_SECURE=true`、独立的 `AUTH_SECRET`、`TRUSTED_HOSTS`（真实域名加 `127.0.0.1`，后者供容器内健康探针使用）、`CORS_ALLOWED_ORIGINS`、`MINIO_PUBLIC_ENDPOINT`（HTTPS）和需要时的 `FORWARDED_ALLOW_IPS`，API 启动会校验这些口径并拒绝不合规配置（缺少 `AUTH_SECRET`、只保留开发默认的 `TRUSTED_HOSTS` 或任一公开端点不是 HTTPS 都会拒绝启动）。启用 HTTPS 用 `NGINX_CONF=nginx-tls.conf podman-compose build web` 重建 web 镜像，并把证书目录挂到 `/etc/nginx/tls`（`tls-guard.sh` 只在监听 443 的配置上强制检查占位域名）。
 
-MariaDB、对象存储控制台和 Worker 不直接暴露公网。MinIO 开源镜像已停更，对象存储改用 Silo（`docker.io/pgsty/silo:latest`，实测构建版本 `RELEASE.2026-11-12T00-00-00Z`），初始化客户端使用 `docker.io/pgsty/mc:latest`；服务名与 `MINIO_*` 变量名保持不变，因为 Silo 沿用同一批环境变量、`/minio/health/live` 健康检查路径和 MinIO 磁盘格式，可直接读取既有 `/Users/woo/container/minio/data`。数据库镜像由 `docker.io/library/mariadb:13.0.2` 派生（本机已无 `mariadb:latest` 标签），数据目录仍为 `/Users/woo/container/mariadb`。同一目录不得同时被两个实例写入；`podman-compose down` 会保留两个宿主目录，`down -v` 只删除 Worker 临时命名卷，不会删除它们，仅在确认后使用。
+MariaDB、对象存储控制台和 Worker 不直接暴露公网。MinIO 开源镜像已停更，对象存储改用 Silo（固定发布标签 `docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z`，不使用 `latest`），初始化客户端使用同版本的 `docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z`；升级对象存储时同步修改 `.env` 的 `SILO_IMAGE`/`SILO_MC_IMAGE`、`podman-compose.yml` 默认值与 Dockerfile 的 `MC_IMAGE`，因为换版会直接影响磁盘格式与 S3 行为。服务名与 `MINIO_*` 变量名保持不变，因为 Silo 沿用同一批环境变量、`/minio/health/live` 健康检查路径和 MinIO 磁盘格式，可直接读取既有 `/Users/woo/container/minio/data`。数据库镜像由 `docker.io/library/mariadb:13.0.2` 派生（本机已无 `mariadb:latest` 标签），数据目录仍为 `/Users/woo/container/mariadb`。同一目录不得同时被两个实例写入；`podman-compose down` 会保留两个宿主目录，`down -v` 只删除 Worker 临时命名卷，不会删除它们，仅在确认后使用。
 
 ## 范围与文档
 

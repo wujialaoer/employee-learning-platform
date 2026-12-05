@@ -22,6 +22,31 @@ NEW_TRIGGERS = (
     "trg_course_comment_moderation_append_only_bd",
 )
 
+# 旧表 course_reviews 的 CHECK 约束是 1～5 分。本迁移用 canonical 当前的 CREATE TABLE 建新表，
+# 新表 CHECK 已经是 1～10；0006 以“CHECK 子句含 between 1 and 5”识别旧量纲，到那时会直接跳过
+# 放大。因此量纲必须在拷贝时一次换算，否则旧评分会原值落入 1～10 量表被读成一半。
+LEGACY_BACKFILL_STATEMENTS = (
+    "INSERT INTO course_ratings (id, course_id, user_id, rating, created_at)"
+    " SELECT id, course_id, user_id, rating * 2, created_at FROM course_reviews",
+    "INSERT INTO course_comments"
+    " (id, course_id, user_id, parent_id, content, moderation_status,"
+    "  moderation_version, version, created_at, updated_at)"
+    " SELECT id, course_id, user_id, NULL, content, moderation_status,"
+    "        moderation_version, version, created_at, updated_at"
+    " FROM course_reviews",
+    "INSERT INTO course_comments"
+    " (id, course_id, user_id, parent_id, content, moderation_status,"
+    "  moderation_version, version, created_at, updated_at)"
+    " SELECT UUID(), parent.course_id, reply.lecturer_id, reply.review_id,"
+    "        reply.content, 'VISIBLE', 0, reply.version, reply.created_at, reply.updated_at"
+    " FROM review_replies reply"
+    " JOIN course_comments parent ON parent.id = reply.review_id",
+    "INSERT INTO course_comment_moderation_records"
+    " (id, comment_id, operator_id, action, reason, request_id, created_at)"
+    " SELECT id, review_id, operator_id, action, reason, request_id, created_at"
+    " FROM review_moderation_records",
+)
+
 
 def upgrade() -> None:
     connection = op.get_bind()
@@ -50,33 +75,8 @@ def upgrade() -> None:
     ):
         connection.exec_driver_sql(statement)
 
-    connection.exec_driver_sql(
-        "INSERT INTO course_ratings (id, course_id, user_id, rating, created_at)"
-        " SELECT id, course_id, user_id, rating, created_at FROM course_reviews"
-    )
-    connection.exec_driver_sql(
-        "INSERT INTO course_comments"
-        " (id, course_id, user_id, parent_id, content, moderation_status,"
-        "  moderation_version, version, created_at, updated_at)"
-        " SELECT id, course_id, user_id, NULL, content, moderation_status,"
-        "        moderation_version, version, created_at, updated_at"
-        " FROM course_reviews"
-    )
-    connection.exec_driver_sql(
-        "INSERT INTO course_comments"
-        " (id, course_id, user_id, parent_id, content, moderation_status,"
-        "  moderation_version, version, created_at, updated_at)"
-        " SELECT UUID(), parent.course_id, reply.lecturer_id, reply.review_id,"
-        "        reply.content, 'VISIBLE', 0, reply.version, reply.created_at, reply.updated_at"
-        " FROM review_replies reply"
-        " JOIN course_comments parent ON parent.id = reply.review_id"
-    )
-    connection.exec_driver_sql(
-        "INSERT INTO course_comment_moderation_records"
-        " (id, comment_id, operator_id, action, reason, request_id, created_at)"
-        " SELECT id, review_id, operator_id, action, reason, request_id, created_at"
-        " FROM review_moderation_records"
-    )
+    for statement in LEGACY_BACKFILL_STATEMENTS:
+        connection.exec_driver_sql(statement)
 
     for table in ("review_replies", "review_moderation_records", "course_reviews"):
         connection.exec_driver_sql(f"DROP TABLE {table}")

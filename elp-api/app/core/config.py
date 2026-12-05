@@ -4,6 +4,9 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+# Compose 在开发期写入 TRUSTED_HOSTS 的默认值；生产若只信任这组值，等于没有配置真实域名。
+_DEVELOPMENT_TRUSTED_HOSTS = frozenset({"localhost", "127.0.0.1"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -87,7 +90,7 @@ class Settings(BaseSettings):
 
     @property
     def auth_signing_secret(self) -> str:
-        """认证域签名密钥：优先 AUTH_SECRET，未配置时回退 MINIO_SECRET_KEY。"""
+        """认证域签名密钥。生产必须显式配置 AUTH_SECRET，回退仅限开发与测试。"""
         return self.auth_secret or self.minio_secret_key
 
     @field_validator("asr_language", mode="before")
@@ -124,13 +127,24 @@ class Settings(BaseSettings):
         if self.session_cookie_samesite == "none" and not self.session_cookie_secure:
             raise ValueError("SESSION_COOKIE_SAMESITE=none requires SESSION_COOKIE_SECURE=true")
         if self.app_env == "production":
+            if self.debug:
+                raise ValueError("DEBUG must be false in production")
             if not self.session_cookie_secure:
                 raise ValueError("SESSION_COOKIE_SECURE must be true in production")
-            if not self.auth_signing_secret:
+            # 回退到 MINIO_SECRET_KEY 只服务本地与测试：生产若沿用，会话、CSRF 与封面签名密钥
+            # 就与对象存储凭据同源，轮换存储密码还会让全部会话失效。
+            if not self.auth_secret:
                 raise ValueError(
-                    "AUTH_SECRET or MINIO_SECRET_KEY must be set in production; "
-                    "otherwise session CSRF and idempotency signatures fall back to "
-                    "process-random or public keys"
+                    "AUTH_SECRET must be set in production; the MINIO_SECRET_KEY fallback is "
+                    "development-only"
+                )
+            # 容器内健康探针以 Host=127.0.0.1 访问，回环地址必须保留在信任列表里；但只信任
+            # 开发默认值意味着真实域名的请求会被 TrustedHostMiddleware 全部拒绝。
+            trusted = {host.strip().casefold() for host in self.trusted_hosts if host.strip()}
+            if trusted <= _DEVELOPMENT_TRUSTED_HOSTS:
+                raise ValueError(
+                    "TRUSTED_HOSTS must include the real production hostnames; "
+                    "localhost,127.0.0.1 is the development default"
                 )
             public_endpoints = [self.minio_public_endpoint, *self.cors_allowed_origins]
             if any(not endpoint.startswith("https://") for endpoint in public_endpoints):

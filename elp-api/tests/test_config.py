@@ -45,68 +45,56 @@ def test_multiple_api_workers_are_rejected_until_state_is_shared() -> None:
         Settings(_env_file=None, api_workers=2)
 
 
+def _production(**overrides: object) -> Settings:
+    """其余生产项全部合规，只让被测的一项不合规，避免用例因别的原因“碰巧”被拒。"""
+    values: dict[str, object] = {
+        "app_env": "production",
+        "session_cookie_secure": True,
+        "minio_public_endpoint": "https://media.example.test",
+        "cors_allowed_origins": ["https://learn.example.test"],
+        "auth_secret": "auth-domain-secret",
+        "minio_secret_key": "deployment-secret",
+        "trusted_hosts": ["learn.example.test", "127.0.0.1"],
+    }
+    values.update(overrides)
+    settings = Settings(_env_file=None, **values)  # type: ignore[arg-type]
+    return settings
+
+
 def test_production_requires_secure_cookie_and_https_endpoints() -> None:
     with pytest.raises(ValidationError):
-        Settings(
-            _env_file=None,
-            app_env="production",
-            session_cookie_secure=False,
-            minio_public_endpoint="https://media.example.test",
-            cors_allowed_origins=["https://learn.example.test"],
-        )
+        _production(session_cookie_secure=False)
     with pytest.raises(ValidationError):
-        Settings(
-            _env_file=None,
-            app_env="production",
-            session_cookie_secure=True,
-            minio_public_endpoint="http://media.example.test",
-            cors_allowed_origins=["https://learn.example.test"],
-        )
+        _production(minio_public_endpoint="http://media.example.test")
 
-    settings = Settings(
-        _env_file=None,
-        app_env="production",
-        session_cookie_secure=True,
-        minio_public_endpoint="https://media.example.test",
-        cors_allowed_origins=["https://learn.example.test"],
-        minio_secret_key="deployment-secret",
-    )
+    settings = _production()
     assert settings.session_cookie_secure is True
 
 
-def test_production_requires_signing_secret() -> None:
-    """生产缺少部署密钥时，会话 CSRF 与幂等指纹会退化为进程随机或公开键。"""
+def test_production_requires_an_independent_auth_secret() -> None:
+    """回退到对象存储密钥只服务开发与测试；生产必须显式配置认证域密钥。"""
     with pytest.raises(ValidationError):
-        Settings(
-            _env_file=None,
-            app_env="production",
-            session_cookie_secure=True,
-            minio_public_endpoint="https://media.example.test",
-            cors_allowed_origins=["https://learn.example.test"],
-            auth_secret="",
-            minio_secret_key="",
-        )
+        _production(auth_secret="")
 
-    fallback = Settings(
-        _env_file=None,
-        app_env="production",
-        session_cookie_secure=True,
-        minio_public_endpoint="https://media.example.test",
-        cors_allowed_origins=["https://learn.example.test"],
-        minio_secret_key="deployment-secret",
-    )
-    assert fallback.auth_signing_secret == "deployment-secret"
+    development = Settings(_env_file=None, auth_secret="", minio_secret_key="storage-secret")
+    assert development.auth_signing_secret == "storage-secret"
 
-    explicit = Settings(
-        _env_file=None,
-        app_env="production",
-        session_cookie_secure=True,
-        minio_public_endpoint="https://media.example.test",
-        cors_allowed_origins=["https://learn.example.test"],
-        auth_secret="auth-domain-secret",
-        minio_secret_key="deployment-secret",
-    )
+    explicit = _production()
     assert explicit.auth_signing_secret == "auth-domain-secret"
+
+
+def test_production_requires_real_trusted_hosts_and_debug_off() -> None:
+    """只信任开发默认值会让真实域名请求全部被拒；回环地址因容器内健康探针仍可保留。"""
+    with pytest.raises(ValidationError):
+        _production(trusted_hosts=["localhost", "127.0.0.1"])
+    with pytest.raises(ValidationError):
+        _production(trusted_hosts=["127.0.0.1"])
+    with pytest.raises(ValidationError):
+        _production(debug=True)
+
+    assert _production().trusted_hosts == ["learn.example.test", "127.0.0.1"]
+    development = Settings(_env_file=None, trusted_hosts=["localhost", "127.0.0.1"])
+    assert development.trusted_hosts == ["localhost", "127.0.0.1"]
 
 
 def test_samesite_none_requires_secure_cookie() -> None:

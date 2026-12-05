@@ -23,8 +23,9 @@ if spec is None or spec.loader is None:
 flow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(flow)
 
-REPORT_MD = ROOT / "docs/evidence/api-matrix-20261130.md"
-REPORT_JSON = ROOT / "docs/evidence/api-matrix-20261130.json"
+# 报告路径可用环境变量改写；重跑时指向新日期的文件，避免覆盖既有证据。
+REPORT_MD = Path(os.getenv("E2E_REPORT_MD", str(ROOT / "docs/evidence/api-matrix-20261130.md")))
+REPORT_JSON = Path(os.getenv("E2E_REPORT_JSON", str(ROOT / "docs/evidence/api-matrix-20261130.json")))
 CASES: list[dict[str, Any]] = []
 CONTEXT: dict[str, Any] = {}
 

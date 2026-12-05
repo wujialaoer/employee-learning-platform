@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
@@ -752,8 +753,10 @@ def test_statistics_scope_filters_and_summary_with_detail_pagination(
     assert filtered["attemptCount"] == 2 and filtered["participantCount"] == 1
     by_quiz = assert_ok(admin.client.get(url, params={"quizId": course_b["quizId"]}))
     assert by_quiz["attemptCount"] == 1
+    # 服务端按 Asia/Shanghai 日历日解释 dateFrom；“明天”必须取上海日期，否则非东八区宿主会落入今天。
+    shanghai_tomorrow = datetime.now(ZoneInfo("Asia/Shanghai")).date() + timedelta(days=1)
     empty = assert_ok(
-        admin.client.get(url, params={"dateFrom": (date.today() + timedelta(days=1)).isoformat()})
+        admin.client.get(url, params={"dateFrom": shanghai_tomorrow.isoformat()})
     )
     assert empty["attemptCount"] == 0 and empty["averageScore"] is None
     assert empty["totalPages"] == 0

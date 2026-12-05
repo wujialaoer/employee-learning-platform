@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import boto3
+import httpx
 import pytest
 from botocore.config import Config
 from fastapi import FastAPI
@@ -176,20 +177,21 @@ def login_actor(app: FastAPI, username: str) -> IntegrationActor:
     login_rate_limiter.clear()
     client = TestClient(app, base_url="https://testserver")
     client.__enter__()
-    pre = client.get("/api/v1/auth/csrf")
-    assert pre.status_code == 200
-    pre_csrf = pre.json()["data"]["csrfToken"]
-    response = client.post(
-        "/api/v1/auth/login",
-        json={"username": username, "password": FINAL_PASSWORD},
-        headers={"X-CSRF-Token": pre_csrf},
-    )
-    if response.status_code == 401:
-        response = client.post(
+
+    def login_with(password: str) -> httpx.Response:
+        # 预登录 Token 一次性消费：上一次尝试无论成败都已用掉令牌，重试必须重新取得。
+        pre = client.get("/api/v1/auth/csrf")
+        assert pre.status_code == 200
+        pre_csrf = pre.json()["data"]["csrfToken"]
+        return client.post(
             "/api/v1/auth/login",
-            json={"username": username, "password": INITIAL_PASSWORD},
+            json={"username": username, "password": password},
             headers={"X-CSRF-Token": pre_csrf},
         )
+
+    response = login_with(FINAL_PASSWORD)
+    if response.status_code == 401:
+        response = login_with(INITIAL_PASSWORD)
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     actor = IntegrationActor(client, username)

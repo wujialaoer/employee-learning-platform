@@ -6,8 +6,8 @@
 ## 1. 当前项目基线
 
 - 项目：基于 B/S 架构的企业员工学习平台，作为本科毕业设计项目。
-- 当前阶段：UI 参考落地、全站一致性适配、上中下布局改造、十轮代码审查、评分/评论区拆分与 CR-14 交互修复已完成并提交，CR-15 全局审查修复与 strict-audit 修复轮（D-065）完成待复核，CR-10～CR-14 报告待用户复核；部署侧按 D-066 修正 `migrate` 构建块并为开发期发布 `127.0.0.1:3306`。W1～W15 与 P1-01～P1-07 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收；Alembic head 为 `0007_open_comment_replies`，数据库基线 26/248/52/6 由全新库实测，Nginx 与 Silo 对象存储链路实测通过。后端 532 项（2 项按设计跳过）、前端 32 文件 366 项回归与 ruff/mypy/type-check/build 静态检查通过，28/28 路由矩阵通过，接口矩阵需按 OpenAPI 实测 66 路径 / 81 唯一操作重跑；本地 FFmpeg/MLX Whisper 与 GLM-5.3-Flash 分块摘要、重点时间戳已接入，外部 AI 真实问答与敏感课程阻断已验证；浏览器 Native viewport、Edge/读屏/缩放仍待用户补证；已提交但未打标签或冻结。
-- 技术栈：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Element Plus + Axios；FastAPI + SQLAlchemy + Pydantic + Alembic + Uvicorn；MariaDB 13.0.2；Silo 对象存储（MinIO 兼容分支，镜像 `docker.io/pgsty/silo`，客户端 `docker.io/pgsty/mc`）；Nginx；Podman Compose。文中 “MinIO” 与 `MINIO_*` 变量名一律指该 S3 兼容对象存储服务及其接口，Silo 直接复用同名环境变量与磁盘格式。
+- 当前阶段：UI 参考落地、全站一致性适配、上中下布局改造、十轮代码审查、评分/评论区拆分与 CR-14 交互修复已完成并提交，CR-15 全局审查修复与 strict-audit 修复轮（D-065）完成待复核，第二轮严格审查修复（CR-16 / D-068）完成待复核，CR-10～CR-14 报告待用户复核；部署侧按 D-066 修正 `migrate` 构建块并为开发期发布 `127.0.0.1:3306`。W1～W15 与 P1-01～P1-07 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收；Alembic head 为 `0007_open_comment_replies`，数据库基线 26/248/52/6 由全新库实测，Nginx 与 Silo 对象存储链路实测通过。后端 534 项（2 项跳过）与 2 项真实服务集成测试、前端 32 文件 366 项回归与 ruff/mypy/type-check/build 静态检查通过，28/28 路由矩阵通过，接口矩阵 85 例覆盖 OpenAPI 实测 66 路径 / 81 唯一操作（84 通过、1 跳过），真实五角色业务闭环 14/14；本地 FFmpeg/MLX Whisper 与 GLM-5.3-Flash 分块摘要、重点时间戳已接入，外部 AI 真实问答与敏感课程阻断已验证；浏览器 Native viewport、Edge/读屏/缩放仍待用户补证；已提交但未打标签或冻结。
+- 技术栈：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Element Plus + Axios；FastAPI + SQLAlchemy + Pydantic + Alembic + Uvicorn；MariaDB 13.0.2；Silo 对象存储（MinIO 兼容分支，镜像 `docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z`，客户端 `docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z`，固定发布标签、不使用 `latest`，升级时同步修改 Compose、Dockerfile 与文档）；Nginx；Podman Compose。文中 “MinIO” 与 `MINIO_*` 变量名一律指该 S3 兼容对象存储服务及其接口，Silo 直接复用同名环境变量与磁盘格式。
 - 运行目标：API/Worker 使用 Python 3.14，Web 构建使用 Node.js 26 LTS，数据库使用 MariaDB 13.0.2。本机版本不一致时，以容器和锁文件为准。
 - 开发与生产统一使用 `mariadb:13.0.2`（本机镜像仓库已无 `mariadb:latest` 标签），可复用宿主数据目录 `/Users/woo/container/mariadb`；对象存储复用宿主目录 `/Users/woo/container/minio/data`，由 Silo 直接读取原 MinIO 磁盘格式；不得让两个实例同时写入同一目录。
 - P0 为十周核心闭环，P1 为 P0 验收后的四周增强；P2 不纳入当前开发范围。
@@ -152,7 +152,7 @@
 - 不在代码、文档、日志、截图或提交中记录真实密码、密码哈希、Session ID、CSRF Token、MinIO 密钥或 AI API Key。
 - `.env`、证书、备份和真实媒体数据不得提交；示例配置只保留占位值。
 - 日志必须脱敏，统一记录 `requestId`、操作人、动作、资源和结果，不返回堆栈、SQL 或内部地址。
-- 生产环境启用 HTTPS、`Secure` Cookie、显式 `TRUSTED_HOSTS` 和可信代理；`FORWARDED_ALLOW_IPS` 不得使用 `*`。
+- 生产环境启用 HTTPS、`Secure` Cookie、显式 `TRUSTED_HOSTS` 和可信代理；`FORWARDED_ALLOW_IPS` 不得使用 `*`。`TRUSTED_HOSTS` 必须包含真实域名（回环地址仅因容器内健康探针保留），不得只写开发默认值；必须显式配置独立的 `AUTH_SECRET`，不得回退对象存储密钥；`DEBUG` 必须为 false。以上口径由 API 启动校验，不合规拒绝启动。
 - CORS 只允许明确前端来源，不使用 `*`。
 - 数据库、对象存储控制台（Silo WebUI）和 Worker 不直接暴露公网。
 - `podman-compose down` 默认保留数据卷；`down -v`、恢复覆盖、凭据轮换等破坏性或高风险操作必须先确认。
@@ -183,13 +183,22 @@
 
 ```bash
 # 后端：在 elp-api/ 执行，Python 版本由 .python-version 固定为 3.14
-# 接口测试默认连 127.0.0.1:3306，需先 `podman-compose up -d`（compose 已在开发期发布该回环端口）
 uv sync --frozen
-uv run pytest
 uv run ruff check .
 uv run mypy app
-# Alembic 基线：先准备独立 MariaDB 13.0.2 测试库并设置 DATABASE_URL
-uv run alembic upgrade head
+# pytest 不连开发库（3306），而是访问一次性隔离 MariaDB 13.0.2（127.0.0.1:13306，root 空密码）：
+# 主集与用户管理专项使用 elp_w3b_test，分类专项只接受 elp_w3a_test，必须分两段调用。统一入口：
+#   bash preparation/scripts/test/backend_tests.sh                  # 主集 + 用户管理 + 分类专项
+#   bash preparation/scripts/test/backend_tests.sh --integration   # 追加真实服务集成测试
+# 脚本会拒绝 3306 端口并自动补建两个测试库；等价的手工命令：
+#   DATABASE_URL='mariadb+pymysql://root@127.0.0.1:13306/elp_w3b_test?charset=utf8mb4' \
+#     uv run pytest --ignore=tests/test_categories_backend.py
+#   DATABASE_URL='mariadb+pymysql://root@127.0.0.1:13306/elp_w3a_test?charset=utf8mb4' \
+#     uv run pytest tests/test_categories_backend.py
+#   P0_INTEGRATION=1 uv run pytest tests/integration   # 另需 127.0.0.1:13307 的 MariaDB 与 127.0.0.1:19000 的对象存储
+# Alembic 基线：先准备独立 MariaDB 13.0.2 测试库并设置 DATABASE_URL（不得指向开发库）
+DATABASE_URL='mariadb+pymysql://root@127.0.0.1:13306/elp_migrate_test?charset=utf8mb4' \
+  uv run alembic upgrade head
 
 # 前端：在 elp-web/ 执行
 npm run type-check
@@ -221,6 +230,16 @@ podman stop elp-db-test
 # 恢复真实数据库后使用 database/tests/03_restore_integrity.sql 做只读完整性检查；
 # 不得在恢复的真实库运行 02_constraints.sql。
 
+# 后端 pytest 的一次性依赖容器（不占用开发端口；--rm 启动，用完 podman stop 即删除）。
+# 就绪判断同上：podman exec elp-test-mariadb mariadb-admin -uroot ping --silent。
+# 第二个容器只在跑真实服务集成（--integration）时需要；integration-* 是测试夹具固定的一次性值。
+podman run --rm -d --name elp-test-mariadb -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=yes \
+  -p 127.0.0.1:13306:3306 -p 127.0.0.1:13307:3306 mariadb:13.0.2 --default-time-zone=+00:00 \
+  --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+podman run --rm -d --name elp-test-silo -e MINIO_ROOT_USER=integration-access \
+  -e MINIO_ROOT_PASSWORD=integration-secret -p 127.0.0.1:19000:9000 \
+  docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z server /data
+
 # 容器：完成前后端脚手架并在仓库根目录准备本地 .env 后执行
 podman-compose config
 podman-compose up -d --build
@@ -232,6 +251,8 @@ podman-compose ps
 - 功能符合任务验收标准和领域契约。
 - 新增或修改的逻辑有单元/接口/契约测试；负向权限和异常路径得到覆盖。
 - 数据库变更通过独立测试库验证，安装可重复执行。
+- Alembic 迁移若搬运或换算存量数据，除全新库外还必须在带数据的旧库上验证升级结果；结构一致不等于数据正确。
+- 改动认证、上传、Worker 或清理逻辑后的回归必须执行真实服务集成测试（`--integration`），不得只以“按设计跳过”计入通过。
 - 前端变更启动开发服务器并在浏览器验证主路径与关键边界；无法验证时明确记录，不得声称已通过。
 - 安全、日志、脱敏、XSS、CSRF、越权和资源隐藏要求得到检查。
 - 受影响文档、SQL、API、前端、部署和测试保持同步。

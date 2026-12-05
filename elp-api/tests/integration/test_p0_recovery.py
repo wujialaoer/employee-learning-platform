@@ -157,12 +157,18 @@ def test_progress_upload_and_worker_recovery(
         assert approved["status"] == "PUBLISHED"
         print("recovery: cover retry/placeholder did not block course review")
 
+        # 未登记对象在保留期内不回收，避免清理快照与并发新上传竞态误删（单元用例见
+        # test_object_cleanup.py）；这里对真实对象存储验证保留与超期回收两侧。
         orphan_key = f"raw/orphan-{uuid4()}.mp4"
         s3.put_object(Bucket=settings.minio_bucket, Key=orphan_key, Body=b"orphan")
         cleanup_orphan_objects(db, settings)
+        s3.head_object(Bucket=settings.minio_bucket, Key=orphan_key)
+        print("recovery: orphan cleanup keeps an unreferenced object inside the retention window")
+        past_retention = settings.model_copy(update={"worker_uploading_retention_hours": -1})
+        cleanup_orphan_objects(db, past_retention)
         with pytest.raises(ClientError):
             s3.head_object(Bucket=settings.minio_bucket, Key=orphan_key)
-        print("recovery: orphan object cleanup removed the unreferenced object")
+        print("recovery: orphan object cleanup removed the unreferenced object past retention")
 
         progress_url = f"/api/v1/courses/{COURSE_PUBLISHED}/videos/{VIDEO_PUBLISHED}/progress"
         before = response_data(employee.client.get(progress_url, headers=employee.headers()))

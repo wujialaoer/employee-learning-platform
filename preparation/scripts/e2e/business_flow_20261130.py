@@ -31,10 +31,15 @@ MINIO_ENDPOINT = os.getenv("E2E_MINIO_ENDPOINT", "http://127.0.0.1:9100")
 MINIO_BUCKET = os.getenv("E2E_MINIO_BUCKET", "elp-e2e-media")
 MINIO_ACCESS_KEY = os.environ["MINIO_APP_USER"]
 MINIO_SECRET_KEY = os.environ["MINIO_APP_PASSWORD"]
+# 片段时长需约为 20 秒：进度步骤固定发 10 个事件、每个申报 2 秒，服务端不计首个事件的有效观看，
+# 累计 18 秒有效观看；片段更长时达不到 90% 完成阈值，进度步骤会失败。
 VIDEO_PATH = Path(os.getenv("E2E_VIDEO_PATH", "/tmp/elp-e2e-demo-clip.mp4"))
 ROOT = Path(__file__).resolve().parents[3]
-REPORT_MD = ROOT / "docs/evidence/business-e2e-20261130.md"
-REPORT_JSON = ROOT / "docs/evidence/business-e2e-20261130.json"
+# 报告路径可用环境变量改写；重跑时指向新日期的文件，避免覆盖既有证据。
+REPORT_MD = Path(os.getenv("E2E_REPORT_MD", str(ROOT / "docs/evidence/business-e2e-20261130.md")))
+REPORT_JSON = Path(
+    os.getenv("E2E_REPORT_JSON", str(ROOT / "docs/evidence/business-e2e-20261130.json"))
+)
 STARTED_AT = datetime.now(UTC)
 STEPS: list[dict[str, Any]] = []
 CONTEXT: dict[str, Any] = {}
