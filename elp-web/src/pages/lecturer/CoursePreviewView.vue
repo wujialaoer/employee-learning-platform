@@ -92,7 +92,6 @@ onMounted(() => {
   <main class="page-stack preview-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">课程预览</span>
         <h1>{{ preview?.title || '课程预览' }}</h1>
         <p class="muted">只读预览，不创建学习会话、不保存进度、不计入学习统计。</p>
       </div>
@@ -172,21 +171,17 @@ onMounted(() => {
 }
 
 .preview-hero :deep(.preview-header) {
-  gap: 22px;
-  padding: 22px;
+  gap: 20px;
+  padding: 16px 20px;
   border: 1px solid var(--elp-border);
   border-radius: var(--elp-radius);
-  background:
-    radial-gradient(circle at 100% 0%, rgb(37 99 235 / 8%), transparent 38%),
-    var(--elp-surface);
-  box-shadow: var(--elp-shadow-soft);
+  background: #fff;
 }
 
 .preview-hero :deep(.cover) {
-  flex-basis: 230px;
-  height: 145px;
-  border-radius: 12px;
-  background: var(--elp-bg);
+  height: 132px;
+  border-radius: var(--elp-radius-md);
+  background: linear-gradient(135deg, #e8efff, #f4f8ff);
   color: var(--elp-muted);
 }
 
@@ -224,16 +219,17 @@ onMounted(() => {
 .preview-grid {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(270px, 0.78fr) minmax(0, 1.65fr);
-  gap: 20px;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
 .directory-card :deep(.directory h2),
 .player-card :deep(.player h2) {
-  margin: 0 0 16px;
-  color: var(--elp-navy);
-  font-size: 18px;
+  margin: 0 0 14px;
+  color: var(--elp-text);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .directory-card :deep(.empty) {

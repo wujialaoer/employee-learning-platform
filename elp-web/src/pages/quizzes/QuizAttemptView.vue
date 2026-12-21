@@ -467,7 +467,6 @@ onBeforeUnmount(() => {
   <main class="page-stack attempt-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">学习评估</span>
         <h1>选做测验</h1>
         <p class="muted">答案与视频学习状态分开记录；不设置倒计时或必过分数。</p>
       </div>
@@ -507,7 +506,7 @@ onBeforeUnmount(() => {
               <h2>{{ description.title }}</h2>
             </div>
           </div>
-          <el-tag type="primary" effect="plain">选做</el-tag>
+          <span class="ui-badge new">选做</span>
         </div>
       </template>
       <p class="description">{{ description.description || '本测验用于检验学习成果。' }}</p>
@@ -555,7 +554,7 @@ onBeforeUnmount(() => {
             <h2 id="attempt-quiz-title">{{ attempt.quiz.title }}</h2>
             <p>{{ attempt.quiz.description || '本测验用于检验学习成果。' }}</p>
           </div>
-          <el-tag type="primary" effect="plain">已答 {{ answeredCount }} / {{ questions.length }} 题</el-tag>
+          <span class="ui-badge new">已答 {{ answeredCount }} / {{ questions.length }} 题</span>
         </div>
         <div class="attempt-meta">
           <span>总分 {{ attempt.quiz.totalScore }} 分</span>
@@ -708,13 +707,12 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.page-eyebrow,
 .card-eyebrow {
   display: block;
-  color: var(--elp-primary);
+  color: var(--elp-muted);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-weight: 400;
+  letter-spacing: 0.5px;
 }
 
 .page-eyebrow {
@@ -738,9 +736,9 @@ onBeforeUnmount(() => {
 }
 
 .description-card :deep(.el-card__header) {
-  padding: 20px 22px;
-  border-bottom: 1px solid var(--elp-border);
-  background: linear-gradient(110deg, var(--elp-primary-soft), var(--elp-surface));
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--elp-hairline);
+  background: var(--elp-surface);
 }
 
 .description-card :deep(.el-card__body) {
@@ -751,9 +749,10 @@ onBeforeUnmount(() => {
 .description-card h2,
 .resume-card h2 {
   margin: 0;
-  color: var(--elp-navy);
-  font-size: 21px;
-  line-height: 1.45;
+  color: var(--elp-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -828,17 +827,16 @@ onBeforeUnmount(() => {
 .quiz-facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
+  gap: 10px;
   margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--elp-border);
-  border-radius: 12px;
-  background: var(--elp-border);
+  padding: 12px 14px;
+  border: 1px solid var(--elp-hairline);
+  border-radius: var(--elp-radius-md);
+  background: var(--elp-surface-soft);
 }
 
 .quiz-facts > div {
-  padding: 15px 17px;
-  background: var(--elp-surface-soft);
+  padding: 0;
 }
 
 .quiz-facts dt {
@@ -861,9 +859,9 @@ onBeforeUnmount(() => {
 }
 
 .type-guide-panel {
-  padding: 16px 18px;
+  padding: 12px 14px;
   border: 1px solid var(--elp-border);
-  border-radius: 12px;
+  border-radius: var(--elp-radius-md);
   background: var(--elp-surface);
 }
 
@@ -889,11 +887,11 @@ onBeforeUnmount(() => {
 
 .notice {
   margin: 0;
-  padding: 12px 14px;
-  border: 1px solid #dbeafe;
-  border-radius: 10px;
-  background: var(--elp-primary-soft);
-  color: #475569;
+  padding: 10px 14px;
+  border: 1px solid var(--elp-border);
+  border-radius: var(--elp-radius-md);
+  background: var(--elp-surface-soft);
+  color: var(--elp-text-secondary);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -945,7 +943,7 @@ onBeforeUnmount(() => {
 
 .attempt-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 244px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-areas:
     "questions progress"
     "actions progress";
@@ -964,7 +962,7 @@ onBeforeUnmount(() => {
 .question-card {
   min-width: 0;
   margin: 0;
-  padding: 20px;
+  padding: 18px 20px;
   scroll-margin-top: 92px;
 }
 
@@ -975,15 +973,16 @@ onBeforeUnmount(() => {
 
 .question-number {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 11px;
+  border-radius: var(--elp-radius-md);
   background: var(--elp-primary-soft);
-  color: var(--elp-primary-dark);
+  color: var(--elp-primary);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .question-copy {
@@ -993,9 +992,9 @@ onBeforeUnmount(() => {
 .question-copy h3 {
   margin: 1px 0 0;
   color: var(--elp-text);
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.65;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1008,8 +1007,8 @@ onBeforeUnmount(() => {
 
 .options {
   display: grid;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .option {
@@ -1017,9 +1016,9 @@ onBeforeUnmount(() => {
   min-width: 0;
   align-items: flex-start;
   gap: 10px;
-  padding: 12px 13px;
+  padding: 10px 12px;
   border: 1px solid var(--elp-border);
-  border-radius: 11px;
+  border-radius: var(--elp-radius-md);
   background: var(--elp-surface);
   cursor: pointer;
   transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
@@ -1042,16 +1041,16 @@ onBeforeUnmount(() => {
 
 .option-letter {
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid var(--elp-border);
-  border-radius: 8px;
+  border: 1px solid var(--elp-border-control);
+  border-radius: 6px;
   background: var(--elp-surface-soft);
   color: var(--elp-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .option.selected .option-letter {
@@ -1084,7 +1083,7 @@ onBeforeUnmount(() => {
   top: 92px;
   grid-area: progress;
   align-self: start;
-  padding: 18px;
+  padding: 16px 20px;
 }
 
 .sidebar-heading {
@@ -1093,8 +1092,9 @@ onBeforeUnmount(() => {
 
 .sidebar-heading h2 {
   margin: 4px 0 0;
-  color: var(--elp-navy);
-  font-size: 16px;
+  color: var(--elp-text);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .sidebar-heading > strong {
@@ -1148,10 +1148,10 @@ onBeforeUnmount(() => {
 .question-nav-button {
   position: relative;
   display: grid;
-  height: 42px;
+  height: 36px;
   place-items: center;
-  border: 1px solid var(--elp-border);
-  border-radius: 10px;
+  border: 1px solid var(--elp-border-control);
+  border-radius: var(--elp-radius-sm);
   background: var(--elp-surface-soft);
   color: var(--elp-muted);
   font-size: 13px;
@@ -1229,7 +1229,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 14px 16px;
+  padding: 14px 20px;
 }
 
 .action-status {

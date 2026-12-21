@@ -6,6 +6,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import CHAR, ForeignKey, Integer, text
+from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.security import utc_now
@@ -30,7 +31,10 @@ class CourseRating(Base):
         ForeignKey("users.id", ondelete="RESTRICT", onupdate="RESTRICT"),
         nullable=False,
     )
-    rating: Mapped[int] = mapped_column(Integer, nullable=False)
+    rating: Mapped[int] = mapped_column(
+        Integer().with_variant(mysql.TINYINT(unsigned=True), "mysql"),
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         nullable=False,
         default=utc_now,

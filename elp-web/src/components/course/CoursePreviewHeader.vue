@@ -62,27 +62,24 @@ const statusLabels: Record<CoursePreviewData['status'], string> = {
 <style scoped>
 .preview-header {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
   min-width: 0;
-  padding: 22px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: var(--elp-radius, 16px);
-  background:
-    radial-gradient(circle at 100% 0%, rgb(37 99 235 / 10%), transparent 38%),
-    var(--elp-surface, #fff);
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
+  padding: 16px 20px;
+  border: 1px solid var(--elp-border);
+  border-radius: var(--elp-radius);
+  background: #fff;
 }
 
 .cover {
   display: grid;
-  min-height: 190px;
+  min-height: 132px;
   place-items: center;
   overflow: hidden;
-  border-radius: 14px;
-  background: linear-gradient(145deg, var(--elp-navy, #101d3f), var(--elp-primary-dark, #1d4ed8));
-  color: rgb(255 255 255 / 72%);
-  font-size: 13px;
+  border-radius: var(--elp-radius-md);
+  background: linear-gradient(135deg, #e8efff, #f4f8ff);
+  color: var(--elp-muted);
+  font-size: 12px;
 }
 
 .cover img {
@@ -104,17 +101,18 @@ const statusLabels: Record<CoursePreviewData['status'], string> = {
 
 .title-row h1 {
   margin: 0;
-  color: var(--elp-navy, #101d3f);
-  font-size: clamp(22px, 2.3vw, 30px);
-  line-height: 1.4;
+  color: var(--elp-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .summary {
-  margin: 14px 0;
-  color: #475569;
-  font-size: 14px;
-  line-height: 1.85;
+  margin: 10px 0 12px;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
   white-space: pre-wrap;
 }
 
@@ -127,14 +125,10 @@ const statusLabels: Record<CoursePreviewData['status'], string> = {
 }
 
 .rejection {
-  margin: 14px 0 0;
-  padding: 10px 12px;
-  border: 1px solid #fecaca;
-  border-radius: 10px;
-  background: #fef2f2;
-  color: #b91c1c;
+  margin: 12px 0 0;
+  color: var(--elp-danger);
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.7;
   white-space: pre-wrap;
 }
 

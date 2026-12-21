@@ -158,7 +158,6 @@ onMounted(() => {
   <main class="page-stack categories-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">平台管理 / 课程管理</span>
         <h1>分类管理</h1>
         <p class="muted">分类只可启停，不提供删除；已有课程保留历史关联。</p>
       </div>
@@ -180,7 +179,7 @@ onMounted(() => {
     </el-alert>
 
     <section v-if="loading || categories.length || !errorMessage" class="table-panel" aria-label="分类列表">
-      <el-form class="table-toolbar category-toolbar" label-position="top" @submit.prevent>
+      <el-form class="table-toolbar category-toolbar" label-position="left" @submit.prevent>
         <div class="category-filter-fields">
           <el-form-item label="分类名称">
             <el-input v-model="categoryKeyword" name="categoryKeyword" placeholder="搜索分类名称" clearable />
@@ -288,31 +287,45 @@ onMounted(() => {
 }
 
 .category-toolbar {
-  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .category-filter-fields {
-  display: grid;
-  flex: 1 1 520px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
 }
 
 .category-filter-fields :deep(.el-form-item) {
   min-width: 0;
+  margin: 0;
+}
+
+.category-filter-fields :deep(.el-input),
+.category-filter-fields :deep(.el-select) {
+  width: 160px;
+}
+
+.category-filter-fields :deep(.el-input__wrapper),
+.category-filter-fields :deep(.el-select__wrapper) {
+  min-height: 32px;
 }
 
 .filter-actions {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 10px;
+  margin-left: auto;
 }
 
 .full-width {
-  width: 100%;
+  width: 160px;
 }
 
 .table-skeleton {
@@ -351,15 +364,6 @@ onMounted(() => {
 
   .page-actions {
     width: 100%;
-  }
-
-  .category-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .category-filter-fields {
-    grid-template-columns: 1fr;
   }
 
   .table-pagination {

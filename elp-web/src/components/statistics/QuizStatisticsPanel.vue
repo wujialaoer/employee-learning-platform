@@ -229,13 +229,9 @@ onMounted(() => { void loadStatistics() })
 <style scoped>
 .quiz-statistics {
   display: grid;
-  gap: 18px;
+  gap: 16px;
   min-width: 0;
-  padding: 22px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: var(--elp-radius, 16px);
-  background: var(--elp-surface, #fff);
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
+  padding: 0 20px 20px;
 }
 
 .heading,
@@ -248,15 +244,22 @@ onMounted(() => { void loadStatistics() })
   gap: 12px;
 }
 
+.quiz-statistics > .heading {
+  margin: 0 -20px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--elp-hairline);
+}
+
 .heading h2,
 .table-heading h3,
 .distribution h3 {
   margin: 0;
-  color: var(--elp-navy, #101d3f);
+  color: var(--elp-text);
 }
 
 .heading h2 {
-  font-size: 19px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .table-heading h3,
@@ -283,39 +286,39 @@ onMounted(() => { void loadStatistics() })
 }
 
 .filters {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 13px;
-  background: var(--elp-surface-soft, #f8fafc);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .filter-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .filter-grid label {
-  display: grid;
-  gap: 7px;
-  color: #334155;
-  font-size: 12px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .filter-grid input,
 .filter-grid select {
-  width: 100%;
+  width: 150px;
   min-width: 0;
-  height: 38px;
+  height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 9px;
-  background: var(--elp-surface, #fff);
-  color: var(--elp-text, #172033);
-  font-size: 12px;
+  border: 1px solid var(--elp-border-control);
+  border-radius: var(--elp-radius-sm);
+  background: var(--elp-surface);
+  color: var(--elp-text);
+  font-size: 13px;
 }
 
 .filter-grid input:focus,
@@ -331,12 +334,12 @@ onMounted(() => { void loadStatistics() })
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .statistics-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 0.7fr) minmax(0, 2fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -346,17 +349,11 @@ onMounted(() => { void loadStatistics() })
   align-content: start;
   gap: 12px;
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 13px;
-  background: var(--elp-surface, #fff);
 }
 
 .distribution :deep(.el-table),
 .learners :deep(.el-table) {
   overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 10px;
 }
 
 .quiz-sort-select {
@@ -374,10 +371,6 @@ onMounted(() => { void loadStatistics() })
 }
 
 @media (max-width: 1100px) {
-  .filter-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .statistics-grid {
     grid-template-columns: 1fr;
   }
@@ -385,10 +378,14 @@ onMounted(() => { void loadStatistics() })
 
 @media (max-width: 760px) {
   .quiz-statistics {
-    padding: 16px;
+    padding: 0 16px 16px;
   }
 
-  .filter-grid,
+  .quiz-statistics > .heading {
+    margin: 0 -16px;
+    padding: 14px 16px;
+  }
+
   .metrics {
     grid-template-columns: 1fr;
   }

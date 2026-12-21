@@ -147,13 +147,31 @@ describe('course learning page and player', () => {
     Object.defineProperty(video, 'duration', { configurable: true, value: 600 })
     video.dispatchEvent(new Event('loadedmetadata'))
     expect(video.currentTime).toBe(123)
-    expect(root.textContent).toContain('已完成视频 1 / 2')
+    expect(root.textContent).toContain('已完成视频 1 / 有效视频 2')
     expect(root.textContent).not.toContain('课程测验（选做）')
     expect(root.textContent?.toLowerCase()).not.toContain('progresspercent')
     expect(root.textContent?.toLowerCase()).not.toContain('completionrate')
     const request = JSON.parse(String(mock.history.post[0]?.data))
     expect(request.videoId).toBe('video-1')
     expect(request.sessionKey).toBe(loadLearningSessionKey())
+  })
+
+  it('applies server progress for the active video without exposing percentages', async () => {
+    mock.onGet(DETAIL_URL).reply(200, ok(DETAIL))
+    mock.onPost(SESSION_URL).reply(200, ok(SESSION))
+    mock.onGet(`/courses/${COURSE_ID}/videos/video-1/progress`).reply(200, ok({
+      videoId: 'video-1', status: 'COMPLETED', positionSec: 600, durationSec: 600,
+      validWatchedSec: 600, completed: true, lastSequence: 8, nextSequence: 9,
+      progressVersion: 1, updatedAt: '2026-11-28T00:00:00Z',
+    }))
+    const root = await mount(CourseLearnView)
+    await until(
+      () => root.textContent?.includes('已完成视频 2 / 有效视频 2') === true,
+      () => root.textContent ?? '',
+    )
+    expect(mock.history.get.some((request) => request.url === `/courses/${COURSE_ID}/videos/video-1/progress`)).toBe(true)
+    expect(root.textContent?.toLowerCase()).not.toContain('progresspercent')
+    expect(root.textContent?.toLowerCase()).not.toContain('completionrate')
   })
 
   it('shows the optional quiz entry under the player even for a sensitive course', async () => {

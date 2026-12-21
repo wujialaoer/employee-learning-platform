@@ -7,7 +7,6 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 # Compose 在开发期写入 TRUSTED_HOSTS 的默认值；生产若只信任这组值，等于没有配置真实域名。
 _DEVELOPMENT_TRUSTED_HOSTS = frozenset({"localhost", "127.0.0.1"})
 
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -49,7 +48,7 @@ class Settings(BaseSettings):
     minio_access_key: str = ""
     minio_secret_key: str = ""
     minio_region: str = "us-east-1"
-    # 认证/CSRF/封面签名独立密钥；未配置时回退 MINIO_SECRET_KEY（D-029 兼容路径）。
+    # 认证/CSRF 签名独立密钥；未配置时回退 MINIO_SECRET_KEY（仅开发与测试）。
     auth_secret: str = ""
     max_video_size_bytes: int = Field(default=2147483648, ge=1)
     max_user_storage_bytes: int = Field(default=10737418240, ge=1)
@@ -66,21 +65,6 @@ class Settings(BaseSettings):
     worker_temp_dir: str = "/tmp/elp-worker"
     media_job_lease_seconds: int = Field(default=300, ge=1)
 
-    ai_enabled: bool = False
-    ai_base_url: str = ""
-    ai_api_key: str = ""
-    ai_model: str = "glm-5.3-flash"
-    ai_timeout_seconds: int = Field(default=60, ge=1)
-    asr_enabled: bool = False
-    asr_provider: Literal["remote", "local"] = "remote"
-    asr_base_url: str = ""
-    asr_api_key: str = ""
-    asr_model: str = ""
-    asr_timeout_seconds: int = Field(default=300, ge=1)
-    asr_local_model: str = "mlx-community/whisper-large-v3-turbo"
-    asr_local_model_dir: str = ""
-    asr_language: str | None = "zh"
-
     @field_validator("trusted_hosts", "cors_allowed_origins", mode="before")
     @classmethod
     def split_comma_separated(cls, value: object) -> object:
@@ -92,27 +76,6 @@ class Settings(BaseSettings):
     def auth_signing_secret(self) -> str:
         """认证域签名密钥。生产必须显式配置 AUTH_SECRET，回退仅限开发与测试。"""
         return self.auth_secret or self.minio_secret_key
-
-    @field_validator("asr_language", mode="before")
-    @classmethod
-    def normalize_asr_language(cls, value: object) -> object:
-        if isinstance(value, str):
-            normalized = value.strip()
-            return None if not normalized or normalized.casefold() == "auto" else normalized
-        return value
-
-    @field_validator("asr_local_model_dir", mode="before")
-    @classmethod
-    def normalize_asr_model_dir(cls, value: object) -> object:
-        return value.strip() if isinstance(value, str) else value
-
-    @field_validator("asr_local_model")
-    @classmethod
-    def validate_local_model(cls, value: str) -> str:
-        normalized = value.strip()
-        if not normalized:
-            raise ValueError("ASR_LOCAL_MODEL must not be blank")
-        return normalized
 
     @model_validator(mode="after")
     def validate_security_boundaries(self) -> Self:
@@ -149,15 +112,6 @@ class Settings(BaseSettings):
             public_endpoints = [self.minio_public_endpoint, *self.cors_allowed_origins]
             if any(not endpoint.startswith("https://") for endpoint in public_endpoints):
                 raise ValueError("Production public endpoints must use HTTPS")
-            if self.ai_enabled and self.ai_base_url and not self.ai_base_url.startswith("https://"):
-                raise ValueError("AI_BASE_URL must use HTTPS in production")
-            if (
-                self.asr_enabled
-                and self.asr_provider == "remote"
-                and self.asr_base_url
-                and not self.asr_base_url.startswith("https://")
-            ):
-                raise ValueError("ASR_BASE_URL must use HTTPS in production")
         if self.trust_proxy_headers and (
             not self.forwarded_allow_ips.strip() or self.forwarded_allow_ips.strip() == "*"
         ):

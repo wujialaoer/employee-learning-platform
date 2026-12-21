@@ -163,29 +163,30 @@ async function submit(): Promise<void> {
             <span class="field-hint">（首次登录请使用管理员分配的初始密码）</span>
           </span>
         </template>
-        <div class="password-row">
-          <el-input
-            id="login-password"
-            ref="passwordField"
-            v-model="form.password"
-            name="password"
-            autocomplete="current-password"
-            :type="passwordVisible ? 'text' : 'password'"
-            placeholder="请输入密码"
-            :disabled="submitting"
-          />
-          <el-button
-            link
-            type="primary"
-            class="password-toggle"
-            :aria-pressed="passwordVisible ? 'true' : 'false'"
-            aria-controls="login-password"
-            :disabled="submitting"
-            @click="passwordVisible = !passwordVisible"
-          >
-            {{ passwordVisible ? '隐藏密码' : '显示密码' }}
-          </el-button>
-        </div>
+        <el-input
+          id="login-password"
+          ref="passwordField"
+          v-model="form.password"
+          name="password"
+          autocomplete="current-password"
+          :type="passwordVisible ? 'text' : 'password'"
+          placeholder="请输入密码"
+          :disabled="submitting"
+        >
+          <template #suffix>
+            <el-button
+              link
+              type="primary"
+              class="password-toggle"
+              :aria-pressed="passwordVisible ? 'true' : 'false'"
+              aria-controls="login-password"
+              :disabled="submitting"
+              @click="passwordVisible = !passwordVisible"
+            >
+              {{ passwordVisible ? '隐藏密码' : '显示密码' }}
+            </el-button>
+          </template>
+        </el-input>
       </el-form-item>
 
       <el-form-item>
@@ -276,21 +277,9 @@ async function submit(): Promise<void> {
   font-weight: 400;
 }
 
-.password-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-}
-
-.password-row .el-input {
-  flex: 1 1 auto;
-}
-
 .password-toggle {
-  flex: 0 0 auto;
-  height: 32px;
-  padding: 0 4px;
+  height: auto;
+  padding: 0;
   font-size: 12px;
 }
 </style>

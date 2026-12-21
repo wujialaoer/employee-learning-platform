@@ -371,22 +371,32 @@ def get_learning_assist(db: Session, current: CurrentSession, course_id: str) ->
         source_payload: dict[str, Any] = {
             "chapterId": source_key[0],
             "videoId": source_key[1],
-            "title": str(raw_source["title"]),
         }
         if interval is not None:
             source_payload["startSec"], source_payload["endSec"] = interval
+        fields = (
+            item.get("id"),
+            item.get("question"),
+            item.get("answer"),
+            raw_source.get("title"),
+        )
+        if not all(isinstance(value, str) and value for value in fields):
+            # 持久化 JSON 缺字段时跳过该条，避免读取接口因单条脏数据整体 500。
+            continue
+        question_id, question_text, answer_text, source_title = (str(value) for value in fields)
+        source_payload["title"] = source_title
         questions.append(
             LearningAssistQuestion(
-                id=str(item["id"]),
-                question=str(item["question"]),
-                answer=str(item["answer"]),
+                id=question_id,
+                question=question_text,
+                answer=answer_text,
                 source=LearningAssistSource(**source_payload),
             )
         )
     return LearningAssistData(
         courseId=course_id,
         status="READY",
-        summary=str(row["summary"]),
+        summary=str(row["summary"] or ""),
         questions=questions,
         disclaimer=DISCLAIMER,
         generatedAt=iso_utc(row["generated_at"]),

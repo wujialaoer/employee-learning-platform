@@ -57,11 +57,6 @@ const roleCount = computed(
 const permissionCount = computed(
   () => profile.value?.permissions.length ?? userStore.permissions.length,
 )
-const permissionText = computed(() =>
-  (profile.value?.permissions ?? userStore.permissions)
-    .map(permissionLabel)
-    .join('、') || '暂无权限',
-)
 
 const canSubmit = computed(() => userStore.isAuthenticated && profile.value !== null)
 
@@ -244,11 +239,11 @@ onMounted(() => {
   <main class="page-stack profile-page">
     <header class="page-heading profile-heading">
       <div class="page-heading-copy profile-identity">
-        <span class="avatar" aria-hidden="true">{{ avatarInitial }}</span>
+        <span class="profile-avatar" aria-hidden="true">{{ avatarInitial }}</span>
         <div>
           <h1 id="profile-page-title">个人中心</h1>
           <p class="heading-description">
-            {{ accountDisplayName }} · {{ accountUsername }}。管理账号资料与安全设置，查看当前会话和角色权限。
+            账号 {{ accountUsername }} · {{ roleNames || '暂无角色' }} · 角色与账号由管理员维护
           </p>
         </div>
       </div>
@@ -269,7 +264,6 @@ onMounted(() => {
     <p class="page-status" role="status" aria-live="polite">{{ statusText }}</p>
     <el-alert
       v-if="loadError"
-      class="spacer"
       type="error"
       :closable="false"
       show-icon
@@ -280,7 +274,6 @@ onMounted(() => {
     </el-alert>
     <el-alert
       v-if="saveError"
-      class="spacer"
       type="error"
       :closable="false"
       show-icon
@@ -290,111 +283,113 @@ onMounted(() => {
 
     <el-skeleton v-if="loading && !profile" :rows="6" animated />
 
-    <div v-else-if="profile" class="profile-sections">
-      <section class="overview-card surface-panel" aria-labelledby="account-overview-title">
-        <div class="section-heading">
-          <div>
-            <h2 id="account-overview-title">账号概览</h2>
-            <p>以下信息来自当前登录账号。</p>
-          </div>
-          <span class="account-state" :class="{ disabled: profile.status !== 'ENABLED' }">
-            <span class="state-dot" aria-hidden="true"></span>
-            {{ profile.status === 'ENABLED' ? '账号启用' : '账号停用' }}
-          </span>
+    <div v-else-if="profile" class="ui-stack profile-stack">
+      <section class="ui-card" aria-labelledby="account-overview-title">
+        <div class="ui-card-h">
+          <h2 id="account-overview-title">账号概览</h2>
+          <span class="ui-meta">数据由服务端实时返回</span>
         </div>
-        <dl class="overview-grid">
-          <div class="overview-item">
-            <dt>角色数量</dt>
-            <dd>{{ roleCount }}<small>个</small></dd>
-            <p>{{ roleNames || '暂无角色' }}</p>
+        <div class="ui-card-b">
+          <div class="ui-metrics overview-metrics">
+            <div class="ui-metric">
+              <div class="ui-lb">角色数量</div>
+              <div class="ui-vl">{{ roleCount }}</div>
+              <div class="ui-sb">{{ roleNames || '暂无角色' }}</div>
+            </div>
+            <div class="ui-metric">
+              <div class="ui-lb">权限数量</div>
+              <div class="ui-vl">{{ permissionCount }}</div>
+              <div class="ui-sb">按角色权限并集计算</div>
+            </div>
+            <div class="ui-metric">
+              <div class="ui-lb">账号状态</div>
+              <div class="ui-vl">{{ profile.status === 'ENABLED' ? '启用' : '停用' }}</div>
+              <div class="ui-sb">停用后无法登录</div>
+            </div>
+            <div class="ui-metric">
+              <div class="ui-lb">创建时间</div>
+              <div class="ui-vl created-at">{{ formatDateTime(profile.createdAt) }}</div>
+              <div class="ui-sb">北京时间（UTC+8）</div>
+            </div>
           </div>
-          <div class="overview-item">
-            <dt>权限数量</dt>
-            <dd>{{ permissionCount }}<small>项</small></dd>
-            <p>按角色并集生效</p>
-          </div>
-          <div class="overview-item">
-            <dt>账号状态</dt>
-            <dd class="state-value">{{ profile.status === 'ENABLED' ? '启用' : '停用' }}</dd>
-            <p>{{ profile.mustChangePassword ? '需要修改初始密码' : '账号可正常使用' }}</p>
-          </div>
-          <div class="overview-item">
-            <dt>创建时间</dt>
-            <dd class="date-value">{{ formatDateTime(profile.createdAt) }}</dd>
-            <p>北京时间（UTC+8）</p>
-          </div>
-        </dl>
+        </div>
       </section>
 
-      <section id="profile-account" class="content-card surface-panel" aria-labelledby="profile-account-title">
-        <div class="section-heading">
-          <div>
-            <h2 id="profile-account-title">账号资料</h2>
-            <p>账号、角色和权限由服务端统一管理。</p>
-          </div>
+      <section class="ui-card" aria-labelledby="profile-account-title">
+        <div class="ui-card-h">
+          <h2 id="profile-account-title">账号资料</h2>
+          <span class="ui-meta">账号、角色和权限由服务端统一管理</span>
         </div>
-        <dl class="account-facts">
-          <div>
+        <div class="ui-card-b">
+          <dl class="ui-desc two profile-facts">
             <dt>账号</dt>
             <dd>{{ profile.username }}</dd>
-          </div>
-          <div>
-            <dt>账号状态</dt>
-            <dd>{{ profile.status === 'ENABLED' ? '启用' : '停用' }}</dd>
-          </div>
-          <div>
+            <dt>状态</dt>
+            <dd>
+              <span class="ui-pill" :class="profile.status === 'ENABLED' ? 'ok' : 'err'">
+                {{ profile.status === 'ENABLED' ? '启用' : '停用' }}
+              </span>
+            </dd>
             <dt>角色</dt>
             <dd>{{ roleNames || '暂无角色' }}</dd>
-          </div>
-          <div>
             <dt>强制改密</dt>
             <dd>{{ profile.mustChangePassword ? '是' : '否' }}</dd>
-          </div>
-          <div class="fact-wide">
             <dt>权限</dt>
-            <dd class="permission-text">{{ permissionText }}</dd>
-          </div>
-          <div>
-            <dt>会话到期时间</dt>
+            <dd class="permission-tags">
+              <span
+                v-for="permission in profile.permissions"
+                :key="permission"
+                class="ui-pill"
+              >
+                {{ permissionLabel(permission) }}
+              </span>
+            </dd>
+            <dt>会话到期</dt>
             <dd>{{ formatDateTime(profile.sessionExpiresAt) }}</dd>
-          </div>
-          <div>
             <dt>创建时间</dt>
             <dd>{{ formatDateTime(profile.createdAt) }}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section id="profile-name" class="content-card surface-panel" aria-labelledby="profile-name-title">
-        <div class="section-heading">
-          <div>
-            <h2 id="profile-name-title">显示名称</h2>
-            <p>更新后展示在工作台、课程评论和个人中心。</p>
-          </div>
-        </div>
-        <ProfileForm
-          v-model="draftDisplayName"
-          :version="profile.version"
-          :submitting="submitting"
-          :disabled="!canSubmit"
-          :latest-display-name="profile.displayName"
-          @submit="handleSave"
-        />
-        <div v-if="versionConflict" class="conflict-actions">
-          <el-button type="warning" plain :loading="loading" @click="loadProfile(true)">
-            重新加载最新资料
-          </el-button>
-          <span>不会自动覆盖当前草稿，也不会自动重试保存。</span>
+          </dl>
         </div>
       </section>
 
-      <section id="profile-password" class="content-card password-card surface-panel" aria-label="修改密码">
-        <ChangePasswordForm
-          :forced="profile.mustChangePassword"
-          :can-submit="canSubmit"
-          @success="handlePasswordSuccess"
-          @session-invalid="goToLogin"
-        />
+      <section class="ui-card" aria-labelledby="profile-name-title">
+        <div class="ui-card-h">
+          <h2 id="profile-name-title">显示名称</h2>
+          <span class="ui-meta">
+            {{ versionConflict ? '版本冲突：页面保留当前草稿' : '仅显示名称可自助修改' }}
+          </span>
+        </div>
+        <div class="ui-card-b profile-form-body">
+          <ProfileForm
+            v-model="draftDisplayName"
+            :version="profile.version"
+            :submitting="submitting"
+            :disabled="!canSubmit"
+            :latest-display-name="profile.displayName"
+            @submit="handleSave"
+          />
+          <div v-if="versionConflict" class="conflict-actions">
+            <el-button type="warning" plain :loading="loading" @click="loadProfile(true)">
+              重新加载最新资料
+            </el-button>
+            <span>不会自动覆盖当前草稿，也不会自动重试保存。</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="ui-card" aria-label="修改密码">
+        <div class="ui-card-h">
+          <h2>修改密码</h2>
+          <span class="ui-meta">修改后其他会话失效</span>
+        </div>
+        <div class="ui-card-b profile-password-body">
+          <ChangePasswordForm
+            :forced="profile.mustChangePassword"
+            :can-submit="canSubmit"
+            @success="handlePasswordSuccess"
+            @session-invalid="goToLogin"
+          />
+        </div>
       </section>
     </div>
   </main>
@@ -402,7 +397,7 @@ onMounted(() => {
 
 <style scoped>
 .profile-page {
-  color: var(--elp-text, #172033);
+  min-width: 0;
 }
 
 .profile-heading {
@@ -412,278 +407,93 @@ onMounted(() => {
 .profile-identity {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
-.avatar {
+.profile-avatar {
   display: grid;
-  width: 58px;
-  height: 58px;
   flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
   place-items: center;
-  border: 3px solid rgba(37, 99, 235, 0.12);
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--elp-primary, #2563eb), var(--elp-primary-dark, #1d4ed8));
-  color: #fff;
-  font-size: 23px;
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.18);
-}
-
-.heading-description,
-.section-heading p {
-  margin: 7px 0 0;
-  color: var(--elp-muted, #64748b);
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.page-status {
-  min-height: 22px;
-  margin: 0;
-  color: var(--elp-muted, #64748b);
-  font-size: 14px;
-}
-
-.spacer {
-  margin-top: 0;
-}
-
-.profile-sections {
-  display: grid;
-  gap: 18px;
-}
-
-.overview-card {
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 92% 0%, rgba(37, 99, 235, 0.12), transparent 38%),
-    var(--elp-surface, #fff);
-}
-
-.section-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.section-heading h2,
-.password-card :deep(.auth-form > h2) {
-  margin: 0;
-  color: var(--elp-navy, #101d3f);
-  font-size: 19px;
-  line-height: 1.4;
-}
-
-.overview-card > .section-heading,
-.content-card > .section-heading {
-  padding: 22px 24px 0;
-}
-
-.account-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: 0 0 auto;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.09);
-  color: var(--elp-primary-dark, #1d4ed8);
-  font-size: 12px;
+  background: var(--elp-primary-soft);
+  color: var(--elp-primary);
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1;
 }
 
-.account-state.disabled {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.state-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.overview-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin: 20px 0 0;
-  padding: 1px;
-  background: var(--elp-border, #e5eaf2);
-}
-
-.overview-item {
-  min-width: 0;
-  padding: 18px 20px;
-  background: var(--elp-surface, #fff);
-}
-
-.overview-item dt {
-  color: var(--elp-muted, #64748b);
+.heading-description {
+  margin: 6px 0 0;
+  color: var(--elp-muted);
   font-size: 13px;
-}
-
-.overview-item dd {
-  margin: 8px 0 6px;
-  color: var(--elp-navy, #101d3f);
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.overview-item dd small {
-  margin-left: 4px;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.overview-item dd.state-value {
-  font-size: 22px;
-}
-
-.overview-item dd.date-value {
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.overview-item p {
-  margin: 0;
-  overflow: hidden;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.content-card {
-  padding: 22px 24px 24px;
-  scroll-margin-top: 84px;
-}
-
-.account-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0;
-  margin: 18px 0 0;
-  border-top: 1px solid var(--elp-border, #e5eaf2);
-  border-left: 1px solid var(--elp-border, #e5eaf2);
-}
-
-.account-facts > div {
-  min-width: 0;
-  padding: 14px 16px;
-  border-right: 1px solid var(--elp-border, #e5eaf2);
-  border-bottom: 1px solid var(--elp-border, #e5eaf2);
-}
-
-.account-facts dt {
-  margin-bottom: 6px;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-}
-
-.account-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--elp-text, #172033);
-  font-size: 14px;
   line-height: 1.6;
 }
 
-.account-facts .fact-wide {
-  grid-column: 1 / -1;
+.profile-stack {
+  width: min(960px, 100%);
 }
 
-.permission-text {
-  color: var(--elp-primary-dark, #1d4ed8);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+.overview-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+
+.overview-metrics .created-at {
+  font-size: 18px;
+}
+
+.profile-facts dd {
+  min-width: 0;
+}
+
+.permission-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-form-body :deep(.el-form) {
+  max-width: 520px;
+}
+
+.profile-password-body :deep(.auth-form > h2) {
+  display: none;
+}
+
+.profile-password-body :deep(.auth-form) {
+  max-width: 520px;
 }
 
 .conflict-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: rgba(37, 99, 235, 0.06);
-  color: var(--elp-muted, #64748b);
-  font-size: 13px;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--elp-muted);
+  font-size: 12px;
 }
 
-.password-card {
-  padding-top: 0;
+.profile-page :deep(.el-alert) {
+  margin: 0;
 }
 
-.password-card :deep(.auth-form) {
-  gap: 14px;
-}
-
-.password-card :deep(.form-hint),
-.password-card :deep(.form-status) {
-  color: var(--elp-muted, #64748b);
-}
-
-.password-card :deep(.password-fields .el-form-item) {
-  margin-bottom: 18px;
-}
-
-@media (max-width: 1080px) {
-  .overview-grid {
+@media (max-width: 900px) {
+  .overview-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 640px) {
-  .account-facts,
-  .overview-grid {
-    grid-template-columns: 1fr;
-  }
-
   .profile-heading {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .profile-identity {
-    align-items: flex-start;
-  }
-
-  .profile-heading .page-actions {
-    width: 100%;
-  }
-
-  .profile-heading .page-actions :deep(.el-button) {
-    flex: 1 1 auto;
-  }
-
-  .overview-card > .section-heading,
-  .content-card > .section-heading {
-    padding: 18px 18px 0;
-  }
-
-  .content-card {
-    padding: 18px;
-  }
-
-  .password-card {
-    padding-top: 0;
-  }
-
-  .account-facts .fact-wide {
-    grid-column: auto;
-  }
-
-  .overview-item p {
-    white-space: normal;
+  .overview-metrics {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from app.core.config import Settings
+from app.core.config import AIEndpoint, Settings
 
 MAX_INPUT_CHARS = 100_000
 MAX_OUTPUT_CHARS = 50_000
@@ -270,7 +270,7 @@ def generate_assistance(
     sources: Sequence[Mapping[str, object]],
     settings: Settings,
 ) -> GeneratedAssistance:
-    if not settings.ai_enabled or not settings.ai_base_url:
+    if not settings.ai_enabled:
         raise AIUnavailable("AI_DISABLED")
     if not sources:
         raise AIError("AI_INPUT_INVALID")
@@ -356,6 +356,8 @@ def generate_answer(
             ensure_ascii=False,
         ),
         settings,
+        # 实时问答可单独指定服务方（AI_QA_PROVIDER），与学习辅助生成使用的端点分开解析。
+        endpoint=settings.ai_qa_endpoint,
     )
     return _parse_answer(content)
 
@@ -380,13 +382,15 @@ def _chat_content(
     prompt: str,
     user_content: str,
     settings: Settings,
+    endpoint: AIEndpoint | None = None,
 ) -> str:
-    if not settings.ai_enabled or not settings.ai_base_url:
+    if not settings.ai_enabled:
         raise AIUnavailable("AI_DISABLED")
     if len(prompt) + len(user_content) > MAX_INPUT_CHARS:
         raise AIError("AI_INPUT_INVALID")
+    target = endpoint or settings.ai_endpoint
     payload = {
-        "model": settings.ai_model,
+        "model": target.model,
         "messages": [
             {"role": "system", "content": prompt},
             {"role": "user", "content": user_content},
@@ -394,8 +398,8 @@ def _chat_content(
         "temperature": 0.2,
         "max_tokens": 2_000,
     }
-    headers = {"Authorization": f"Bearer {settings.ai_api_key}"} if settings.ai_api_key else {}
-    url = settings.ai_base_url.rstrip("/") + "/chat/completions"
+    headers = {"Authorization": f"Bearer {target.api_key}"} if target.api_key else {}
+    url = target.base_url.rstrip("/") + "/chat/completions"
     last_error: AIError = AIError("AI_PROVIDER_FAILED")
     for attempt in range(MAX_ATTEMPTS):
         try:

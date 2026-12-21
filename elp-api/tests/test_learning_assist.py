@@ -167,6 +167,42 @@ def test_api_returns_ready_content_with_sources_and_disclaimer(actors: Any, db: 
     assert data["generatedAt"].endswith("Z")
 
 
+def test_api_skips_malformed_predefined_questions(actors: Any, db: Session) -> None:
+    """持久化 JSON 缺字段时跳过该条，读取接口不得整体 500。"""
+    employee = actors.login(EMPLOYEE)
+    seeded = seed_assist_course(db)
+    source = {
+        "chapterId": seeded["chapterId"],
+        "videoId": seeded["videoId"],
+        "title": "第一章",
+    }
+    questions = [
+        {"question": "缺 id", "answer": "答案", "source": source},
+        {"id": "q-2", "question": "缺标题", "answer": "答案",
+         "source": {"chapterId": seeded["chapterId"], "videoId": seeded["videoId"]}},
+        {"id": "q-3", "question": "缺答案", "source": source},
+        {"id": "q-4", "question": "正常", "answer": "答案", "source": source},
+    ]
+    db.execute(
+        text(
+            "INSERT INTO learning_assist_contents"
+            " (course_id, status, summary, predefined_qa_json, source_version,"
+            "  generated_at, version)"
+            " VALUES (:course_id, 'READY', '摘要', :questions, :version, UTC_TIMESTAMP(6), 0)"
+        ),
+        {
+            "course_id": seeded["courseId"],
+            "version": seeded["version"],
+            "questions": json.dumps(questions, ensure_ascii=False),
+        },
+    )
+    db.commit()
+    data = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/learning-assist"))
+    assert data["status"] == "READY"
+    assert data["summary"] == "摘要"
+    assert [item["id"] for item in data["questions"]] == ["q-4"]
+
+
 def test_api_returns_optional_source_timestamps(actors: Any, db: Session) -> None:
     employee = actors.login(EMPLOYEE)
     seeded = seed_assist_course(db)

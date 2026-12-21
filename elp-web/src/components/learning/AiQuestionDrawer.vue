@@ -135,9 +135,8 @@ onBeforeUnmount(() => {
   >
     <template #header>
       <div class="ai-chat-header">
-        <div class="ai-header-avatar" aria-hidden="true">AI</div>
         <div class="ai-header-copy">
-          <strong>课程 AI 助手</strong>
+          <strong>实时 AI 问答</strong>
           <span>{{ courseTitle }} · 问答范围仅限当前课程</span>
         </div>
         <button type="button" class="ai-close-button" aria-label="关闭 AI 问答" @click="close">
@@ -235,18 +234,18 @@ onBeforeUnmount(() => {
 .ai-chat-drawer :deep(.el-drawer__header) {
   margin: 0;
   padding: 0;
-  background: linear-gradient(135deg, #f05252, #dc2626);
+  background: var(--elp-accent);
   color: #fff;
 }
 
 .ai-chat-drawer :deep(.el-drawer__body) {
   padding: 0;
-  background: #f8fafc;
+  background: #fff;
 }
 
 .ai-chat-drawer :deep(.el-drawer__footer) {
-  padding: 16px 20px 20px;
-  border-top: 1px solid #e5e7eb;
+  padding: 12px 20px;
+  border-top: 1px solid var(--elp-hairline);
   background: #fff;
 }
 
@@ -254,10 +253,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 18px 20px;
+  padding: 12px 20px;
 }
 
-.ai-header-avatar,
 .ai-welcome-icon {
   display: grid;
   flex: 0 0 auto;
@@ -268,12 +266,6 @@ onBeforeUnmount(() => {
   font-weight: 800;
 }
 
-.ai-header-avatar {
-  width: 42px;
-  height: 42px;
-  font-size: 13px;
-}
-
 .ai-header-copy {
   display: grid;
   flex: 1 1 auto;
@@ -282,19 +274,16 @@ onBeforeUnmount(() => {
 }
 
 .ai-header-copy strong {
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .ai-header-copy span {
   overflow: hidden;
-  width: fit-content;
   max-width: 100%;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 14%);
-  color: #fff;
+  color: rgb(255 255 255 / 86%);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -303,13 +292,13 @@ onBeforeUnmount(() => {
 .ai-close-button {
   display: grid;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   place-items: center;
   border: 0;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 16%);
+  border-radius: var(--elp-radius-sm);
+  background: rgb(255 255 255 / 14%);
   color: #fff;
   cursor: pointer;
 }
@@ -332,7 +321,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 14px;
   min-height: 100%;
-  padding: 20px 18px;
+  padding: 16px 20px 8px;
   align-content: start;
 }
 
@@ -345,17 +334,17 @@ onBeforeUnmount(() => {
 }
 
 .ai-welcome-icon {
-  width: 58px;
-  height: 58px;
-  background: linear-gradient(135deg, #f05252, #dc2626);
-  box-shadow: 0 14px 30px rgb(220 38 38 / 22%);
-  font-size: 17px;
+  width: 46px;
+  height: 46px;
+  background: var(--elp-danger-soft);
+  color: var(--elp-accent);
+  font-size: 14px;
 }
 
 .ai-welcome h3 {
-  margin: 8px 0 0;
-  color: #0f172a;
-  font-size: 20px;
+  margin: 4px 0 0;
+  color: var(--elp-text);
+  font-size: 16px;
 }
 
 .ai-welcome p {
@@ -366,31 +355,28 @@ onBeforeUnmount(() => {
 
 .ai-message {
   display: grid;
-  gap: 7px;
-  max-width: 88%;
-  padding: 13px 15px;
-  border-radius: 16px;
+  gap: 6px;
+  max-width: 92%;
+  padding: 10px 12px;
+  border-radius: var(--elp-radius);
 }
 
 .ai-message--user {
   justify-self: end;
-  border-bottom-right-radius: 4px;
-  background: #fee2e2;
-  color: #7f1d1d;
+  background: var(--elp-primary-soft);
+  color: var(--elp-text);
 }
 
 .ai-message--answer {
   justify-self: start;
-  border: 1px solid #e5e7eb;
-  border-bottom-left-radius: 4px;
-  background: #fff;
-  color: #0f172a;
+  background: var(--elp-bg);
+  color: var(--elp-text);
 }
 
 .message-label {
+  color: var(--elp-muted);
   font-size: 11px;
-  font-weight: 700;
-  opacity: 0.72;
+  font-weight: 400;
 }
 
 .ai-result {
@@ -434,9 +420,9 @@ onBeforeUnmount(() => {
 
 .citation-list li {
   padding: 9px 11px;
-  border: 1px solid #e5e7eb;
-  border-radius: 9px;
-  background: #f8fafc;
+  border: 1px solid var(--elp-border);
+  border-radius: var(--elp-radius-md);
+  background: #fff;
 }
 
 .citation-title {
@@ -458,16 +444,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-end;
   gap: 10px;
-  padding: 10px 10px 10px 15px;
-  border: 1px solid #fecaca;
-  border-radius: 18px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--elp-border-control);
+  border-radius: var(--elp-radius);
   background: #fff;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.2s;
 }
 
 .composer-row:focus-within {
-  border-color: #ef4444;
-  box-shadow: 0 0 0 3px rgb(239 68 68 / 10%);
+  border-color: var(--elp-primary);
 }
 
 .composer-row textarea {

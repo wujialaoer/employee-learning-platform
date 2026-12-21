@@ -380,7 +380,7 @@ watch(
   <el-drawer
     :model-value="modelValue"
     title="用户详情"
-    :size="'min(920px, 94vw)'"
+    :size="'min(560px, 94vw)'"
     modal-class="elp-transparent-modal"
     :close-on-click-modal="true"
     :close-on-press-escape="false"
@@ -560,11 +560,20 @@ watch(
   margin-right: 6px;
 }
 
-.tag-list,
-.actions {
+.tag-list {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .confirmation {
@@ -581,20 +590,29 @@ watch(
 }
 
 .detail-stack :deep(.el-card) {
-  border-radius: 13px;
+  border-radius: var(--elp-radius);
   box-shadow: none;
 }
 
 .detail-stack :deep(.el-card__header) {
-  padding: 14px 16px;
-  background: #f8fafc;
-  font-weight: 650;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--elp-hairline);
+  background: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.detail-stack :deep(.el-card__body) {
+  padding: 16px 20px;
 }
 
 .detail-stack :deep(.el-table) {
   overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 10px;
+}
+
+.detail-stack :deep(.el-table .el-table__cell) {
+  padding: 8px 10px;
+  font-size: 12px;
 }
 
 .detail-stack :deep(.el-pagination) {

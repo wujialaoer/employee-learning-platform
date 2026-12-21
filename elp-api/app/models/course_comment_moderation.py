@@ -32,7 +32,7 @@ class CourseCommentModerationRecord(Base):
     )
     action: Mapped[str] = mapped_column(String(16), nullable=False)
     reason: Mapped[str] = mapped_column(String(1000), nullable=False)
-    request_id: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         nullable=False,
         default=utc_now,

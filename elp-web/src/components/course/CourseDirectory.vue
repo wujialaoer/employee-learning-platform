@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { CourseChapterDirectoryItem } from '@/api/courses/types'
 
-const props = defineProps<{
+// heading=false 时由外层卡片头提供“章节目录”标题，组件只渲染章节与视频行。
+withDefaults(defineProps<{
   chapters: CourseChapterDirectoryItem[]
   selectedVideoId: string
-}>()
+  heading?: boolean
+}>(), { heading: true })
 const emit = defineEmits<{ select: [videoId: string] }>()
 
 const statusLabels = {
@@ -15,73 +17,123 @@ const statusLabels = {
 </script>
 
 <template>
-  <section class="directory" aria-labelledby="course-directory-title">
-    <h2 id="course-directory-title">章节目录</h2>
-    <p v-if="chapters.length === 0" class="empty">暂无启用章节。</p>
+  <section
+    class="ui-chap directory"
+    :aria-labelledby="heading ? 'course-directory-title' : undefined"
+    :aria-label="heading ? undefined : '章节目录'"
+  >
+    <h2 v-if="heading" id="course-directory-title">章节目录</h2>
+    <p v-if="chapters.length === 0" class="ui-empty">暂无启用章节。</p>
     <article v-for="chapter in chapters" :key="chapter.id" class="chapter">
       <h3>{{ chapter.title }}</h3>
-      <button
-        v-for="video in chapter.videos"
-        :key="video.id"
-        type="button"
-        class="video-row"
-        :class="{ selected: video.id === selectedVideoId }"
-        :aria-pressed="video.id === selectedVideoId ? 'true' : 'false'"
-        @click="emit('select', video.id)"
-      >
-        <span>{{ video.title }}</span>
-        <small>{{ statusLabels[video.status] }} · {{ Math.round(video.durationSec / 60) }} 分钟</small>
-      </button>
+      <ul>
+        <li
+          v-for="video in chapter.videos"
+          :key="video.id"
+          :class="{ on: video.id === selectedVideoId }"
+        >
+          <button
+            type="button"
+            class="video-row tx"
+            :class="{ selected: video.id === selectedVideoId }"
+            :aria-pressed="video.id === selectedVideoId ? 'true' : 'false'"
+            @click="emit('select', video.id)"
+          >
+            <span class="st" :class="video.status.toLowerCase()">{{ statusLabels[video.status] }}</span>
+            <span class="vt">{{ video.title }}</span>
+            <span class="du">{{ Math.round(video.durationSec / 60) }} 分钟</span>
+          </button>
+        </li>
+      </ul>
     </article>
   </section>
 </template>
 
 <style scoped>
+/* 设计稿 06 / 07：章节目录 = 章标题 + 视频行（状态 · 标题 · 时长） */
 .directory h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
-}
-
-.empty {
-  color: #6b7280;
-}
-
-.chapter {
-  margin-bottom: 16px;
+  margin: 0 0 6px;
+  color: var(--elp-heading);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .chapter h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
+  margin: 0;
+  padding: 12px 16px 6px;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chapter ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chapter li {
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+}
+
+.chapter li.on {
+  background: var(--elp-primary-soft);
+  color: var(--elp-primary);
+  font-weight: 500;
+}
+
+.st {
+  flex: none;
+  width: 44px;
+  font-size: 12px;
+}
+
+.st.completed {
+  color: var(--elp-success);
+}
+
+.st.not_started,
+.st.in_progress {
+  color: var(--elp-muted);
+}
+
+.chapter li.on .st.in_progress {
+  color: var(--elp-primary);
 }
 
 .video-row {
-  display: grid;
+  display: flex;
   width: 100%;
-  gap: 4px;
-  margin-top: 6px;
-  padding: 10px 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  background: #fff;
-  color: #1f2937;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.video-row:hover,
-.video-row:focus-visible,
-.video-row.selected {
-  border-color: var(--elp-primary, #2563eb);
-  outline: 2px solid var(--elp-primary, #2563eb);
-  outline-offset: 2px;
+.video-row:focus-visible {
+  outline-offset: -2px;
 }
 
-.video-row.selected {
-  background: #ecf5ff;
+.vt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.video-row small {
-  color: #6b7280;
+.du {
+  flex: none;
+  margin-left: auto;
+  color: var(--elp-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

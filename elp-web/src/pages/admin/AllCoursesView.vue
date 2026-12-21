@@ -201,7 +201,6 @@ onMounted(() => {
   <main class="page-stack all-courses-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">平台管理 / 课程管理</span>
         <h1>全部课程</h1>
         <p class="muted">管理员可预览、编辑、审核与下架课程；下架后修改必须重新审核。</p>
       </div>
@@ -220,7 +219,7 @@ onMounted(() => {
     </el-alert>
 
     <section v-if="loading || courses" class="table-panel" aria-label="全部课程列表">
-      <el-form class="table-toolbar filter-toolbar" label-position="top" @submit.prevent="applyFilters">
+      <el-form class="table-toolbar filter-toolbar" label-position="left" @submit.prevent="applyFilters">
         <div class="filter-grid">
           <el-form-item label="课程名称">
             <el-input v-model="filters.keyword" name="keyword" placeholder="课程名称" clearable />
@@ -379,31 +378,45 @@ onMounted(() => {
 }
 
 .filter-toolbar {
-  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .filter-grid {
-  display: grid;
-  flex: 1 1 720px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 16px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
 }
 
 .filter-grid :deep(.el-form-item) {
   min-width: 0;
+  margin: 0;
+}
+
+.filter-grid :deep(.el-input),
+.filter-grid :deep(.el-select) {
+  width: 160px;
+}
+
+.filter-grid :deep(.el-input__wrapper),
+.filter-grid :deep(.el-select__wrapper) {
+  min-height: 32px;
 }
 
 .filter-actions {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 10px;
+  margin-left: auto;
 }
 
 .full-width {
-  width: 100%;
+  width: 160px;
 }
 
 .table-skeleton {
@@ -451,6 +464,15 @@ onMounted(() => {
   margin-top: 4px;
 }
 
+.course-cell strong {
+  overflow: hidden;
+  color: var(--elp-text);
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .dialog-course {
   margin: 0 0 18px;
   color: var(--elp-muted);
@@ -463,12 +485,6 @@ onMounted(() => {
   font-size: 13px;
 }
 
-@media (max-width: 1180px) {
-  .filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 760px) {
   .page-heading {
     align-items: flex-start;
@@ -477,15 +493,6 @@ onMounted(() => {
 
   .page-actions {
     width: 100%;
-  }
-
-  .filter-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .filter-grid {
-    grid-template-columns: 1fr;
   }
 
   .table-pagination {

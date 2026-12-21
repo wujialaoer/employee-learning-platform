@@ -47,47 +47,51 @@ async function backHome(): Promise<void> {
       </div>
     </header>
 
-    <section class="password-panel surface-panel" aria-labelledby="password-page-title">
-      <div class="security-status">
-        <el-tag :type="forced ? 'warning' : 'primary'" effect="plain" size="small">
-          {{ forced ? '强制改密' : '主动修改' }}
-        </el-tag>
-        <span>修改成功后，当前设备会使用新的安全会话。</span>
+    <section class="password-panel ui-card" aria-labelledby="password-page-title">
+      <div class="ui-card-h password-card-head">
+        <div class="password-title">
+          <h2>修改密码</h2>
+          <span class="ui-pill" :class="forced ? 'run' : 'ok'">
+            {{ forced ? '强制改密' : '主动修改' }}
+          </span>
+        </div>
+        <span class="ui-meta">当前账号：{{ accountName }}</span>
       </div>
 
-      <p class="account-note" role="note">
-        <span class="account-label">当前账号</span>
-        <strong class="account-name">{{ accountName }}</strong>
-      </p>
+      <div class="ui-card-b">
+        <p class="ui-hint card-hint">
+          初始密码仅用于首次登录；修改成功后其他会话立即失效。
+        </p>
 
-      <el-alert
-        v-if="!canSubmit"
-        class="session-alert"
-        type="warning"
-        :closable="false"
-        show-icon
-        title="会话状态尚未恢复"
-        description="页面刷新后需要先恢复服务端会话才能修改密码。请返回登录页重新登录，再回到本页完成改密。"
-      >
-        <el-button type="primary" plain @click="handleSessionInvalid">返回登录</el-button>
-      </el-alert>
+        <el-alert
+          v-if="!canSubmit"
+          class="session-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="会话状态尚未恢复"
+          description="页面刷新后需要先恢复服务端会话才能修改密码。请返回登录页重新登录，再回到本页完成改密。"
+        >
+          <el-button type="primary" plain @click="handleSessionInvalid">返回登录</el-button>
+        </el-alert>
 
-      <ChangePasswordForm
-        v-if="canSubmit"
-        class="password-form"
-        :forced="forced"
-        :can-submit="canSubmit"
-        @success="handleSuccess"
-        @session-invalid="handleSessionInvalid"
-      />
+        <ChangePasswordForm
+          v-if="canSubmit"
+          class="password-form"
+          :forced="forced"
+          :can-submit="canSubmit"
+          @success="handleSuccess"
+          @session-invalid="handleSessionInvalid"
+        />
 
-      <p class="security-footnote">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3 4.5 6v5.5c0 4.4 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.1 7.5-9.5V6L12 3Z" />
-          <path d="m8.8 12 2.1 2.1 4.3-4.3" />
-        </svg>
-        请使用未在其他平台使用过的密码，并妥善保管。
-      </p>
+        <p class="security-footnote">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3 4.5 6v5.5c0 4.4 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.1 7.5-9.5V6L12 3Z" />
+            <path d="m8.8 12 2.1 2.1 4.3-4.3" />
+          </svg>
+          请使用未在其他平台使用过的密码，并妥善保管。
+        </p>
+      </div>
     </section>
   </main>
 </template>
@@ -97,66 +101,39 @@ async function backHome(): Promise<void> {
   min-width: 0;
 }
 
+.password-heading {
+  align-items: flex-end;
+}
+
 .password-panel {
-  width: min(760px, 100%);
+  width: min(560px, 100%);
   justify-self: center;
-  padding: 28px;
 }
 
-.security-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--elp-border);
-  color: var(--elp-muted);
-  font-size: 12px;
-  line-height: 1.6;
+.password-card-head {
+  gap: 12px;
 }
 
-.account-note {
+.password-title {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 18px 0 0;
-  padding: 12px 14px;
-  border-left: 3px solid var(--elp-primary);
-  border-radius: 0 10px 10px 0;
-  background: var(--elp-primary-soft);
-  color: var(--elp-muted);
-  font-size: 13px;
-}
-
-.account-label {
-  flex: 0 0 auto;
-}
-
-.account-name {
-  min-width: 0;
-  color: var(--elp-text);
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.session-alert {
-  margin-top: 18px;
-}
-
-.password-form {
-  margin-top: 24px;
 }
 
 .password-panel :deep(.auth-form > h2) {
-  margin: 0;
-  color: var(--elp-navy);
-  font-size: 18px;
-  line-height: 1.5;
+  display: none;
 }
 
-.password-panel :deep(.form-hint),
-.password-panel :deep(.form-status) {
-  color: var(--elp-muted);
+.card-hint {
+  margin: 0 0 16px;
+}
+
+.session-alert {
+  margin-bottom: 18px;
+}
+
+.password-form {
+  margin-top: 4px;
 }
 
 .security-footnote {
@@ -165,16 +142,16 @@ async function backHome(): Promise<void> {
   gap: 8px;
   margin: 22px 0 0;
   padding-top: 18px;
-  border-top: 1px solid var(--elp-border);
+  border-top: 1px solid var(--elp-hairline);
   color: var(--elp-muted);
   font-size: 12px;
   line-height: 1.65;
 }
 
 .security-footnote svg {
+  flex: 0 0 auto;
   width: 16px;
   height: 16px;
-  flex: 0 0 auto;
   margin-top: 1px;
   fill: none;
   stroke: var(--elp-primary);
@@ -187,10 +164,6 @@ async function backHome(): Promise<void> {
   .password-heading {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .password-panel {
-    padding: 20px;
   }
 }
 </style>

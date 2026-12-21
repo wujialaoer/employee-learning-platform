@@ -231,7 +231,6 @@ onMounted(() => {
   <main class="page-stack admin-users">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">平台管理 / 用户管理</span>
         <h1>用户管理</h1>
         <p class="muted">管理账号资料、角色并集与启停状态；不提供删除入口。</p>
       </div>
@@ -241,14 +240,9 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="surface-panel filter-panel" aria-labelledby="user-filter-title">
-      <div class="panel-heading">
-        <div>
-          <h2 id="user-filter-title">用户筛选</h2>
-          <p>按账号、显示名称、角色和状态定位需要管理的用户。</p>
-        </div>
-      </div>
-      <el-form label-position="top" @submit.prevent="applyFilters">
+    <section class="ui-card filter-panel" aria-labelledby="user-filter-title">
+      <h2 id="user-filter-title" class="sr-only">用户筛选</h2>
+      <el-form label-position="left" @submit.prevent="applyFilters">
         <div class="filter-grid">
           <el-form-item label="关键词">
             <el-input v-model="filters.keyword" placeholder="账号或显示名称" clearable maxlength="100" />
@@ -283,14 +277,7 @@ onMounted(() => {
       <p>可以调整关键词、角色或账号状态后重新筛选。</p>
     </div>
     <section v-else-if="users" class="table-panel users-table-panel" aria-labelledby="users-table-title">
-      <div class="table-toolbar">
-        <div class="panel-heading table-heading">
-          <div>
-            <h2 id="users-table-title">用户列表</h2>
-            <p>共 {{ users.total }} 个用户；角色按权限并集展示。</p>
-          </div>
-        </div>
-      </div>
+      <h2 id="users-table-title" class="sr-only">用户列表</h2>
       <div class="table-scroll">
         <el-table :data="users.items" stripe v-loading="loading" aria-label="用户列表">
           <el-table-column prop="username" label="账号" min-width="150" />
@@ -421,31 +408,54 @@ onMounted(() => {
   font-size: 13px;
 }
 
-.filter-panel,
+.filter-panel {
+  padding: 16px 20px;
+}
+
 .state-panel {
   padding: 20px;
 }
 
+.filter-panel :deep(.el-form) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .filter-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 16px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
 }
 
 .filter-grid :deep(.el-form-item) {
   min-width: 0;
+  margin: 0;
+}
+
+.filter-grid :deep(.el-input),
+.filter-grid :deep(.el-select) {
+  width: 160px;
+}
+
+.filter-grid :deep(.el-input__wrapper),
+.filter-grid :deep(.el-select__wrapper) {
+  min-height: 32px;
 }
 
 .filter-actions {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 10px;
+  margin-left: auto;
 }
 
 .full-width {
-  width: 100%;
+  width: 160px;
 }
 
 .table-heading {
@@ -483,12 +493,6 @@ onMounted(() => {
   color: var(--elp-danger);
 }
 
-@media (max-width: 1000px) {
-  .filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 760px) {
   .page-heading {
     flex-direction: column;
@@ -504,14 +508,6 @@ onMounted(() => {
   .filter-panel,
   .state-panel {
     padding: 16px;
-  }
-
-  .filter-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .filter-actions {
-    justify-content: flex-start;
   }
 }
 </style>

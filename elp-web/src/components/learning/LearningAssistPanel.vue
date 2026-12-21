@@ -6,7 +6,6 @@ import type { LearningAssistData, LearningAssistStatus } from '@/api/learning-as
 
 const props = defineProps<{
   courseId: string
-  variant?: 'light' | 'dark'
 }>()
 const emit = defineEmits<{ seek: [videoId: string, startSec: number] }>()
 const data = ref<LearningAssistData | null>(null)
@@ -61,331 +60,243 @@ onMounted(() => void load())
 </script>
 
 <template>
-  <section
-    class="assist-panel"
-    :class="{ 'assist-panel--dark': variant === 'dark' }"
-    aria-labelledby="assist-title"
-    aria-live="polite"
-  >
-    <div class="assist-heading">
-      <span class="assist-icon" aria-hidden="true">✦</span>
-      <div>
-        <h2 id="assist-title">AI 学习辅助</h2>
-        <p v-if="data" class="assist-status">{{ statusLabels[data.status] }}</p>
-      </div>
-    </div>
+  <!-- 设计稿 07 右栏“AI 学习”：子 Tab（课程摘要 / 预置问答）+ 内容块 + 提示；“AI 学习”标题由侧栏 Tab 提供 -->
+  <section class="assist-panel" aria-labelledby="assist-title" aria-live="polite">
+    <h2 id="assist-title" class="sr-only">AI 学习辅助</h2>
 
-    <div v-if="loading" class="assist-loading" role="status">
-      <span class="loading-orbit" aria-hidden="true"></span>
-      <p>正在加载学习辅助……</p>
-    </div>
-    <p v-else-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+    <div v-if="loading" class="ui-empty" role="status">正在加载学习辅助……</div>
+    <p v-else-if="errorMessage" class="ui-note err" role="alert">{{ errorMessage }}</p>
 
     <template v-else-if="data">
       <div v-if="data.status === 'READY'" class="assist-tabs" role="tablist" aria-label="学习辅助内容">
         <button
+          id="assist-tab-summary"
           type="button"
           role="tab"
+          aria-controls="assist-panel-summary"
           :aria-selected="activeTab === 'summary' ? 'true' : 'false'"
-          :class="{ active: activeTab === 'summary' }"
+          :class="{ on: activeTab === 'summary' }"
           @click="activeTab = 'summary'"
         >课程摘要</button>
         <button
+          id="assist-tab-questions"
           type="button"
           role="tab"
+          aria-controls="assist-panel-questions"
           :aria-selected="activeTab === 'questions' ? 'true' : 'false'"
-          :class="{ active: activeTab === 'questions' }"
+          :class="{ on: activeTab === 'questions' }"
           @click="activeTab = 'questions'"
         >预置问答</button>
       </div>
 
-      <div v-show="data.status === 'READY' && activeTab === 'summary'" class="assist-tab-panel" role="tabpanel">
-        <p class="summary">{{ data.summary }}</p>
+      <!-- 两个面板同时保留在文档中（v-show），未激活的仅隐藏 -->
+      <div v-show="data.status === 'READY'" class="assist-body">
+        <div
+          v-show="activeTab === 'summary'"
+          id="assist-panel-summary"
+          class="assist-block"
+          role="tabpanel"
+          aria-labelledby="assist-tab-summary"
+        >
+          <b>课程摘要</b>
+          <span class="summary">{{ data.summary }}</span>
+        </div>
+
+        <div
+          v-show="activeTab === 'questions'"
+          id="assist-panel-questions"
+          class="assist-block"
+          role="tabpanel"
+          aria-labelledby="assist-tab-questions"
+        >
+          <b>预置问答</b>
+          <details v-for="question in data.questions" :key="question.id" class="question">
+            <summary>{{ question.question }}</summary>
+            <div class="answer">
+              {{ question.answer }}
+              <div class="source">
+                来源：{{ question.source.title }}
+                <button
+                  v-if="question.source.startSec !== undefined"
+                  type="button"
+                  class="source-time"
+                  :aria-label="`跳到 ${question.source.title} 的 ${formatTime(question.source.startSec)}`"
+                  @click="emit('seek', question.source.videoId, question.source.startSec)"
+                >
+                  {{ formatTime(question.source.startSec) }}{{ question.source.endSec !== undefined ? `–${formatTime(question.source.endSec)}` : '' }}
+                </button>
+              </div>
+            </div>
+          </details>
+          <p v-if="data.questions.length === 0" class="assist-empty-copy">暂无预置问答。</p>
+        </div>
       </div>
 
-      <div v-show="data.status === 'READY' && activeTab === 'questions'" class="assist-tab-panel" role="tabpanel">
-        <details v-for="question in data.questions" :key="question.id" class="question">
-          <summary>
-            <span>{{ question.question }}</span>
-            <span class="question-arrow" aria-hidden="true">⌄</span>
-          </summary>
-          <p>{{ question.answer }}</p>
-          <p class="source">
-            来源：{{ question.source.title }}
-            <button
-              v-if="question.source.startSec !== undefined"
-              type="button"
-              class="source-time"
-              @click="emit('seek', question.source.videoId, question.source.startSec)"
-            >
-              {{ formatTime(question.source.startSec) }}{{ question.source.endSec !== undefined ? `–${formatTime(question.source.endSec)}` : '' }}
-            </button>
-          </p>
-        </details>
-        <p v-if="data.questions.length === 0" class="assist-empty-copy">暂无预置问答。</p>
-      </div>
-
-      <div v-if="data.status !== 'READY'" class="assist-state">
-        <svg class="assist-illustration" viewBox="0 0 96 84" fill="none" aria-hidden="true">
-          <path d="M20 31 48 18l28 13v34L48 78 20 65V31Z" fill="currentColor" opacity=".12" />
-          <path d="m20 31 28 13 28-13M48 44v34" stroke="currentColor" stroke-width="2" stroke-linejoin="round" opacity=".55" />
-          <path d="M34 26v-9c0-4 3-7 7-7h14c4 0 7 3 7 7v9" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45" />
-          <circle cx="39" cy="43" r="3" fill="currentColor" opacity=".65" />
-          <circle cx="57" cy="43" r="3" fill="currentColor" opacity=".65" />
-          <path d="M42 53c4 3 8 3 12 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55" />
-        </svg>
+      <div v-if="data.status !== 'READY'" class="assist-state" role="status">
         <p>{{ statusLabels[data.status] }}</p>
         <span>学习辅助失败不会影响视频播放与进度保存</span>
       </div>
 
-      <p v-if="data.disclaimer" class="disclaimer">{{ data.disclaimer }}</p>
+      <p v-if="data.disclaimer" class="assist-tip">{{ data.disclaimer }}</p>
     </template>
   </section>
 </template>
 
 <style scoped>
+/* 设计稿 07 / assets/ui.css：.subtabs、.qa、.ai-tip */
 .assist-panel {
-  --assist-text: #172033;
-  --assist-muted: #64748b;
-  --assist-border: #e5eaf2;
-  --assist-surface: #fff;
-  --assist-soft: #f8fafc;
-  display: grid;
-  gap: 13px;
-  color: var(--assist-text);
-}
-
-.assist-panel--dark {
-  --assist-text: #e2e8f0;
-  --assist-muted: #94a3b8;
-  --assist-border: rgb(148 163 184 / 14%);
-  --assist-surface: rgb(255 255 255 / 3%);
-  --assist-soft: rgb(255 255 255 / 4%);
-}
-
-.assist-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.assist-icon {
-  display: grid;
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid rgb(96 165 250 / 20%);
-  border-radius: 10px;
-  background: rgb(37 99 235 / 14%);
-  color: #60a5fa;
-  font-size: 16px;
-}
-
-.assist-heading h2 {
-  margin: 0;
-  font-size: 14px;
-}
-
-.assist-status {
-  margin: 3px 0 0;
-  color: var(--assist-muted);
-  font-size: 10px;
-}
-
-.assist-loading,
-.assist-state {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 28px 16px;
-  border: 1px dashed var(--assist-border);
-  border-radius: 12px;
-  background: var(--assist-soft);
-  color: var(--assist-muted);
-  text-align: center;
-}
-
-.assist-loading p,
-.assist-state p {
-  margin: 0;
-  color: var(--assist-text);
-  font-size: 12px;
-}
-
-.assist-state span {
-  font-size: 10px;
-  line-height: 1.6;
-}
-
-.loading-orbit {
-  width: 28px;
-  height: 28px;
-  border: 2px solid rgb(96 165 250 / 18%);
-  border-top-color: #60a5fa;
-  border-radius: 50%;
-  animation: assist-spin 0.9s linear infinite;
-}
-
-.assist-illustration {
-  width: 72px;
-  height: 64px;
-  color: #60a5fa;
+  min-width: 0;
 }
 
 .assist-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid var(--assist-border);
-  border-radius: 10px;
-  background: var(--assist-soft);
+  display: flex;
+  gap: 18px;
+  padding: 12px 16px 0;
 }
 
 .assist-tabs button {
-  height: 32px;
+  position: relative;
+  padding: 0 0 8px;
   border: 0;
-  border-radius: 7px;
   background: transparent;
-  color: var(--assist-muted);
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--elp-muted);
+  font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .assist-tabs button:hover {
-  color: var(--assist-text);
+  color: var(--elp-text);
 }
 
-.assist-tabs button.active {
-  background: rgb(37 99 235 / 16%);
-  color: #93c5fd;
-  box-shadow: 0 2px 8px rgb(2 6 23 / 8%);
+.assist-tabs button.on {
+  color: var(--elp-primary);
+  font-weight: 600;
 }
 
-.assist-tab-panel {
-  display: grid;
-  gap: 9px;
+.assist-tabs button.on::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--elp-primary);
+  content: '';
+}
+
+.assist-tabs button:focus-visible {
+  outline: 2px solid var(--elp-primary);
+  outline-offset: 2px;
+}
+
+.assist-block {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--elp-hairline-row);
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.assist-block > b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--elp-text);
+  font-weight: 500;
 }
 
 .summary,
-.question p,
-.source,
-.disclaimer,
+.answer,
 .assist-empty-copy {
   margin: 0;
   white-space: pre-wrap;
-}
-
-.summary {
-  padding: 13px;
-  border: 1px solid var(--assist-border);
-  border-radius: 11px;
-  background: var(--assist-surface);
-  color: var(--assist-text);
-  font-size: 12px;
-  line-height: 1.85;
+  overflow-wrap: anywhere;
 }
 
 .question {
-  overflow: hidden;
-  border: 1px solid var(--assist-border);
-  border-radius: 10px;
-  background: var(--assist-surface);
+  border-bottom: 1px solid var(--elp-hairline-row);
+}
+
+.question:last-of-type {
+  border-bottom: 0;
 }
 
 .question summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 11px 12px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.6;
+  padding: 10px 0;
+  color: var(--elp-text);
+  font-size: 13px;
   cursor: pointer;
-  list-style: none;
 }
 
-.question summary::-webkit-details-marker {
-  display: none;
+.question summary:focus-visible {
+  outline: 2px solid var(--elp-primary);
+  outline-offset: 2px;
 }
 
-.question-arrow {
-  flex: 0 0 auto;
-  color: var(--assist-muted);
-  transition: transform 0.18s ease;
+.answer {
+  padding: 0 0 12px;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
 }
 
-.question[open] .question-arrow {
-  transform: rotate(180deg);
-}
-
-.question p {
-  padding: 0 12px 10px;
-  font-size: 11px;
-  line-height: 1.8;
-}
-
-.question .source {
-  padding-top: 8px;
-  border-top: 1px solid var(--assist-border);
-  color: var(--assist-muted);
-  font-size: 10px;
+.source {
+  margin-top: 6px;
+  color: var(--elp-muted);
+  font-size: 12px;
 }
 
 .source-time {
-  margin-left: 8px;
-  padding: 2px 7px;
-  border: 1px solid rgb(96 165 250 / 28%);
-  border-radius: 999px;
-  background: rgb(37 99 235 / 10%);
-  color: #93c5fd;
-  font-size: 10px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--elp-primary);
+  font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .source-time:hover {
-  background: rgb(37 99 235 / 18%);
-  color: #bfdbfe;
+  color: var(--elp-primary-dark);
+  text-decoration: underline;
+}
+
+.source-time:focus-visible {
+  outline: 2px solid var(--elp-primary);
+  outline-offset: 2px;
 }
 
 .assist-empty-copy {
-  color: var(--assist-muted);
-  font-size: 11px;
+  padding: 4px 0 6px;
+  color: var(--elp-muted);
+  font-size: 13px;
 }
 
-.disclaimer {
-  padding-top: 10px;
-  border-top: 1px solid var(--assist-border);
-  color: var(--assist-muted);
-  font-size: 10px;
-  line-height: 1.6;
+.assist-state {
+  display: grid;
+  gap: 6px;
+  padding: 22px 16px;
+  text-align: center;
 }
 
-.error {
+.assist-state p {
   margin: 0;
-  padding: 10px 12px;
-  border: 1px solid rgb(248 113 113 / 24%);
-  border-radius: 9px;
-  background: rgb(239 68 68 / 8%);
-  color: #fca5a5;
-  font-size: 11px;
+  color: var(--elp-text);
+  font-size: 13px;
+}
+
+.assist-state span {
+  color: var(--elp-muted);
+  font-size: 12px;
   line-height: 1.6;
 }
 
-@keyframes assist-spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-orbit {
-    animation: none;
-  }
-
-  .question-arrow {
-    transition: none;
-  }
+.assist-tip {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--elp-hairline-row);
+  color: var(--elp-muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

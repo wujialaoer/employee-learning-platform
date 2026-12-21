@@ -60,10 +60,15 @@ x-app-environment: &app-environment
   WORKER_TEMP_DIR: ${WORKER_TEMP_DIR:-/tmp/elp-worker}
   MEDIA_JOB_LEASE_SECONDS: ${MEDIA_JOB_LEASE_SECONDS:-300}
   AI_ENABLED: ${AI_ENABLED:-false}
+  # 留空时按 AI_PROVIDER 预设解析地址与模型；显式填写会覆盖预设，切换服务方时请一并清空。
+  AI_PROVIDER: ${AI_PROVIDER:-glm}
   AI_BASE_URL: ${AI_BASE_URL:-}
   AI_API_KEY: ${AI_API_KEY:-}
-  AI_MODEL: ${AI_MODEL:-glm-5.3-flash}
+  AI_MODEL: ${AI_MODEL:-}
   AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-60}
+  # 实时问答服务方：inherit 跟随 AI_PROVIDER；指定其他服务方时密钥取 AI_QA_API_KEY。
+  AI_QA_PROVIDER: ${AI_QA_PROVIDER:-inherit}
+  AI_QA_API_KEY: ${AI_QA_API_KEY:-}
   ASR_ENABLED: ${ASR_ENABLED:-false}
   ASR_PROVIDER: ${ASR_PROVIDER:-remote}
   ASR_BASE_URL: ${ASR_BASE_URL:-}
@@ -93,7 +98,7 @@ services:
       - api
     healthcheck:
       # --no-check-certificate 对 http 探针无副作用，使同一条探针在 HTTPS 模式下也可用。
-      test: ["CMD", "wget", "-Y", "off", "--quiet", "--no-check-certificate", "--tries=1", "--spider", "${WEB_HEALTHCHECK_URL:-http://127.0.0.1/healthz}"]
+      test: [ "CMD", "wget", "-Y", "off", "--quiet", "--no-check-certificate", "--tries=1", "--spider", "${WEB_HEALTHCHECK_URL:-http://127.0.0.1/healthz}" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -106,7 +111,7 @@ services:
       target: api
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
-        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.13.10}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:latest}
     image: ${API_IMAGE:-elp-api:local}
     restart: unless-stopped
     environment: *app-environment
@@ -123,7 +128,7 @@ services:
       - migrate
     stop_grace_period: 30s
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS \"http://127.0.0.1:8000$${HEALTHCHECK_PATH}\" || exit 1"]
+      test: [ "CMD-SHELL", "curl -fsS \"http://127.0.0.1:8000$${HEALTHCHECK_PATH}\" || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -136,7 +141,7 @@ services:
       target: worker
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
-        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.13.10}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:latest}
     image: ${WORKER_IMAGE:-elp-worker:local}
     restart: unless-stopped
     environment: *app-environment
@@ -159,11 +164,11 @@ services:
       target: api
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
-        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.13.10}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:latest}
     image: ${API_IMAGE:-elp-api:local}
     restart: "no"
     environment: *app-environment
-    entrypoint: ["/usr/local/bin/migrate"]
+    entrypoint: [ "/usr/local/bin/migrate" ]
     depends_on:
       - mariadb
       - minio
@@ -202,7 +207,7 @@ services:
       # 宿主正式数据目录；同一目录不能同时被两个 MariaDB 实例写入。
       - "${MARIADB_DATA_DIR:-/Users/woo/container/mariadb}:/var/lib/mysql"
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MARIADB_ROOT_PASSWORD}\" mariadb-admin ping -h 127.0.0.1 -uroot --silent"]
+      test: [ "CMD-SHELL", "MYSQL_PWD=\"$${MARIADB_ROOT_PASSWORD}\" mariadb-admin ping -h 127.0.0.1 -uroot --silent" ]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -214,7 +219,7 @@ services:
     # /minio/health/live 健康检查路径和 MinIO 磁盘格式，可直接读取既有数据目录。
     # 镜像固定到发布标签而不是 latest：对象存储换版会直接影响磁盘格式与 S3 行为，
     # 升级必须改 SILO_IMAGE（并与 SILO_MC_IMAGE 同步）后显式重建，不能随上游漂移。
-    image: ${SILO_IMAGE:-docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z}
+    image: ${SILO_IMAGE:-docker.io/pgsty/silo:latest}
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -233,7 +238,7 @@ services:
       # 宿主正式对象存储目录；同一目录不能同时被两个存储实例写入。
       - "${MINIO_DATA_DIR:-/Users/woo/container/minio/data}:/data"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      test: [ "CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live" ]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -246,7 +251,7 @@ services:
       dockerfile: Dockerfile
       target: storage-init
       args:
-        MC_IMAGE: ${SILO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
+        MC_IMAGE: ${SILO_MC_IMAGE:-docker.io/pgsty/mc:latest}
     image: ${SILO_INIT_IMAGE:-elp-init:local}
     restart: "no"
     environment:

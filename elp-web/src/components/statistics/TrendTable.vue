@@ -24,33 +24,27 @@ defineProps<{
 <style scoped>
 .trend-table {
   display: grid;
-  gap: 14px;
+  gap: 0;
   min-width: 0;
-  padding: 20px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: var(--elp-radius, 16px);
-  background: var(--elp-surface, #fff);
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
 }
 
 .trend-table h2 {
   margin: 0;
-  color: var(--elp-navy, #101d3f);
-  font-size: 18px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--elp-hairline);
+  color: var(--elp-text);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .empty {
   padding: 24px 16px;
-  border: 1px dashed var(--elp-border, #e5eaf2);
-  border-radius: 11px;
-  color: var(--elp-muted, #64748b);
+  color: var(--elp-muted);
   font-size: 13px;
   text-align: center;
 }
 
 .trend-table :deep(.el-table) {
-  overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 11px;
+  border: 0;
 }
 </style>

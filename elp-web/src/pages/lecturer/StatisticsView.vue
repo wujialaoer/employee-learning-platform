@@ -138,7 +138,6 @@ onMounted(() => {
   <main class="page-stack statistics-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">教学统计</span>
         <h1>讲师统计</h1>
         <p class="muted">仅统计本人课程；数量口径与管理员工作台一致。</p>
       </div>
@@ -202,7 +201,7 @@ onMounted(() => {
     </div>
 
     <template v-else-if="overview">
-      <section class="overview-section" aria-labelledby="overview-title">
+      <section class="overview-section surface-panel" aria-labelledby="overview-title">
         <div class="panel-heading">
           <div>
             <h2 id="overview-title">学习概览</h2>
@@ -328,43 +327,52 @@ onMounted(() => {
 }
 
 .filter-toolbar {
-  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .toolbar-heading {
-  flex: 0 0 180px;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
 .toolbar-heading h2 {
   margin: 0;
-  color: var(--elp-navy);
-  font-size: 16px;
+  color: var(--elp-text);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .toolbar-heading p {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   color: var(--elp-muted);
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .filter-grid {
-  display: grid;
-  flex: 1 1 620px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 16px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
 }
 
 .filter-toolbar :deep(.el-form-item) {
   min-width: 0;
-  margin-bottom: 0;
+  margin: 0;
 }
 
 .filter-toolbar :deep(.el-input),
 .filter-toolbar :deep(.el-select) {
-  width: 100%;
+  width: 160px;
+}
+
+.filter-toolbar :deep(.el-input__wrapper),
+.filter-toolbar :deep(.el-select__wrapper) {
+  min-height: 32px;
 }
 
 .full-width {
@@ -382,81 +390,48 @@ onMounted(() => {
   margin: 16px 20px;
 }
 
-.skeleton-panel,
-.comment-summary-panel {
+.skeleton-panel {
   min-width: 0;
   padding: 22px;
+}
+
+.comment-summary-panel {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.comment-summary-panel p {
+  padding: 16px 20px;
 }
 
 .overview-section {
   min-width: 0;
+  overflow: hidden;
 }
 
 .overview-section .panel-heading {
-  margin-bottom: 16px;
+  margin: 0;
 }
 
 .overview-section :deep(.learning-overview) {
-  gap: 18px;
+  gap: 20px;
+  padding: 16px 20px;
 }
 
 .overview-section :deep(.metric-grid) {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.overview-section :deep(.metric-card) {
-  min-width: 0;
-  padding: 18px;
-  border-color: var(--elp-border);
-  border-radius: 14px;
-  background: var(--elp-surface);
-  box-shadow: var(--elp-shadow-soft);
-}
-
-.overview-section :deep(.metric-label),
-.overview-section :deep(.metric-hint) {
-  color: var(--elp-muted);
-}
-
-.overview-section :deep(.metric-value) {
-  color: var(--elp-navy);
-}
-
-.overview-section :deep(.distribution) {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--elp-border);
-  border-radius: 12px;
-  background: var(--elp-border);
-}
-
-.overview-section :deep(.distribution > span) {
-  display: flex;
-  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
-  padding: 14px 16px;
-  background: var(--elp-surface);
-  color: var(--elp-muted);
-  font-size: 13px;
-}
-
-.overview-section :deep(.distribution strong) {
-  margin: 0;
-  color: var(--elp-primary-dark);
-  font-size: 22px;
 }
 
 .trend-panel {
   min-width: 0;
-  padding: 22px;
+  padding: 0;
+  overflow: hidden;
 }
 
 .trend-panel :deep(.trend-table) {
   min-width: 0;
+  gap: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -465,9 +440,17 @@ onMounted(() => {
 }
 
 .trend-panel :deep(.trend-table h2) {
-  margin: 0 0 16px;
-  color: var(--elp-navy);
-  font-size: 18px;
+  margin: 0;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--elp-hairline);
+  color: var(--elp-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.trend-panel :deep(.trend-table .el-table) {
+  border: 0;
+  border-radius: 0;
 }
 
 .trend-panel :deep(.trend-table .empty) {
@@ -490,61 +473,6 @@ onMounted(() => {
   overflow: hidden;
 }
 
-.quiz-panel :deep(.quiz-statistics) {
-  gap: 18px;
-  padding: 22px;
-  border: 0;
-  border-radius: 0;
-  background: var(--elp-surface);
-}
-
-.quiz-panel :deep(.heading h2),
-.quiz-panel :deep(.table-heading h3),
-.quiz-panel :deep(.distribution h3) {
-  color: var(--elp-navy);
-}
-
-.quiz-panel :deep(.muted),
-.quiz-panel :deep(.status) {
-  color: var(--elp-muted);
-}
-
-.quiz-panel :deep(.error) {
-  color: var(--elp-danger);
-}
-
-.quiz-panel :deep(.filters),
-.quiz-panel :deep(.distribution),
-.quiz-panel :deep(.learners) {
-  border-color: var(--elp-border);
-  border-radius: 14px;
-  background: var(--elp-surface-soft);
-}
-
-.quiz-panel :deep(.filter-grid input),
-.quiz-panel :deep(.filter-grid select) {
-  min-width: 0;
-  border-color: var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface);
-  color: var(--elp-text);
-}
-
-.quiz-panel :deep(.metric-card) {
-  border-color: var(--elp-border);
-  border-radius: 14px;
-  background: var(--elp-surface-soft);
-}
-
-.quiz-panel :deep(.metric-label),
-.quiz-panel :deep(.metric-hint) {
-  color: var(--elp-muted);
-}
-
-.quiz-panel :deep(.metric-value) {
-  color: var(--elp-navy);
-}
-
 .table-empty {
   border: 0;
   border-radius: 0;
@@ -552,30 +480,14 @@ onMounted(() => {
 }
 
 @media (max-width: 1180px) {
-  .toolbar-heading,
-  .filter-grid {
-    flex-basis: 100%;
-  }
-
-  .filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .overview-section :deep(.metric-grid) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 820px) {
-  .overview-section :deep(.distribution) {
-    grid-template-columns: 1fr;
-  }
-
-  .trend-panel,
-  .skeleton-panel,
-  .comment-summary-panel,
-  .quiz-panel :deep(.quiz-statistics) {
-    padding: 18px;
+  .overview-section :deep(.metric-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -589,12 +501,10 @@ onMounted(() => {
     width: 100%;
   }
 
-  .filter-toolbar {
-    align-items: stretch;
-    flex-direction: column;
+  .filter-actions {
+    justify-content: flex-start;
   }
 
-  .filter-grid,
   .overview-section :deep(.metric-grid) {
     grid-template-columns: 1fr;
   }

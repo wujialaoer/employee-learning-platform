@@ -39,7 +39,7 @@ function submit(): void {
   <form class="rating-form" @submit.prevent="submit">
     <fieldset>
       <legend>我的评分</legend>
-      <div class="star-options">
+      <div class="star-options stars">
         <label
           v-for="score in 10"
           :key="score"
@@ -54,7 +54,7 @@ function submit(): void {
             :disabled="disabled || submitting"
             :aria-label="`${score} 分`"
           />
-          <span aria-hidden="true">★</span>
+          <span aria-hidden="true">{{ score }}</span>
         </label>
       </div>
     </fieldset>
@@ -83,26 +83,32 @@ legend {
 }
 
 .star-options {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
 .score-option {
   position: relative;
-  display: grid;
-  width: 28px;
-  height: 32px;
-  place-items: center;
-  border-radius: 6px;
-  color: #cbd5e1;
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--elp-border-control);
+  border-radius: var(--elp-radius-sm);
+  background: #fff;
+  color: var(--elp-muted);
   cursor: pointer;
-  font-size: 24px;
+  font-size: 12px;
   line-height: 1;
 }
 
 .score-option.filled {
-  color: #f59e0b;
+  border-color: var(--elp-primary);
+  background: var(--elp-primary-soft);
+  color: var(--elp-primary);
+  font-weight: 600;
 }
 
 .score-option input {
@@ -154,7 +160,7 @@ legend {
 @media (max-width: 420px) {
   .score-option {
     width: 24px;
-    font-size: 21px;
+    font-size: 12px;
   }
 }
 </style>

@@ -1,12 +1,13 @@
 # 项目进度管理
 
-> 基线日期：2026-11-27  
-> 当前阶段：P0/P1 候选验收与 CR-12 评分/评论区拆分复核
+> 工程基线日期：2026-11-27；毕业设计任务基线：2026-12-10（任务书 1210）
+> 当前阶段：任务书 1210 核心验收对齐与论文/答辩准备
 > 任务定义见 [TASKS.md](TASKS.md)，工程与安全约定见 [AGENTS.md](../AGENTS.md)。  
 > 本文件是任务状态、证据、风险、阻塞、决策和周期记录的唯一来源。
 
 ## 1. 当前概况
 
+- 毕业设计任务书已更新为 `docs/吴振禾毕业论文（设计）任务书1210.doc`：核心验收为 6 项目标，AI 问答、学习辅助（ASR/摘要/预置问答）、选做测验、用户管理与统计明细为工程扩展，不计入核心验收；任务映射、成果形式与学校进程见 `docs/TASKS.md` §2。
 - 需求、页面、API、数据库和部署设计已形成文档。
 - 数据库 SQL、初始化数据、约束/冒烟脚本和部署骨架已存在；已在 MariaDB 13.0.2 独立空库完成两遍安装、冒烟、约束和恢复完整性测试，确认 26 表、248 个基础表字段、52 个命名触发器、6 个视图；恢复检查可正确拒绝非 UTC 服务器和孤儿外键行。课程结构冻结遗漏已修复，Alembic head 为 `0006_rating_ten_and_self_reply`；CR-12 全新安装、旧评价数据迁移、CR-13 十分制评分迁移和全新 Alembic 三条路径均通过复验。
 - 运行基线已切换为 MariaDB 13.0.2、Python 3.14、Node.js 26 LTS；本地开发可复用实测为 13.0.2 的 `mariadb:latest`，生产与最终验收固定 `mariadb:13.0.2`。Compose、Dockerfile、环境变量示例、Python 3.14 哈希锁文件、Word 技术方案 V2.7 与 16 周实施手册 V1.1 已同步。仓库现有两份 Word：完整技术方案与 16 周实施手册；数据库设计仍以 Markdown 为唯一基线，没有对应 DOCX。
@@ -14,7 +15,7 @@
 - `elp-web/` 已建立 Node.js 26 + Vue 3/TypeScript/Vite 工程：Router/Pinia/Element Plus/Axios、内存会话、P0 业务页面与 Vitest；P1 实时 AI 抽屉、用户管理和学员明细已实现，测验前后端已接入共享路由。
 - web/api/worker 镜像已构建，使用正式数据目录和可见配置覆盖的完整 Compose 链路已验证：web/API/MariaDB/MinIO 健康、Worker 运行、迁移幂等、Bucket 私有、CORS 与生命周期通过；MariaDB 与 MinIO 正式目录分别为 `/Users/woo/container/mariadb`、`/Users/woo/container/minio/data`，同一目录不得被两个实例同时写入。MinIO 初始化已移除不受支持的中断上传生命周期规则，未完成上传由 Worker 清理；默认 Compose 的项目配置文件 bind mount 仍受 R-10 限制。
 - 三篇参考文献 PDF 已归档于 `preparation/参考文献/`；16 周实施手册已定制为 V1.1，开题报告框架与文献综述仍按 GRAD-01 完善，PR-01 保持闭环。
-- PR-00～PR-09 已完成；W1～W15 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收。2026-12-01～12-03 完成 CR-14 十项交互修复、CR-15 全局审查修复、对象存储 Silo 切换、部署入口重构、strict-audit 修复轮（D-065）与部署修正（D-066）；2026-12-05 完成第二轮严格审查与修复（CR-16 / D-068）：后端 534 项（2 项跳过）与 2 项真实服务集成测试、前端 32 文件 366 项、Ruff/mypy/type-check/build 通过；接口矩阵已在临时栈按 66 路径 / 81 唯一操作重跑通过（85 例，84 通过/1 跳过），真实五角色业务闭环 14/14（未配置外部 AI），28 条路由矩阵结论沿用 CR-14 候选。认证态原生浏览器、Edge、读屏、200% 缩放仍待用户补证，不声明 P0/P1 冻结。
+- PR-00～PR-09 已完成；W1～W15 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收。2026-12-01～12-03 完成 CR-14 十项交互修复、CR-15 全局审查修复、对象存储 Silo 切换、部署入口重构、strict-audit 修复轮（D-065）与部署修正（D-066）；2026-12-05 完成第二轮严格审查与修复（CR-16 / D-068）：后端 534 项（2 项跳过）与 2 项真实服务集成测试、前端 32 文件 367 项、Ruff/mypy/type-check/build 通过；接口矩阵已在临时栈按 66 路径 / 81 唯一操作重跑通过（85 例，84 通过/1 跳过），真实五角色业务闭环 14/14（未配置外部 AI），28 条路由矩阵结论沿用 CR-14 候选。认证态原生浏览器、Edge、读屏、200% 缩放仍待用户补证，不声明 P0/P1 冻结。
 
 ## 2. 状态定义与更新规则
 
@@ -37,7 +38,8 @@
 
 ## 3. 任务状态总表
 
-基线汇总：51 个任务，其中 `DONE=19`、`DOING=19`、`BLOCKED=0`、`TODO=2`、`REVIEW=10`、`DEFERRED=0`。
+基线汇总：54 个任务，其中 `DONE=19`、`DOING=19`、`BLOCKED=0`、`TODO=3`、`REVIEW=13`、`DEFERRED=0`。
+表中 P1-01～P1-07 与 CR-11 的 AI/学习辅助/测验/用户管理/统计明细内容为工程扩展，状态仅用于工程管理与演示，不计入任务书 1210 核心验收。
 
 | ID | 状态 | 最近更新 | 证据或下一步 |
 |---|---|---|---|
@@ -72,14 +74,14 @@
 | P0-19 | `DOING` | 2026-11-28 | W11/P0-19A 与 W12/P0-19B 已实现：讲师/管理员统计、筛选排序分页、趋势/排行/对比、学员明细抽屉、权限与空态/失败；6 项组件测试和路由守卫通过；认证态浏览器验收待补，证据见 §10.18～§10.19 |
 | P0-20 | `DOING` | 2026-11-30 | W1/P0-20C 与 W12/P0-20A 完成：独立 MariaDB 13.0.2/MinIO 上五账号建课、上传、元数据/封面、审核、Range、进度、独立评分/无限评论/多条回复/处置、统计和异常恢复均通过；20B 认证态浏览器验收待补，证据见 `docs/evidence/business-e2e-20261130.md` |
 | P0-21 | `DOING` | 2026-11-28 | W14 自动化回归已执行：后端安全/媒体子集 194 项、前端安全/纯文本 153 项、仓库密钥模式 0 命中；Chrome/Edge、读屏、缩放与性能人工检查未完成，证据见 §10.20 |
-| P0-22 | `DOING` | 2026-11-28 | W15 独立命名卷两次启动、迁移幂等、26/250/52/6、01/02/03、MinIO 私有/CORS、Nginx Range/If-Range/封面缓存、持久化与清理通过；W16 候选报告已整理，浏览器验收阻塞，未冻结/提交，证据见 §10.20 |
+| P0-22 | `DOING` | 2026-11-28 | W15 独立命名卷两次启动、迁移幂等、26/248/52/6、01/02/03、MinIO 私有/CORS、Nginx Range/If-Range/封面缓存、持久化与清理通过；W16 候选报告已整理，浏览器验收阻塞，未冻结/提交，证据见 §10.20 |
 | P1-01 | `DONE` | 2026-11-30 | 实时问答后端接入共享路由；课程隔离、服务端引用映射、敏感阻断、预置降级、503/429、脱敏日志和空引用拒绝共 12 项真实 MariaDB 测试通过；GLM-5.3-Flash 真实问答、6 条引用与敏感课程 403 已验证 |
 | P1-02 | `REVIEW` | 2026-11-30 | 学习页 AI 抽屉、纯文本引用、免责声明、错误与迟到响应隔离已实现；15 项专项测试、type-check/build 通过；真实 Web 容器验证浮动入口/展开/关闭，GLM 真实回答与敏感阻断通过；认证态视觉验收待补 |
 | P1-03 | `DONE` | 2026-11-28 | 测验配置/题目/开始/保存/交卷/结果/统计接入共享路由；快照、幂等、乐观锁、角色范围、学员答案白名单和并发测试 9 项通过；Ruff/mypy 通过 |
-| P1-04 | `REVIEW` | 2026-11-30 | 测验中心、答题/结果、课程入口、讲师配置和独立统计前端已实现并注册路由；前端 368 项、type-check/build 通过；真实五角色测验创建/恢复/交卷/统计与 84 例接口矩阵通过；认证态视觉验收待补 |
+| P1-04 | `REVIEW` | 2026-11-30 | 测验中心、答题/结果、课程入口、讲师配置和独立统计前端已实现并注册路由；前端 32 文件 366 项、type-check/build 通过；真实五角色测验创建/恢复/交卷/统计与 84 例接口矩阵通过；认证态视觉验收待补 |
 | P1-05 | `DONE` | 2026-11-28 | 用户/角色/启停/重置密码/操作日志后端完成；最后管理员并发保护、自停用保护、旧会话撤销和脱敏日志 17 项专项及 80 项认证/资料回归通过 |
 | P1-06 | `REVIEW` | 2026-11-30 | 用户管理列表、创建、详情、多角色、启停、重置和只读日志已实现；45 项用户管理/路由测试、type-check/build 通过；真实管理员用户新增/角色/启停/重置/日志/会话撤销闭环通过；认证态视觉验收待补 |
-| P1-07 | `REVIEW` | 2026-11-30 | 单学员跨课程明细后端 3 项、前端 3 项通过；日期/课程/分类/状态筛选与空列表语义已同步；后端 525 项、前端 368 项回归通过；真实讲师/管理员单课程与学员明细对账通过；人工验收待补 |
+| P1-07 | `REVIEW` | 2026-11-30 | 单学员跨课程明细后端 3 项、前端 3 项通过；日期/课程/分类/状态筛选与空列表语义已同步；后端 541 项（2 项按设计跳过）、前端 32 文件 366 项回归通过；真实讲师/管理员单课程与学员明细对账通过；人工验收待补 |
 | UI-01 | `REVIEW` | 2026-11-29 | 全局视觉/页头页尾/头像菜单、强制登录守卫、登录页、课程中心/我的学习/工作台、个人中心、课程详情/播放页/AI 侧栏已完成；type-check、32 文件 310 项 Vitest、build、diff-check 通过；浏览器模拟认证完成关键流程与 525px 无溢出检查，控制台 0 错误；认证态截图因 Native viewport 隐藏未采集，待用户启动真实服务审核 |
 | UI-02 | `REVIEW` | 2026-11-29 | 讲师/管理员/测验/改密/状态页及课程预览、上传、统计、抽屉、测验配置等共享组件已完成统一适配；type-check、32 文件 310 项 Vitest、build、diff-check 通过；Native Browser surface 未打开，本轮认证态浏览器抽查无法执行，待用户启动真实服务审核 |
 | UI-03 | `REVIEW` | 2026-11-30 | 按确认方案完成“上中下布局”全面改造：顶部品牌/角色导航/搜索/待办/用户、次级面包屑、中部内容、底部页脚；学员/讲师/管理员全部现有页面完成适配，无左侧栏、无无效按钮；前端 33 文件 368 项、type-check/build 通过，真实 Web 容器 23 个角色页面 DOM 回归与 1440×900 截图通过；证据见 `docs/evidence/ui-refactor-20261130.md` |
@@ -93,7 +95,8 @@
 | CR-10 | `REVIEW` | 2026-11-30 | 十轮分域审查完成，按根因归并 40 项发现（17 High/18 Medium/5 Low）并全部修复；CR-10 完成时为后端 505 项、前端 366 项、80 例接口矩阵（79 通过/1 跳过）、30/30 路由矩阵、14 项真实闭环，当前候选经 CR-11/CR-12/CR-13 复验为后端 525 项、前端 368 项、84/84 接口矩阵、15/15 真实闭环；Word V2.7 回读一致；报告见 `docs/evidence/code-review-10-rounds.md`。认证态原生浏览器、Edge、读屏和 200% 缩放待补 |
 | GRAD-01 | `DOING` | 2026-11-27 | 三篇 PDF 已归档；文献综述、开题报告和进度计划仍需整理 |
 | GRAD-02 | `TODO` | 2026-11-27 | 等待 GRAD-01；最终稿依赖 P0-22 |
-| GRAD-03 | `TODO` | 2026-11-27 | 等待 GRAD-02；如演示 P1，还需等待 P1-07 |
+| GRAD-03 | `TODO` | 2026-11-27 | 等待 GRAD-02；核心演示不依赖 P1，扩展仅作可选展示 |
+| GRAD-04 | `TODO` | 2026-12-15 | 任务书 1210 五类成果汇编与提交：论文定稿、源码与 SQL、API 文档、部署文档、核心测试用例与报告；依赖 P0-22 与 GRAD-02，2027-03-25 前完成 |
 
 ## 4. 既有资产与验证状态
 
@@ -109,9 +112,9 @@
 | 参考文献 | 已确认基线 | `preparation/参考文献/` 下 3 篇 PDF；`preparation/毕设16周完整实施手册.docx` V1.1 | 开题报告框架与文献综述 |
 | 16 周实施手册 | 已定制并回读校验 | `preparation/毕设16周完整实施手册.docx`；revision 19、516 块、check_document 0 项 | 学校具体日程映射与视觉分页 |
 | 后端实现 | P0/P1 候选已实现 | `elp-api/`：认证、课程媒体、审核、学习进度、1～10 分一次性评分、无限评论/开放回复、统计、实时 AI、测验、用户管理与学员明细均已接入共享路由；CR-16（D-068）修复后回归 534 passed/2 skipped，另有 2 项真实服务集成测试通过 | 人工浏览器与无障碍验收 |
-| 前端实现 | P0/P1 候选已实现 | `elp-web/`：上中下布局、十分制评分、评论清空/自回复、播放页 AI 非遮罩面板、P0 全部业务页面、AI 抽屉、测验、用户管理和学员明细均已实现并注册路由；strict-audit（D-065）修复后 32 文件 366 项 Vitest、类型检查与构建通过 | 人工浏览器与无障碍验收 |
+| 前端实现 | P0/P1 候选已实现 | `elp-web/`：上中下布局、十分制评分、评论清空/自回复、播放页 AI 非遮罩面板、P0 全部业务页面、AI 抽屉、测验、用户管理和学员明细均已实现并注册路由；strict-audit（D-065）修复后 32 文件 367 项 Vitest、类型检查与构建通过 | 人工浏览器与无障碍验收 |
 | 演示业务数据 | 本地已完成 | `preparation/database/demo/seed_demo.py`；`elp` 库含五账号、多状态/敏感课程、学习进度、独立评分、无限评论、多条回复与处置记录 | 真实视频与接近生产的数据后续按用户任务导入 |
-| 自动化质量体系 | 当前候选回归通过 | `elp-api/tests/`、`elp-web/tests/unit/`、`preparation/scripts/e2e/`；后端 534/2 与集成 2/2、前端 366、28/28 路由矩阵、14/14 真实闭环、接口矩阵 85 例覆盖 81 个唯一操作（84 通过/1 跳过）；后端统一入口 `preparation/scripts/test/backend_tests.sh` | 人工浏览器、Edge、读屏与 200% 缩放 |
+| 自动化质量体系 | 当前候选回归通过 | `elp-api/tests/`、`elp-web/tests/unit/`、`preparation/scripts/e2e/`；后端 534/2 与集成 2/2、前端 367、28/28 路由矩阵、14/14 真实闭环、接口矩阵 85 例覆盖 81 个唯一操作（84 通过/1 跳过）；后端统一入口 `preparation/scripts/test/backend_tests.sh` | 人工浏览器、Edge、读屏与 200% 缩放 |
 
 ## 5. 里程碑跟踪
 
@@ -122,19 +125,31 @@
 | M2 认证与权限 | `DOING` | P0-03 | 自动化实现与真实 API 回归通过；刷新改密/401 守卫已修复，认证态浏览器待补 |
 | M3 课程发布 | `DOING` | P0-10 | 课程、媒体、审核与管理工作台已实现并联调；人工浏览器待补 |
 | M4 学习闭环 | `DOING` | P0-15 | 会话、Range、进度、评价与统计已实现；ASR/敏感竞态/配额修复收尾 |
-| M5 P0 验收 | `DOING` | P0-22 | 自动化部署验收通过；7 项复查问题修复中，未冻结 |
-| M6 P1 验收 | `DOING` | P1-07 | 实时 AI、用户管理已完成，测验前端收尾；全量终验待执行 |
-| M7 毕设交付 | `TODO` | GRAD-03 | 未开始 |
+| M5 核心验收 | `DOING` | P0-22 | 任务书 1210 的 6 项核心目标待整理证据并冻结；工程扩展单独记录 |
+| M6 工程扩展验收 | `DOING` | P1-07 | 实时 AI、用户管理已完成，测验前端收尾；全量终验待执行；不计入核心验收 |
+| M7 毕设交付 | `TODO` | GRAD-03, GRAD-04 | 论文、答辩材料与五类成果未完成 |
+
+### 5.1 学校节点（任务书 1210）
+
+| 里程碑 | 状态 | 目标 | 目标日期 |
+|---|---|---|---|
+| S1 开题 | `DOING` | GRAD-01 | 2026-12-31 |
+| S2 中期检查 | `TODO` | GRAD-02 阶段稿 | 2027-02-15 |
+| S3 论文初稿 | `TODO` | GRAD-02 | 2027-02-28 |
+| S4 论文修改稿 | `TODO` | GRAD-02 | 2027-03-10 |
+| S5 论文定稿 | `TODO` | GRAD-02 | 2027-03-20 |
+| S6 验收材料 | `TODO` | GRAD-04 | 2027-03-25 |
+| S7 答辩 | `TODO` | GRAD-03 | 2027-04-15 前 |
 
 ## 6. 当前优先级与下一步
 
 建议按以下顺序推进：
 
-1. **CR-10/CR-11/CR-12/CR-13 报告复核**：十轮审查、40 项发现修复、UI-03 上中下改造、本地 ASR/GLM 集成、评分/评论区拆分、播放页交互修复、15 项真实闭环和 84/84 接口矩阵均已完成，等待用户复核 `docs/evidence/code-review-10-rounds.md`、`docs/evidence/cr11-final-report.md`、`docs/evidence/cr12-final-report.md` 与 `docs/evidence/cr13-final-report.md`。
-2. **UI-01/UI-02/UI-03 人工浏览器验收**：启动真实服务后补认证态页面、1280～1440、Edge、键盘、读屏和 200% 缩放检查；未完成前保持 `REVIEW`。
-3. **AI 密钥轮换**：密钥曾意外出现在工具输出，已停止传播；正式演示或提交前由用户轮换，仓库与报告不记录密钥值。
-4. **P0/P1 最终冻结**：人工浏览器和无障碍证据补齐后，再评估 P0-22/P1-07 终验、提交、打标签与冻结；当前不提交、不推送。
-5. **GRAD-01**：整理三篇 PDF 的文献综述、开题报告和进度计划；16 周手册已完成定制，继续补齐开题框架与文献内容。
+1. **任务书 1210 核心验收对齐**：按 `docs/TASKS.md` §2.1 整理 6 项核心目标的证据，区分核心闭环与工程扩展；评价口径差异按 D-072 在论文与答辩中说明。
+2. **GRAD-01 与 GRAD-02**：2026-12-31 前完成开题；按学校节点推进中期材料、论文初稿、修改稿与定稿，论文结构以任务书 1210 为准。
+3. **CR-10/CR-11/CR-12/CR-13 报告复核与人工浏览器验收**：复核 `docs/evidence/` 下审查与闭环报告；启动真实服务后补认证态页面、1280～1440、Edge、键盘、读屏和 200% 缩放检查；未完成前保持 `REVIEW`。
+4. **AI 密钥轮换**：密钥曾意外出现在工具输出，已停止传播；正式演示或提交前由用户轮换，仓库与报告不记录密钥值。
+5. **核心冻结与成果提交**：核心目标证据齐全后评估 P0-22 核心冻结；工程扩展 P1 不阻塞核心验收；2027-03-25 前按 GRAD-04 整理五类成果。当前不提交、不推送。
 
 ## 7. 风险登记
 
@@ -160,6 +175,9 @@
 | R-18 | 低 | API 限流与 CSRF 重放状态仍为单进程内存实现 | 多进程部署可能绕过限流或产生状态不一致 | 配置层强制 `API_WORKERS=1`；改为共享存储前不启用多进程 | P0-01, P0-21, CR-10 |
 | R-19 | 低 | Starlette `TestClient` 与 `httpx` 的组合已被上游标记弃用（提示改用 `httpx2`） | 依赖升级后现有接口测试可能无法收集或运行 | 目前每段 pytest 仅 1 条警告、不影响结果；升级 FastAPI/Starlette 时一并迁移测试客户端 | CR-16, P0-21 |
 | R-20 | 低 | 若在 web 容器之前再加一层反向代理，API 读到的 `X-Real-IP` 是代理地址 | 登录与改密的 IP 维度限流被合并为单一 IP，少数失败尝试即可影响全部用户 | 当前拓扑由 web 容器直接终结 TLS，不受影响；增加前置代理时须让其透传真实 IP 并重新评估限流维度 | CR-16, P0-01 |
+| R-21 | 中 | 任务书 1210 核心范围与现有已实现扩展范围不一致 | 若把 AI/测验/用户管理误当作核心验收，会稀释论文主线并延误答辩 | 按 TASKS §2.1 只对 6 项核心目标验收；扩展能力保留为演示可选，不阻塞核心冻结；评价口径差异按 D-072 说明 | P0-22, P1-07, GRAD-02, GRAD-03 |
+| R-22 | 中 | 工程实现已领先，但开题、论文与答辩材料尚未完成 | 学校进程节点延误，影响按期答辩 | 按 TASKS §2.4 与 PROGRESS §5.1 推进 GRAD-01/GRAD-02，优先保证开题、初稿和定稿日期 | GRAD-01, GRAD-02, GRAD-03, GRAD-04 |
+| R-23 | 低 | `preparation/毕设16周完整实施手册.docx` 与 Word 技术方案仍按旧周次和 P0/P1 全量口径描述，未同步任务书 1210 | 开题、中期材料引用旧手册时可能与新任务书范围或日期不一致 | 以任务书 1210 与 `TASKS.md` §2 为准；手册与技术方案在 GRAD-01/GRAD-02 阶段按需重制或标注历史参考 | GRAD-01, GRAD-02 |
 
 ## 8. 待确认事项
 
@@ -167,7 +185,7 @@
 |---|---|---|---|---|
 | Q-01 | 开题报告框架与 16 周实施手册 | 16 周实施手册已定制入库；开题报告框架仍待完善 | 无；继续完成文献综述、开题框架和进度计划同步 | GRAD-01 |
 | Q-02 | P0 ASR/摘要与 P1 实时 AI 服务 | 本地 ASR 支持 remote 与 Apple Silicon local（ModelScope + MLX Whisper）；GLM-5.3-Flash 已配置并完成真实调用 | 仅需确认后续 Linux/GPU 是否接入 faster-whisper/whisper.cpp；当前演示以 Apple Silicon 宿主 Worker + 远程 GLM 为验收基线 | P0-08, P1-01, P1-02 |
-| Q-03 | 论文与答辩日期 | 未在仓库中定义 | 具体截止日期、演示时长、是否需要 P1 纳入答辩 | GRAD-01, GRAD-02, GRAD-03 |
+| Q-03 | 论文与答辩日期 | 已按任务书 1210 确定：开题 2026-12-31、中期检查 2027-02-15、初稿 2027-02-28、修改稿 2027-03-10、定稿 2027-03-20、验收材料 2027-03-25、答辩 2027-04-15 前 | 无；答辩以核心闭环为主，P1 仅作扩展展示；演示时长按学校通知 | GRAD-01, GRAD-02, GRAD-03, GRAD-04 |
 | Q-04 | 生产部署 | 首版只要求演示环境可运行；备份脚本不加密，rootless Podman 低端口需额外配置 | 是否有真实域名、服务器和 HTTPS 证书；是否启用备份加密与密钥保管；rootless Podman 是否允许绑定 80/443 或使用可信高端口代理；生产 Nginx 必须替换 `server_name _` 与 `$host` 跳转为真实域名 | PR-06, P0-21 |
 | Q-05 | 数据库设计 Word 版本 | 仓库只有 Markdown 基线，不虚构 DOCX | 论文/答辩是否需要额外导出数据库设计 Word；如需，再按 Markdown 生成并同步 | PR-00, GRAD-02 |
 | Q-06 | 学习历史冻结的数据库覆盖 | 已确认：任一 `learning_sessions`/`course_learning_records`/`video_progress` 行冻结结构，`NOT_STARTED` 也计入 | 无；canonical SQL、Alembic 0002 与约束测试已复验 | PR-03, P0-04, P0-06, P0-14 |
@@ -175,6 +193,8 @@
 | Q-08 | 强制改密期间 CSRF 白名单 | 已确认允许公开 `GET /auth/csrf` | 无；API、AGENTS、前端规划与 Word 已同步，认证实现时补测试 | P0-01, P0-02 |
 | Q-09 | 幂等键边界 | 已确认以 API §2.5 清单为准 | 无；前端规划已移除清单外必填要求，接口实现时按清单测试 | P0-04, P1-03, P1-04 |
 | Q-10 | AGENTS 当前基线表述 | 已授权并修正为“前后端脚手架已完成、业务接口与页面尚未实现” | 无；后续随真实业务进度更新 | GRAD-01 |
+| Q-11 | 任务书「隐藏评价仅管理端可见，恢复后重新进入公开列表并计入平均评分」与评分/评论分离实现冲突 | 已裁决：保持现实现，隐藏/恢复只作用于评论，评分聚合独立计算 | 无；按 D-072 在论文与答辩中说明差异 | P0-16, P0-17, GRAD-02 |
+| Q-12 | 16 周实施手册与 Word 技术方案是否按任务书 1210 重制 | 暂以任务书 1210 与 `TASKS.md` §2 为准，旧手册/技术方案保留为历史工程参考 | 是否需要在开题或中期前重制手册日期与范围；如需要，再同步 Word 与相关章节 | GRAD-01, GRAD-02 |
 
 ## 9. 决策记录
 
@@ -248,8 +268,18 @@
 
 | 2026-12-03 | D-066 | 修正部署重构遗留的镜像解析缺陷：`migrate` 服务补回 `build`（`target: api`）声明。此前只有 `image: elp-api:local` 而无 build 块，podman-compose 对无构建块的服务按远程镜像解析非限定名称，走 `unqualified-search-registries` 去 `docker.io/library/elp-api` 拉取，本机标签不参与匹配，注册表返回 HTML 错误页即报 `invalid character '<' looking for beginning of value`。同时开发期为 `mariadb` 发布宿主回环端口 `MARIADB_HOST_BIND:MARIADB_HOST_PORT→3306`（默认 `127.0.0.1:3306`），供容器外脚本与原生 Worker 直连；生产部署取消该发布或仅保持回环绑定，数据库端口不得暴露公网 | 用户实测 `podman-compose up -d --build` 在 migrate 处报拉取错误，并要求“现在绑定 3306，等部署的时候再改配置”；本机 `elp-api:local` 实际标签为 `localhost/elp-api:local`，宿主 3306 无监听、独立 `mariadb` 容器已不存在，不存在双实例写同一目录的冲突 | `podman-compose.yml`（migrate.build、mariadb.ports）、`.env.example`、README/AGENTS 部署口径、`docs/PROGRESS.md` |
 
+| 2026-12-05 | D-068 | 补齐上一轮遗漏的审查项并接入 DeepSeek：① 新增只读比对脚本 `preparation/scripts/test/models_vs_sql.py`，逐列比对 SQLAlchemy 模型与 canonical SQL（26 表/248 字段 对 模型 22 表/209 字段），修复 2 处真差异——`course_comment_moderation_records.request_id` 由 `CHAR(64)` 改 `VARCHAR(64)`、`course_ratings.rating` 由 `Integer` 改 `TINYINT UNSIGNED`（`with_variant`）；其余归为既有约定：4 张原生 SQL 表（`ai_question_logs`/`idempotency_keys`/`learning_assist_contents`/`operation_logs`）、4 个 `GENERATED ALWAYS` 生成列、ENUM→String、CHAR→VARCHAR、UNSIGNED 由数据库列约束，复跑差异 0 项、约定 109 项；② OpenAPI 声明 `SessionCookie`（apiKey/cookie/`elp_session`），只对依赖 `get_current_session` 的操作标注 `security`，公开操作不标注，新增 3 项用例；③ 实时问答切换到 DeepSeek（`AI_QA_PROVIDER=deepseek`、模型 `deepseek-flash`、密钥只写入未跟踪的 `.env`），真实调用返回带来源引用的答案；学习辅助生成仍用 GLM；④ 修正 `test_config` 中过期的 `ai_model` 默认值断言并补 4 项 DeepSeek/问答端点用例；⑤ 文档口径：P0-22 行 `26/250/52/6` 改 `26/248/52/6`，P1-04/P1-07 行前端 368 改“32 文件 366”、后端 525 改“541（2 项按设计跳过）”；封面令牌签名已使用 `AUTH_SECRET`（应用配置），本轮无需改动 | 用户要求处理上一轮遗留项、在原有 AI 接入上增加 DeepSeek 并把实时问答真实调用切到 DS | `preparation/scripts/test/models_vs_sql.py`、`elp-api/app/models/course_comment_moderation.py`、`elp-api/app/models/course_rating.py`、`elp-api/app/main.py`、`elp-api/tests/test_openapi_security.py`、`elp-api/tests/test_config.py`、`.env`（未跟踪）、`.env.example`、`docs/PROGRESS.md`；后端主集 515 通过 / 2 跳过、分类专项 26 通过，Ruff 与 mypy 通过；未提交 Git |
+| 2026-12-13 | D-069 | 按 `UI参考/适配最新版/` 27 页设计稿完成前端视觉适配：登录、强制改密、个人中心、测验中心/答题/结果、讲师工作台/课程管理/课程编辑/预览/统计、管理员审核详情/全部课程/分类/用户/平台统计、实时 AI 面板与 403/404/网络异常/自检状态页统一到设计稿的扁平视觉与信息层级；修复课程编辑初始 Tab 不显示内容、课程封面占位破图、密码框被挤压、Element Plus 中文分页、评分改为 1～10 数字选择、AI 抽屉头部与消息样式等问题；不改变 API、数据库、权限和业务状态机 | 用户要求“按照 UI 设计稿适配最新版进行适配”；设计稿说明以 `适配最新版` HTML/PNG 为唯一视觉基线，马赛克区域不实现 | `elp-web/src/` 下 57 个前端文件、`elp-web/tests/unit/` 3 个断言同步、`docs/PROGRESS.md`；type-check、32 文件 367 项 Vitest、build 通过；登录/404/管理端/讲师端/课程详情/播放页/答题说明页经本地 mock 与 Chrome 无头截图检查；未提交 Git |
+
+| 2026-12-05 | D-069 | 对本轮未提交改动（DeepSeek 接入、模型修正、OpenAPI 声明、比对脚本、文档口径）做代码审查并当场修复：H-1 `podman-compose.yml` 未透传 `AI_PROVIDER`/`AI_QA_PROVIDER`/`AI_QA_API_KEY`，且 `AI_MODEL` 默认 `glm-5.3-flash` 会覆盖 DeepSeek 预设模型，容器内问答会静默退回 GLM——已补三项透传并把 `AI_MODEL` 默认改空，`podman-compose config` 验证 api/worker/migrate 均带值；M-1 `ai_qa_endpoint` 在同一服务方下静默忽略 `AI_QA_API_KEY`（只轮换问答密钥仍用生成密钥）——改为显式配置即覆盖并补用例；M-2 OpenAPI 安全标注在 schema 找不到路径时静默跳过——新增遍历全部 `get_current_session` 操作的覆盖性用例；L-1 `.env.example` 的 `AI_MODEL` 固定值同样会锁死服务方切换——改为留空加注释。核实无问题项：密钥仅用于 `Authorization` 头且无日志泄漏、生产 HTTPS 校验已覆盖问答端点、问答失败仍映射 `503 AI_SERVICE_UNAVAILABLE`、封面令牌签名已用 `AUTH_SECRET`、模型与 canonical SQL 比对差异 0 | 用户要求再做一次代码审查 | `podman-compose.yml`、`.env.example`、`elp-api/app/core/config.py`、`elp-api/tests/test_config.py`、`elp-api/tests/test_openapi_security.py`；后端主集 517 通过 / 2 跳过、分类专项 26 通过，Ruff 与 mypy 通过，`podman-compose config` 通过，DeepSeek 真实问答调用复验成功；未提交 Git |
+
+| 2026-12-05 | D-070 | 容器端验证（`podman-compose up -d --build` 后）：api/worker/web/mariadb/minio 健康，migrate 与 minio-init 退出 0；容器内 `AI_QA_PROVIDER=deepseek` 已透传，问答端点解析为 `deepseek/deepseek-flash`；以临时夹具账号 + 夹具上下文（转写对象与预置问答行）走真实 HTTP：登录（预登录 CSRF + 会话 Cookie）200、普通课程实时问答 200 且 `degraded=false` 带 1 条来源引用、敏感课程问答 403 `AI_ASSISTANCE_DISABLED`、学习辅助敏感 `DISABLED`/普通 `READY`、OpenAPI `SessionCookie`（apiKey/cookie/`elp_session`）与问答操作 `security` 生效、`ai_question_logs` 落库，夹具全部清理。发现并修复 M-1：`get_learning_assist` 读取 `predefined_qa_json` 时对缺 `id`/`question`/`answer`/`source.title` 的条目直接 `KeyError`→500，改为跳过非法项并新增用例；发现待决策项 H-1 运行库与 canonical 基线漂移（29 表/272 字段/56 触发器/8 视图，多出 `course_reviews`/`review_moderation_records`/`review_replies` 三表、`v_course_reviews_public`/`v_lecturer_pending_replies` 两视图与 4 个 review 触发器，源于开发库复用宿主数据目录）、H-2 容器内 `AI_API_KEY` 为空导致学习辅助生成链路无密钥 | 用户要求在最新构建的容器上做端到端验证 | `elp-api/app/services/media/assistance.py`、`elp-api/tests/test_learning_assist.py`、`docs/PROGRESS.md`；后端主集 518 通过 / 2 跳过、分类专项 26 通过，Ruff 与 mypy 通过；容器需重建后才包含 M-1 修复；未提交 Git |
+
+| 2026-12-05 | D-071 | ① 学习辅助生成切到 DeepSeek：`.env` 设 `AI_PROVIDER=deepseek`、`AI_API_KEY` 为 DeepSeek 密钥、`AI_MODEL`/`AI_BASE_URL` 清空以走预设、`AI_QA_PROVIDER=inherit` 共用同一密钥；② 修复运行库与 canonical 基线漂移：按 Alembic `0005_split_ratings_comments` 口径先回填数据（`course_reviews` 评分 ×2 迁入 `course_ratings`、评价与回复迁入 `course_comments`、处置记录迁入 `course_comment_moderation_records`），再删除 `v_course_reviews_public`、`v_lecturer_pending_replies` 两视图、4 个 review 触发器与 `review_replies`/`review_moderation_records`/`course_reviews` 三表，运行库回到 26/248/52/6，Alembic 仍为 `0007_open_comment_replies`；清理前已把遗留行与视图/触发器定义备份到仓库外 `/Users/woo/container/mariadb/legacy-drift-backup-20261205.json`；③ 重建 api/worker 镜像并重建服务后容器内复验：生成与问答端点均为 `deepseek/deepseek-flash` 且带密钥、学习辅助生成真实调用返回摘要与 1 条预置问答、实时问答 200 `degraded=false` 带引用、学习辅助读取路径修复已进镜像（缺字段条目被跳过）、评论接口返回 1 条根评论含 1 条回复、评分接口 `averageRating=10.0`/`ratingCount=1`、api 日志无密钥泄漏 | 用户要求生成链路改用 DeepSeek 密钥并修复运行库漂移 | `.env`（未跟踪）、运行库（数据回填 + 遗留对象删除）、`docs/PROGRESS.md`；首次全量 `up -d --build` 在 600 秒超时被中止（api 镜像已建成），改为单独构建 worker 后 `up -d` 成功；未提交 Git |
+
 | 2026-12-03 | D-067 | 按用户“简洁、清爽、功能布局合理”的要求重出第三套 UI 设计稿：沿用已定稿的上中下骨架（顶部 Header + 次级面包屑 + 中部内容 + 底部页脚，无左侧栏），视觉改为低密度清爽风——白底浅灰画布、发丝分隔线、无阴影卡片、无框统计条、单一主色；覆盖当前路由全量 21 个页面（登录、强制改密、学员工作台、我的学习、课程中心、课程详情、播放学习页、测验中心、答题页、个人中心、讲师工作台/课程管理/课程编辑/统计、管理员工作台、审核列表/详情、课程管理、分类、用户、平台统计），页面模块仅含已实现能力，移除旧稿中超出范围的公告/待办截止/必修等表达，并显式标注状态机与统计口径约束 | 用户要求对现有设计重新出一稿简洁清爽设计图且各页面一张；经确认采用 HTML 高保真稿 + Chrome 无头截图工艺（与 D-054/D-055 同工艺），不使用 AI 生图 | `UI参考/简洁清爽稿/` 下 21 个 HTML、共享 `assets/ui.css`、`shot.sh` 与 21 张 PNG（1440 宽 @2x）；未修改业务代码 |
 | 2026-12-05 | D-068 | 落实第二轮严格审查（CR-16）修复：Alembic 0005 在拷贝旧评分时按 `rating * 2` 换算到 1～10 分量纲并补回归测试；集成夹具每次登录重新取得一次性预登录 Token，孤儿对象断言对齐保留期口径；新增 `preparation/scripts/test/backend_tests.sh` 作为后端 pytest 统一入口（隔离 MariaDB 13306，拒绝 3306），并重写 README/AGENTS §8 的命令与前置；生产启动校验收紧为必须显式 `AUTH_SECRET`、`TRUSTED_HOSTS` 须含真实域名（保留 127.0.0.1 供容器内健康探针）、`DEBUG=false`；Silo 与 mc 固定到 `RELEASE.2026-11-12T00-00-00Z`；修正过时数字、`.env.example` 过时注释、Word V2.9 与测验统计测试的上海日期 | 用户要求“按优先级全部修复、清理”；审查证据 `docs/evidence/strict-audit-20261205.md`。其中“生产必须显式 AUTH_SECRET”收紧了 D-029→D-047 保留的生产回退兼容路径：生产升级前须先在 `.env` 设置 `AUTH_SECRET`，开发环境回退不变；AGENTS §8 新增“迁移搬运数据须在带数据旧库验证”“相关改动须跑真实集成”两条完成标准 | `elp-api/alembic/versions/0005_split_ratings_comments.py`、`elp-api/app/core/config.py`、`elp-api/tests/`、`preparation/scripts/test/backend_tests.sh`、`podman-compose.yml`、`Dockerfile`、`.env.example`、AGENTS、README、数据库设计文档、Word 技术方案、PROGRESS |
+| 2026-12-15 | D-072 | 以 `docs/吴振禾毕业论文（设计）任务书1210.doc` 作为毕业设计核心验收基线：核心为 6 项目标（需求与设计、认证权限、课程/章节/视频管理与审核上下架、课程浏览/播放/进度、评价/回复/统计、核心测试与部署演示/论文答辩）；AI 问答、学习辅助（ASR/摘要/预置问答）、选做测验、用户管理、统计明细为工程扩展，不计入核心验收；学校进程按 2026-11-30～2027-04-15 执行。任务书「隐藏评价仅管理端可见，恢复后重新进入公开列表并计入平均评分」与 CR-12 评分/评论分离实现冲突，按用户确认保持现实现并记录差异：隐藏/恢复只作用于评论，评分聚合不受影响，论文与答辩按本口径说明 | 用户提供的新任务书与批注意见；任务书要求核心闭环收敛、论文与答辩为主线；CR-12/D-059 已验收评分与评论分离 | AGENTS §1/§3/§4.5/§8/§9、TASKS §2/§5/§6/§7、PROGRESS §3/§5/§6/§7/§8；不改变现有代码、API、数据库和已验收证据 |
 
 ## 10. 周期记录
 
@@ -316,6 +346,8 @@
 | 2026-12-01 | PR-06, PR-07 | 按 D-063 完成部署镜像基线切换：对象存储 MinIO→Silo（`pgsty/silo` + `pgsty/mc`），开发/生产 MariaDB 统一 `13.0.2`，uv 来源改 Docker Hub，web 运行镜像改 `nginx:stable-alpine-slim`；同步 compose、prod overlay、`.env.example`、三个 Dockerfile 与 README/AGENTS/API/数据库/Word | 三镜像在本机全新构建成功；Silo 直接读取既有 MinIO 数据目录并列出原桶与对象；`/minio/health/live` 200、控制台 9001 可访问；`minio/init.sh` 在 `pgsty/mc` 上一次通过（建桶、私有、版本、应用账号、前缀策略、生命周期）；boto3 签名 POST 直传 204、`content-length-range` 超限 400 EntityTooLarge、Range 206、越前缀写 403、CORS 预检 204 | 本机 registry 标签枚举不可达，Silo/mc 暂以 `latest` 运行，确认可用不可变标签后应在 prod overlay 固定；`down -v` 等破坏性操作仍需确认 | 在候选栈用真实视频补一次上传→READY→Range 业务闭环复验（证据见 `docs/evidence/silo-storage-switch-20261201.md`）；需要时固定 Silo 不可变标签 |
 | 2026-12-01 | PR-06, PR-07 | 按 D-064 完成部署入口重构：根目录新增单文件多 target `Dockerfile`（web/api/worker/database/storage-init）与 `podman-compose.yml`，删除 `preparation/podman-compose.yml`、`preparation/podman-compose.prod.yml` 与三个服务各自的 Dockerfile；`my.cnf`、`nginx.conf`、`init.sh`、`tls-guard.sh` 改为构建期 COPY 进镜像；`.env.example` 移到根目录并与 `preparation/.env` 一并迁移键名；备份/恢复/改密脚本的 compose_dir 改为仓库根并显式传 `-f`；`tls-guard.sh` 仅在配置监听 443 时启用占位符检查；同步 README、AGENTS、API/数据库文档与 Word V2.8 | 根目录 `podman-compose config` 通过；`podman-compose up -d --build` 生成 5 张本地镜像且零 `statfs` 报错（原报错复现路径已消除）；mariadb/minio/api/web healthy，minio-init 与 migrate 退出 0 并跑到 `0007_open_comment_replies`；`GET /api/v1/health` 返回 `UP/UP/UP`；web 首页与 `/healthz` 200，日志显示 `[tls-guard] HTTP-only nginx config; TLS placeholder check skipped`；数据库变量实测 `log_bin_trust_function_creators=1`、`slow_query_log=1`、`sync_binlog=1`、`binlog_expire_logs_seconds=604800`、`collation_server=utf8mb4_0900_ai_ci` 证明镜像内 `elp.cnf` 生效；验证使用独立数据目录，正式目录未被写入 | 验证期间宿主共享的 `mariadb` 容器出现一次正常关停（数据完整、`exitcode=0`），已重新拉起并确认 13.0.2 可连接；Silo 与 mc 仍只有 `latest` 标签可用；HTTPS 需按 README 手工切 `NGINX_CONF=nginx-tls.conf` 并提供证书目录 | 用户确认后提交本轮改动；需要时在真实数据目录上跑一次完整演示与 HTTPS 变体验证 |
 | 2026-12-05 | 按 D-068 | 执行第二轮严格审查并按优先级修复：H1 评分量纲迁移、H2 集成夹具与孤儿清理断言、M1 测试统一入口与文档命令、M2/M5 生产配置校验、M3 镜像固定、L3/L4 过时数字与日期；e2e 脚本报告路径改为可配置并在临时栈重跑接口矩阵与业务闭环；清理本地 `.env` 过时注释与镜像标签，移除上次中断遗留的孤儿容器 | `bash preparation/scripts/test/backend_tests.sh --integration`：508 passed/2 skipped + 26 passed + 集成 2 passed（合计 534/2）；ruff、mypy 通过；带数据旧库升级评分 6,8,8,10；全新/旧库/恢复三路径结构与 install.sql 一致；`podman-compose config` 通过；Word postcheck 修改前后一致；临时栈 5 个镜像目标构建通过，接口矩阵 85 例覆盖 81 个唯一操作（84 通过/1 跳过），业务闭环 14/14 | 单人审查、无独立复核；外部 AI 实时问答与浏览器人工验收未执行；本机拉取 Docker Hub 基础镜像会卡住，web 镜像重建需 `--pull=never`；R-19、R-20 登记 | 用户复核 CR-16 改动后提交 |
+| 2026-12-15 | GRAD-01, GRAD-02 | 按任务书 1210 对齐项目管理文档：AGENTS 范围与验收、TASKS 6 项目标映射/P1 降为工程扩展/学校进程与成果形式/GRAD-04、PROGRESS 决策 D-072 与风险/里程碑/待确认项 | 文档级对齐；Markdown 链接与 `git diff --check` 通过；未改代码、数据库、API 与既有验收证据 | 任务书评价口径与 CR-12 实现差异已按 D-072 记录；论文正文尚未开始 | 按 TASKS §2.4 推进 GRAD-01 开题与 GRAD-02 论文初稿；未提交 Git |
+
 历史记录更正（2026-11-27，保留原文不删除）：上表 2026-11-27 第二、三行与 §10.1 中“两份 Word 文档”“两份 DOCX 回读”“DOCX revision 20/15”“两份 Word 设计文档”的表述不准确。在上述历史评审时点，仓库只有一份 Word：`preparation/企业员工学习平台_完整技术方案20261126.docx`；数据库设计只有 Markdown 基线，没有对应 DOCX。本轮已更正 §1、§4 的资产描述，历史周期记录按“不删除历史”规则保留并在此统一更正。后续用户新增并定制 `preparation/毕设16周完整实施手册.docx`，因此当前仓库共有两份 Word；“只有一份 Word”仅适用于上述历史评审时点。
 
 ### 10.1 PR-03 验证证据
@@ -1149,3 +1181,6 @@ Word：V2.7，revision 30，version 401165dd1e741677261cdf3ce4723b06c455a8eefb7e
 | 2026-12-03 | 落实严格审计（D-065）修复：评论区管理视图与处置对话框内联、删除孤立评论路由/页面/用例、62 个 SIGNAL 全量映射并新增 `tests/test_db_signal_mapping.py`、预登录 CSRF 一次性消费、在途 UPLOADING 视频配额预占、上海偏移单一来源、进度日志真实 requestId 与 STALE 不续期、播放侧栏 ARIA 关联、AI 抽屉文案、`.gitignore` 恢复被注释的忽略规则；同步 `docs/evidence/strict-audit-20261202.md` 修复闭环章节 |
 | 2026-12-03 | 按 D-066 修正部署：`podman-compose.yml` 的 `migrate` 补 `build`（`target: api`）以消除非限定本地标签被当作远程镜像拉取的报错；`mariadb` 发布 `127.0.0.1:3306`（`MARIADB_HOST_BIND`/`MARIADB_HOST_PORT` 可调，生产删除发布），`api` 增加宿主直连的注释示例；同步 `.env.example`、README 默认地址与 AGENTS §8 后端测试前置条件 |
 | 2026-12-05 | 按 D-068 完成第二轮严格审查修复（CR-16）：Alembic 0005 评分量纲换算与回归测试、集成夹具登录与孤儿清理断言、后端测试统一入口脚本、生产配置校验（AUTH_SECRET / TRUSTED_HOSTS / DEBUG）、Silo/mc 固定发布标签、README/AGENTS §6 §8/.env.example/compose/数据库文档/Word V2.9 同步、证据报告 `docs/evidence/strict-audit-20261205.md`；e2e 脚本报告路径改为可配置，新增接口矩阵与业务闭环证据 `api-matrix-20261205.*`、`business-e2e-20261205.*`；未创建提交 |
+| 2026-12-13 | 按 D-069 | 完成「适配最新版」全站视觉适配与回归：27 页设计稿统一外壳、卡片、表格、筛选条、状态页与 AI 面板；修复登录密码框、课程编辑 Tab、封面回退、评分控件、中文分页；新增/更新前端实现与进度记录 | `npm run type-check` 通过；`npm test` 32 文件 367 项全部通过；`npm run build` 通过；本地 mock + Chrome 无头截图核对登录、404、管理员工作台/用户/统计/审核详情、讲师工作台/统计、课程中心/详情/播放、测验中心与答题说明页 | 认证态真实服务与外部 AI 未在本轮重跑；截图仅作本地视觉核对；未提交 Git |
+| 2026-12-13 | 按 D-069 | 完成「适配最新版」UI 改动的一轮代码审查与修复：核对登录/改密/个人中心/测验、讲师端、管理员端、课程学习与统计/AI 抽屉/状态页及共享样式；修复 9 项 Medium（审核操作卡 sticky 遮挡、讲师课程筛选卡无内边距、统计抽屉筛选控件换行、测验统计旧样式叠加、课程中心/课程卡间距与内边距、未评分星标颜色、学习页重复进度请求、课程切换后进度桥未重注册）与 7 项 Low（el-tabs 属性、审核页隐藏标题的可访问性、占位封面对比度、讲师筛选响应式、抽屉按钮间距、目录行点击热区/aria、评分数字控件移动端字号），并将健康检查状态映射为中文；补充课程编辑首屏 Tab、进度应用两项断言 | `npm run type-check` 通过；`npm test` 32 文件 367 项全部通过；`npm run build` 通过；未发现 XSS、令牌持久化、进度百分比或越权契约变更；本地 mock + Chrome 无头截图复核登录、学习工作台/我的学习、讲师课程/统计、管理员统计/审核详情与课程编辑 | 真实服务认证态、外部 AI、Edge/读屏/200% 缩放未在本轮重跑；未提交 Git |
+| 2026-12-15 | 按 D-072 以任务书 1210 为核心验收基线，更新 AGENTS、TASKS 与 PROGRESS：6 项核心目标映射、P1/学习辅助/测验/用户管理/统计明细降为工程扩展、学校进程与成果形式、GRAD-04、评价口径差异；未改代码与既有验收证据 |

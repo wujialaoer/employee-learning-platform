@@ -37,8 +37,13 @@ function submit(): void {
 
 <template>
   <el-form class="moderation-dialog" label-position="top" @submit.prevent="submit">
+    <p class="ui-note info">
+      {{ action === 'HIDE'
+        ? '隐藏后不进入公开列表与公开回复展示，不物理删除，处置记录只追加。'
+        : '恢复后重新进入公开列表与公开回复展示，处置记录只追加。' }}
+    </p>
     <p class="moderation-version">处置版本：{{ version }}</p>
-    <el-form-item label="处置原因">
+    <el-form-item label="处置原因（必填）">
       <el-input
         id="moderation-reason"
         v-model="reason"
@@ -46,6 +51,7 @@ function submit(): void {
         :rows="3"
         maxlength="1000"
         show-word-limit
+        placeholder="填写处置原因，将写入只追加的处置记录"
         :disabled="submitting"
       />
     </el-form-item>
@@ -71,6 +77,11 @@ function submit(): void {
 .moderation-dialog {
   display: grid;
   gap: 16px;
+}
+
+.moderation-dialog .ui-note {
+  margin: 0;
+  line-height: 1.6;
 }
 
 .moderation-version {

@@ -45,6 +45,22 @@ const lecturerInitial = computed(() =>
   Array.from(detail.value?.course.lecturer.displayName.trim() ?? '')[0]?.toUpperCase() ?? '讲',
 )
 
+const learningStatusLabels: Record<string, string> = {
+  NOT_STARTED: '未开始',
+  IN_PROGRESS: '学习中',
+  COMPLETED: '已完成',
+}
+type TagType = 'primary' | 'success' | 'warning' | 'danger' | 'info'
+
+/* 学习辅助状态 → 标签：可用 / 生成中 / 暂无内容 / 生成失败 / 不可用 */
+function assistTag(status: string): { label: string; type: TagType } {
+  if (status === 'READY') return { label: '可用', type: 'success' }
+  if (status === 'PENDING' || status === 'PROCESSING') return { label: '生成中', type: 'warning' }
+  if (status === 'FAILED') return { label: '生成失败', type: 'danger' }
+  if (status === 'EMPTY') return { label: '暂无内容', type: 'info' }
+  return { label: '不可用', type: 'info' }
+}
+
 function formatDuration(value: number): string {
   const total = Math.max(0, Math.round(value))
   const hours = Math.floor(total / 3600)
@@ -152,29 +168,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="course-detail page-stack">
-    <header class="page-heading course-page-heading">
-      <div class="page-heading-copy">
-        <div v-if="detail" class="hero-kicker">
-          <el-tag type="primary" effect="plain" size="small">{{ detail.course.category.name }}</el-tag>
-          <el-tag v-if="detail.course.sensitivity === 'SENSITIVE'" type="warning" size="small">敏感课程</el-tag>
-        </div>
-        <h1 id="course-title">{{ detail?.course.title ?? '课程详情' }}</h1>
-        <p v-if="detail" class="muted">
-          讲师：{{ detail.course.lecturer.displayName }} · {{ detail.course.summary }}
-        </p>
-        <p v-else class="muted">查看课程目录、讲师与学习进度。</p>
-      </div>
-      <div class="page-actions course-page-actions">
-        <el-button plain @click="goCenter">返回课程中心</el-button>
-        <el-button v-if="detail" type="primary" @click="startLearning">
-          {{ actionLabel[detail.learning.action] }}
-        </el-button>
-        <p v-if="detail && selectedVideo" class="selected-hint">将从「{{ selectedVideo.title }}」开始</p>
-      </div>
-    </header>
-
-    <p class="page-status" role="status" aria-live="polite">{{ statusText }}</p>
+  <main class="course-detail">
+    <p class="sr-only" role="status" aria-live="polite">{{ statusText }}</p>
     <el-alert
       v-if="errorMessage"
       type="error"
@@ -188,652 +183,332 @@ onMounted(() => {
     <el-skeleton v-if="loading && !detail" :rows="8" animated />
 
     <template v-else-if="detail">
-      <section class="course-overview surface-panel" aria-label="课程概览">
-        <div
-          class="cover-frame"
-          role="img"
-          :aria-label="`${detail.course.title} 课程封面`"
-        >
-          <img
-            v-if="detail.course.cover.url && !coverFailed"
-            :src="detail.course.cover.url"
-            alt=""
-            @error="coverFailed = true"
-          />
-          <div v-else class="cover-placeholder">
-            <span class="placeholder-mark" aria-hidden="true"></span>
-            <span>暂无封面</span>
-          </div>
-          <span class="cover-badge">课程封面</span>
+      <div class="acts-row">
+        <el-button link type="primary" @click="goCenter">返回课程中心</el-button>
+        <div class="acts-right">
+          <span v-if="selectedVideo" class="ui-hint">将从「{{ selectedVideo.title }}」开始</span>
+          <el-button type="primary" @click="startLearning">
+            {{ actionLabel[detail.learning.action] }}
+          </el-button>
         </div>
+      </div>
 
-        <div class="overview-content">
-          <dl class="hero-stats" aria-label="课程数据概览">
-            <div>
-              <dt>视频数量</dt>
-              <dd>{{ detail.course.videoCount }}<small>个</small></dd>
+      <section class="ui-card course-overview" aria-label="课程概览">
+        <div class="ui-card-b overview">
+          <div class="ov-cv" role="img" :aria-label="`${detail.course.title} 课程封面`">
+            <img
+              v-if="detail.course.cover.url && !coverFailed"
+              :src="detail.course.cover.url"
+              alt=""
+              @error="coverFailed = true"
+            />
+            <span v-else>暂无封面</span>
+          </div>
+          <div class="overview-content">
+            <div class="ov-title">
+              <h1 id="course-title">{{ detail.course.title }}</h1>
+              <el-tag size="small" type="info">{{ detail.course.category.name }}</el-tag>
+              <el-tag size="small" :type="detail.course.sensitivity === 'SENSITIVE' ? 'danger' : 'info'">
+                {{ detail.course.sensitivity === 'SENSITIVE' ? '敏感课程' : '普通课程' }}
+              </el-tag>
             </div>
-            <div>
-              <dt>总时长</dt>
-              <dd class="duration-value">{{ totalDurationText }}</dd>
+            <div class="ov-meta">
+              <span>视频数量 {{ detail.course.videoCount }}</span>
+              <span>总时长 {{ totalDurationText }}</span>
+              <span>学习人数 {{ detail.course.learnerCount }}</span>
+              <span>
+                课程评分
+                {{ detail.course.averageRating === null ? '暂无评分' : `${detail.course.averageRating} 分（${detail.course.ratingCount} 人评分）` }}
+              </span>
             </div>
-            <div>
-              <dt>学习人数</dt>
-              <dd>{{ detail.course.learnerCount }}<small>人</small></dd>
+            <p class="ov-summary">{{ detail.course.summary }}</p>
+            <div class="ov-ft">
+              <el-tag size="small">
+                {{ learningStatusLabels[detail.learning.status] ?? detail.learning.status }} · 已完成视频
+                {{ detail.learning.completedVideoCount }} / 有效视频 {{ detail.learning.totalVideoCount }}
+              </el-tag>
+              <span class="ui-hint">连续正向播放才计入有效学习时长</span>
             </div>
-            <div>
-              <dt>课程评分</dt>
-              <dd class="rating-value">
-                {{ detail.course.averageRating === null ? '暂无评分' : `${detail.course.averageRating} 分` }}
-              </dd>
-            </div>
-          </dl>
-
-          <div class="learning-row">
-            <div class="learning-count" aria-label="视频完成数量">
-              <span>学习进度</span>
-              <strong>已完成视频 {{ detail.learning.completedVideoCount }} / 有效视频 {{ detail.learning.totalVideoCount }}</strong>
-            </div>
-            <span class="learning-note">连续正向播放才计入有效学习时长</span>
           </div>
         </div>
       </section>
 
       <QuizEntryLink
+        class="detail-quiz"
         :course-id="detail.course.id"
         :show="detail.quiz !== null && detail.viewerCapabilities.canTakeQuiz"
       />
 
-      <div class="detail-layout">
-        <div class="detail-main">
-          <section class="panel directory-card" aria-label="课程章节目录">
+      <div class="ui-cols detail-layout">
+        <div class="ui-stack detail-main">
+          <section class="ui-card directory-card" aria-label="课程章节目录">
+            <div class="ui-card-h">
+              <h2>章节目录</h2>
+              <span class="ui-meta">
+                已完成视频 {{ detail.learning.completedVideoCount }} / 有效视频 {{ detail.learning.totalVideoCount }}
+              </span>
+            </div>
             <CourseDirectory
+              :heading="false"
               :chapters="detail.chapters"
               :selected-video-id="selectedVideoId"
               @select="selectedVideoId = $event"
             />
           </section>
 
-          <section class="panel intro-card" aria-labelledby="course-intro-title">
-            <div class="panel-heading">
-              <p class="eyebrow">COURSE OVERVIEW</p>
-              <h2 id="course-intro-title">课程介绍</h2>
+          <section class="ui-card intro-card" aria-labelledby="course-intro-title">
+            <div class="ui-card-h"><h2 id="course-intro-title">课程介绍</h2></div>
+            <div class="ui-card-b">
+              <p class="course-summary">{{ detail.course.summary }}</p>
             </div>
-            <p class="course-summary">{{ detail.course.summary }}</p>
-            <div class="assist-note" :class="{ sensitive: detail.course.sensitivity === 'SENSITIVE' }">
-              <span class="note-mark" aria-hidden="true">i</span>
-              <div>
-                <h3>学习辅助</h3>
-                <p v-if="detail.course.sensitivity === 'SENSITIVE'" class="muted">
-                  敏感课程已禁用学习辅助和 AI 生成入口。
-                </p>
-                <p v-else class="muted">学习辅助状态：{{ detail.learningAssist.status }}。</p>
-              </div>
+          </section>
+
+          <section class="ui-card assist-card" aria-labelledby="assist-title">
+            <div class="ui-card-h">
+              <h2 id="assist-title">学习辅助状态</h2>
+              <el-tag size="small" type="info">{{ detail.course.sensitivity === 'SENSITIVE' ? '敏感课程' : '普通课程' }}</el-tag>
+            </div>
+            <div class="ui-card-b">
+              <template v-if="detail.course.sensitivity !== 'SENSITIVE'">
+                <div class="assist-row">
+                  <span>课程摘要与预置问答</span>
+                  <el-tag size="small" :type="assistTag(detail.learningAssist.status).type">
+                    {{ assistTag(detail.learningAssist.status).label }}
+                  </el-tag>
+                </div>
+                <p class="ui-hint">在播放学习页查看课程摘要、预置问答，并使用实时 AI 问答。</p>
+              </template>
+              <p v-else class="ui-note warn">
+                敏感课程已禁用学习辅助和 AI 生成入口：不调用外部 AI、不生成内容、不写 AI 日志。
+              </p>
             </div>
           </section>
         </div>
 
-        <aside class="course-sidebar" aria-label="讲师与课程信息">
-          <section class="panel lecturer-card" aria-labelledby="lecturer-title">
-            <p class="eyebrow">LECTURER</p>
-            <div class="lecturer-profile">
-              <div class="lecturer-avatar" aria-hidden="true">{{ lecturerInitial }}</div>
-              <div>
-                <h2 id="lecturer-title">课程讲师</h2>
-                <p class="lecturer-name">{{ detail.course.lecturer.displayName }}</p>
+        <aside class="ui-stack course-sidebar" aria-label="讲师与课程信息">
+          <section class="ui-card lecturer-card" aria-labelledby="lecturer-title">
+            <div class="ui-card-h"><h2 id="lecturer-title">课程讲师</h2></div>
+            <div class="ui-card-b">
+              <div class="lecturer-profile">
+                <div class="avatar" aria-hidden="true">{{ lecturerInitial }}</div>
+                <div class="lecturer-copy">
+                  <div class="lecturer-name">{{ detail.course.lecturer.displayName }}</div>
+                  <div class="lecturer-sub">{{ detail.course.category.name }} · 讲师</div>
+                </div>
               </div>
+              <p class="ui-hint">课程内容由该讲师负责维护，学习问题可通过课程评论区反馈。</p>
             </div>
-            <p class="sidebar-description">课程内容由该讲师负责维护，学习问题可通过课程评论区反馈。</p>
           </section>
 
-          <section class="panel facts-card" aria-labelledby="course-facts-title">
-            <div class="panel-heading compact">
-              <p class="eyebrow">COURSE FACTS</p>
-              <h2 id="course-facts-title">课程事实</h2>
-            </div>
-            <dl class="course-facts">
-              <div>
-                <dt>课程分类</dt>
+          <section class="ui-card facts-card" aria-labelledby="course-facts-title">
+            <div class="ui-card-h"><h2 id="course-facts-title">课程事实</h2></div>
+            <div class="ui-card-b">
+              <dl class="ui-desc">
+                <dt>分类</dt>
                 <dd>{{ detail.course.category.name }}</dd>
-              </div>
-              <div>
-                <dt>视频数量</dt>
-                <dd>{{ detail.course.videoCount }} 个</dd>
-              </div>
-              <div>
-                <dt>课程总时长</dt>
+                <dt>视频数</dt>
+                <dd>{{ detail.course.videoCount }}</dd>
+                <dt>总时长</dt>
                 <dd>{{ totalDurationText }}</dd>
-              </div>
-              <div>
                 <dt>学习人数</dt>
-                <dd>{{ detail.course.learnerCount }} 人</dd>
-              </div>
-              <div>
+                <dd>{{ detail.course.learnerCount }}</dd>
                 <dt>评分数</dt>
-                <dd>{{ detail.course.ratingCount }} 人</dd>
-              </div>
-              <div>
+                <dd>{{ detail.course.ratingCount }}</dd>
                 <dt>发布时间</dt>
                 <dd>{{ formatDate(detail.course.publishedAt) }}</dd>
-              </div>
-            </dl>
+              </dl>
+            </div>
           </section>
         </aside>
       </div>
 
-      <div class="feedback-stack" aria-label="课程评论区">
-        <section class="panel">
-          <CourseComments
-            :course-id="detail.course.id"
-            :can-comment="detail.viewerCapabilities.canComment"
-            :can-reply-comments="detail.viewerCapabilities.canReplyComments"
-            :can-moderate="canModerateComments"
-            :lecturer-id="detail.course.lecturer.id"
-          />
-        </section>
-      </div>
+      <section class="ui-card feedback-stack" aria-label="课程评论区">
+        <CourseComments
+          :course-id="detail.course.id"
+          :current-display-name="userStore.user?.displayName"
+          :can-comment="detail.viewerCapabilities.canComment"
+          :can-reply-comments="detail.viewerCapabilities.canReplyComments"
+          :can-moderate="canModerateComments"
+          :lecturer-id="detail.course.lecturer.id"
+        />
+      </section>
     </template>
   </main>
 </template>
-
 <style scoped>
+/* 设计稿 06-课程详情：操作行 + 概览卡 + 测验条 + 两栏（目录 / 介绍 / 学习辅助 | 讲师 / 事实）+ 评论区 */
 .course-detail {
-  display: grid;
-  gap: 20px;
-  color: var(--elp-text, #172033);
+  min-width: 0;
 }
 
-.page-status {
-  min-height: 22px;
+.course-detail > * + * {
+  margin-top: 16px;
+}
+
+.acts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.acts-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.acts-right .ui-hint {
   margin: 0;
-  color: var(--elp-muted, #64748b);
-  font-size: 13px;
 }
 
-.course-overview {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  align-items: stretch;
-  gap: 28px;
-  padding: 22px;
+.acts-row .el-button + .el-button,
+.acts-row .ui-sp + .el-button {
+  margin-left: 0;
 }
 
-.cover-frame {
-  position: relative;
-  align-self: stretch;
-  min-height: 240px;
+.course-detail > .acts-row + * {
+  margin-top: 0;
+}
+
+.overview {
+  display: flex;
+  gap: 20px;
+}
+
+.ov-cv {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 240px;
+  height: 144px;
   overflow: hidden;
-  border-radius: 12px;
-  background: linear-gradient(145deg, var(--elp-navy, #101d3f), var(--elp-primary-dark, #1d4ed8));
+  border-radius: var(--elp-radius);
+  background: linear-gradient(135deg, #e8efff, #f4f8ff);
+  color: #9db8e8;
+  font-size: 32px;
 }
 
-.cover-frame img {
+.ov-cv img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.cover-placeholder {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  min-height: 240px;
-  place-content: center;
-  justify-items: center;
-  gap: 16px;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 14px;
-}
-
-.placeholder-mark {
-  position: relative;
-  display: block;
-  width: 62px;
-  height: 46px;
-  border: 2px solid rgba(255, 255, 255, 0.7);
-  border-radius: 6px;
-}
-
-.placeholder-mark::before {
-  position: absolute;
-  top: 9px;
-  left: 50%;
-  width: 0;
-  height: 0;
-  border-top: 7px solid transparent;
-  border-bottom: 7px solid transparent;
-  border-left: 11px solid rgba(255, 255, 255, 0.85);
-  content: '';
-  transform: translateX(-40%);
-}
-
-.cover-badge {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  padding: 5px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 999px;
-  background: rgba(16, 29, 63, 0.64);
-  color: #fff;
-  font-size: 11px;
-  backdrop-filter: blur(8px);
-}
-
 .overview-content {
-  display: flex;
+  flex: 1;
   min-width: 0;
-  flex-direction: column;
-  justify-content: center;
 }
 
-.hero-kicker {
+.ov-title {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.course-page-heading .muted {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.course-page-actions {
-  align-items: flex-end;
-  flex-direction: column;
-}
-
-.hero-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-}
-
-.hero-stats > div {
-  min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 10px;
-  background: rgba(245, 247, 251, 0.76);
-}
-
-.hero-stats dt {
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-}
-
-.hero-stats dd {
-  margin: 7px 0 0;
-  overflow: hidden;
-  color: var(--elp-navy, #101d3f);
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hero-stats dd small {
-  margin-left: 3px;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.hero-stats dd.duration-value {
-  font-size: 16px;
-  line-height: 1.9;
-}
-
-.hero-stats dd.rating-value {
-  color: var(--elp-primary-dark, #1d4ed8);
-  font-size: 16px;
-  line-height: 1.9;
-}
-
-.learning-row {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--elp-border, #e5eaf2);
+  gap: 10px;
 }
 
-.learning-count {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-}
-
-.learning-count span {
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-}
-
-.learning-count strong {
-  color: var(--elp-navy, #101d3f);
-  font-size: 14px;
+.ov-title h1 {
+  margin: 0;
+  color: var(--elp-heading);
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
-.learning-note {
-  flex: 0 0 auto;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
+.ov-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 10px 0 12px;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
 }
 
-.selected-hint {
-  max-width: 280px;
+.ov-summary {
   margin: 0;
-  overflow: hidden;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
 }
 
-.detail-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  align-items: start;
-  gap: 20px;
+.ov-ft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
 }
 
-.detail-main {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-}
-
-.panel,
-.feedback-stack {
-  min-width: 0;
-}
-
-.panel {
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: var(--elp-radius, 16px);
-  background: var(--elp-surface, #fff);
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
-}
-
-.panel {
-  padding: 24px;
-}
-
-.course-sidebar {
-  position: sticky;
-  top: 84px;
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-}
-
-.panel-heading {
-  margin-bottom: 18px;
-}
-
-.panel-heading.compact {
-  margin-bottom: 14px;
-}
-
-.eyebrow {
-  margin: 0 0 5px;
-  color: var(--elp-primary, #2563eb);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-
-.panel-heading h2,
-.lecturer-card h2 {
+.ov-ft .ui-hint {
   margin: 0;
-  color: var(--elp-navy, #101d3f);
-  font-size: 19px;
 }
 
-.directory-card {
-  padding-top: 20px;
+.detail-quiz {
+  margin-top: 16px;
 }
 
-.directory-card :deep(.directory h2) {
-  margin: 0 0 16px;
-  color: var(--elp-navy, #101d3f);
-  font-size: 19px;
-}
-
-.directory-card :deep(.directory .empty),
-.directory-card :deep(.video-row small) {
-  color: var(--elp-muted, #64748b);
-}
-
-.directory-card :deep(.chapter h3) {
-  color: var(--elp-text, #172033);
-}
-
-.directory-card :deep(.video-row) {
-  margin-top: 8px;
-  padding: 12px 14px;
-  border-color: var(--elp-border, #e5eaf2);
-  border-radius: 10px;
-  background: var(--elp-surface, #fff);
-  color: var(--elp-text, #172033);
-  transition: border-color 0.16s ease, background-color 0.16s ease;
-}
-
-.directory-card :deep(.video-row:hover),
-.directory-card :deep(.video-row.selected) {
-  border-color: var(--elp-primary, #2563eb);
-  background: rgba(37, 99, 235, 0.07);
-}
-
-.directory-card :deep(.video-row:focus-visible) {
-  border-color: var(--elp-primary, #2563eb);
-  outline: 3px solid rgba(37, 99, 235, 0.24);
-  outline-offset: 2px;
+.directory-card :deep(.directory) {
+  padding-bottom: 6px;
 }
 
 .course-summary {
   margin: 0;
-  color: var(--elp-text, #172033);
-  font-size: 14px;
-  line-height: 1.9;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.assist-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 22px;
-  padding: 16px;
-  border: 1px solid rgba(37, 99, 235, 0.16);
-  border-radius: 12px;
-  background: rgba(37, 99, 235, 0.06);
-}
-
-.assist-note.sensitive {
-  border-color: #fde68a;
-  background: #fffbeb;
-}
-
-.note-mark {
-  display: grid;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--elp-primary, #2563eb);
-  color: #fff;
-  font-family: Georgia, serif;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.sensitive .note-mark {
-  background: #d97706;
-}
-
-.assist-note h3 {
-  margin: 1px 0 5px;
-  color: var(--elp-navy, #101d3f);
-  font-size: 14px;
-}
-
-.muted {
-  margin: 0;
-  color: var(--elp-muted, #64748b);
+  color: var(--elp-text-secondary);
   font-size: 13px;
-  line-height: 1.7;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
+}
+
+.assist-card .ui-hint {
+  margin-top: 12px;
 }
 
 .lecturer-profile {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 14px;
+  gap: 12px;
 }
 
-.lecturer-avatar {
-  display: grid;
-  flex: 0 0 auto;
-  width: 54px;
-  height: 54px;
-  place-items: center;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--elp-primary, #2563eb), var(--elp-navy, #101d3f));
-  color: #fff;
-  font-size: 21px;
-  font-weight: 700;
+.lecturer-profile .avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+
+.lecturer-copy {
+  min-width: 0;
 }
 
 .lecturer-name {
-  margin: 5px 0 0;
-  color: var(--elp-text, #172033);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
-.sidebar-description {
-  margin: 16px 0 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--elp-border, #e5eaf2);
-  color: var(--elp-muted, #64748b);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.course-facts {
-  display: grid;
-  gap: 0;
-  margin: 0;
-}
-
-.course-facts > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--elp-border, #e5eaf2);
-}
-
-.course-facts > div:last-child {
-  border-bottom: 0;
-}
-
-.course-facts dt {
-  flex: 0 0 auto;
-  color: var(--elp-muted, #64748b);
+.lecturer-sub {
+  margin-top: 3px;
+  color: var(--elp-muted);
   font-size: 12px;
 }
 
-.course-facts dd {
-  margin: 0;
-  color: var(--elp-text, #172033);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: right;
-  overflow-wrap: anywhere;
+.lecturer-card .ui-hint {
+  margin-top: 12px;
 }
 
-.feedback-stack {
-  display: grid;
-  gap: 20px;
-}
-
-@media (max-width: 1040px) {
-  .detail-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .course-sidebar {
-    position: static;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 820px) {
-  .course-overview {
-    grid-template-columns: 1fr;
-  }
-
-  .cover-frame,
-  .cover-placeholder {
-    min-height: 220px;
-  }
-
-  .cover-frame {
-    aspect-ratio: 16 / 9;
-  }
-}
-
-@media (max-width: 640px) {
-  .course-overview,
-  .panel,
-  .reviews-card {
-    padding: 18px;
-  }
-
-  .course-sidebar {
-    grid-template-columns: 1fr;
-  }
-
-  .hero-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .learning-row {
-    align-items: stretch;
+@media (max-width: 1020px) {
+  .overview {
     flex-direction: column;
-  }
-
-  .course-page-heading {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .course-page-actions {
-    align-items: stretch;
-    width: 100%;
-  }
-
-  .course-page-actions :deep(.el-button) {
-    width: 100%;
-  }
-
-  .selected-hint {
-    max-width: none;
-    text-align: center;
   }
 }
 </style>

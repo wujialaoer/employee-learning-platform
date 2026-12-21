@@ -339,7 +339,6 @@ onMounted(async () => {
   <main class="page-stack course-edit-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">课程编辑</span>
         <h1>{{ isCreate ? '创建课程' : '编辑课程' }}</h1>
         <p class="muted">维护课程基本信息、章节与视频；封面和学习辅助由异步 Worker 处理。</p>
       </div>
@@ -423,7 +422,7 @@ onMounted(async () => {
         </div>
       </section>
 
-      <el-tabs v-if="detail" model-value="basic" class="course-tabs">
+      <el-tabs v-if="detail" default-value="0" class="course-tabs">
         <el-tab-pane label="基本信息">
           <section class="surface-panel tab-panel basic-panel">
             <el-alert
@@ -537,12 +536,12 @@ onMounted(async () => {
 
 .identity-cover {
   display: grid;
-  width: 128px;
-  aspect-ratio: 16 / 10;
+  width: 132px;
+  aspect-ratio: 16 / 9;
   place-items: center;
   overflow: hidden;
-  border-radius: 12px;
-  background: var(--elp-bg);
+  border-radius: var(--elp-radius-md);
+  background: linear-gradient(135deg, #e8efff, #f4f8ff);
   color: var(--elp-muted);
   font-size: 12px;
 }
@@ -567,9 +566,10 @@ onMounted(async () => {
 .identity-title h2 {
   margin: 0;
   overflow-wrap: anywhere;
-  color: var(--elp-navy);
-  font-size: 22px;
-  line-height: 1.45;
+  color: var(--elp-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .status-draft,

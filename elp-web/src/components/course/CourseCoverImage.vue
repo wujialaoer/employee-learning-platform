@@ -8,9 +8,10 @@ const props = defineProps<{
   alt?: string
 }>()
 const failed = ref(false)
+const placeholderFailed = ref(false)
 const placeholderUrl = '/api/v1/files/course-covers/placeholder'
 const source = computed(() => {
-  if (failed.value || !props.cover.url) return placeholderUrl
+  if (failed.value) return placeholderUrl
   return props.cover.url
 })
 
@@ -18,18 +19,28 @@ watch(
   () => props.cover.url,
   () => {
     failed.value = false
+    placeholderFailed.value = false
   },
 )
 
 function onError(): void {
-  if (!failed.value) failed.value = true
+  if (!failed.value) {
+    failed.value = true
+    return
+  }
+  placeholderFailed.value = true
 }
 </script>
 
 <template>
   <div class="cover-image" aria-label="课程封面">
-    <img :src="source" :alt="alt || '课程封面'" @error="onError" />
-    <span v-if="failed && source === placeholderUrl">暂无封面</span>
+    <img
+      v-if="source && !placeholderFailed"
+      :src="source"
+      :alt="alt || '课程封面'"
+      @error="onError"
+    />
+    <span v-else class="cover-placeholder">暂无封面</span>
   </div>
 </template>
 
@@ -41,8 +52,9 @@ function onError(): void {
   place-items: center;
   overflow: hidden;
   border-radius: 8px;
-  background: #f3f4f6;
-  color: #9ca3af;
+  background: linear-gradient(135deg, #e8efff, #f4f8ff);
+  color: var(--elp-muted);
+  font-size: 11px;
 }
 
 .cover-image img {
@@ -51,7 +63,10 @@ function onError(): void {
   object-fit: cover;
 }
 
-.cover-image span {
+.cover-placeholder {
   position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
 }
 </style>

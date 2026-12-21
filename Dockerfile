@@ -18,7 +18,7 @@ ARG NGINX_IMAGE=docker.io/library/nginx:stable-alpine-slim
 ARG UV_IMAGE=docker.io/astral/uv:0.13.10
 ARG MARIADB_IMAGE=docker.io/library/mariadb:13.0.2
 # 与 podman-compose.yml 的 SILO_IMAGE / SILO_MC_IMAGE 同步固定；升级对象存储时一起改。
-ARG MC_IMAGE=docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+ARG MC_IMAGE=docker.io/pgsty/mc:latest
 
 ## ---------- 前端构建：类型检查 + Vite 产物 ----------
 FROM ${NODE_IMAGE} AS web-build

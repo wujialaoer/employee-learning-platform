@@ -191,8 +191,7 @@ onMounted(() => {
   <main class="page-stack admin-statistics">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">平台管理 / 学习统计</span>
-        <h1>管理员统计</h1>
+        <h1>学习统计</h1>
         <p class="muted">平台全量口径与讲师统计一致；不展示完成百分比。</p>
       </div>
       <div class="page-actions">
@@ -200,14 +199,9 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="surface-panel filter-panel" aria-labelledby="statistics-filter-title">
-      <div class="panel-heading">
-        <div>
-          <h2 id="statistics-filter-title">统计筛选</h2>
-          <p>按日期、课程、分类和讲师查看平台学习数据。</p>
-        </div>
-      </div>
-      <el-form label-position="top" @submit.prevent="applyFilters">
+    <section class="ui-card filter-panel" aria-labelledby="statistics-filter-title">
+      <h2 id="statistics-filter-title" class="sr-only">统计筛选</h2>
+      <el-form label-position="left" @submit.prevent="applyFilters">
         <div class="filter-grid">
           <el-form-item label="开始日期"><el-input v-model="filters.dateFrom" type="date" /></el-form-item>
           <el-form-item label="结束日期"><el-input v-model="filters.dateTo" type="date" /></el-form-item>
@@ -378,28 +372,51 @@ onMounted(() => {
   font-size: 13px;
 }
 
-.filter-panel,
+.filter-panel {
+  padding: 16px 20px;
+}
+
 .state-panel,
 .overview-panel {
   padding: 20px;
 }
 
+.filter-panel :deep(.el-form) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .filter-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 16px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
 }
 
 .filter-grid :deep(.el-form-item) {
   min-width: 0;
+  margin: 0;
+}
+
+.filter-grid :deep(.el-input),
+.filter-grid :deep(.el-select) {
+  width: 160px;
+}
+
+.filter-grid :deep(.el-input__wrapper),
+.filter-grid :deep(.el-select__wrapper) {
+  min-height: 32px;
 }
 
 .filter-actions {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 10px;
+  margin-left: auto;
 }
 
 .options-error {
@@ -407,35 +424,20 @@ onMounted(() => {
 }
 
 .full-width {
-  width: 100%;
+  width: 160px;
 }
 
-.overview-panel :deep(.metric-card) {
-  border-color: var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface);
-  box-shadow: none;
+.overview-panel {
+  padding: 0;
 }
 
-.overview-panel :deep(.metric-label),
-.overview-panel :deep(.metric-hint) {
-  color: var(--elp-muted);
-}
-
-.overview-panel :deep(.metric-value) {
-  color: var(--elp-navy);
-}
-
-.overview-panel :deep(.distribution) {
-  border: 1px solid var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface-soft);
-  color: var(--elp-muted);
+.overview-panel :deep(.learning-overview) {
+  padding: 16px 20px;
 }
 
 .trend-panel {
-  padding: 22px;
-  overflow-x: auto;
+  padding: 0;
+  overflow: hidden;
 }
 
 .trend-panel :deep(.admin-trend) {
@@ -493,67 +495,7 @@ onMounted(() => {
 
 .quiz-panel {
   min-width: 0;
-}
-
-.quiz-panel :deep(.quiz-statistics) {
-  gap: 18px;
-  padding: 22px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.quiz-panel :deep(.quiz-statistics .heading h2),
-.quiz-panel :deep(.quiz-statistics .table-heading h3),
-.quiz-panel :deep(.quiz-statistics .distribution h3) {
-  color: var(--elp-navy);
-}
-
-.quiz-panel :deep(.quiz-statistics .muted),
-.quiz-panel :deep(.quiz-statistics .status) {
-  color: var(--elp-muted);
-}
-
-.quiz-panel :deep(.quiz-statistics .error) {
-  color: var(--elp-danger);
-}
-
-.quiz-panel :deep(.quiz-statistics .filters),
-.quiz-panel :deep(.quiz-statistics .distribution),
-.quiz-panel :deep(.quiz-statistics .learners) {
-  border-color: var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface-soft);
-}
-
-.quiz-panel :deep(.quiz-statistics .filter-grid input),
-.quiz-panel :deep(.quiz-statistics .filter-grid select) {
-  border-color: var(--elp-border);
-  border-radius: 10px;
-  background: var(--elp-surface);
-  color: var(--elp-text);
-}
-
-.quiz-panel :deep(.quiz-statistics .metric-card) {
-  border-color: var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface);
-  box-shadow: none;
-}
-
-.quiz-panel :deep(.quiz-statistics .metric-label),
-.quiz-panel :deep(.quiz-statistics .metric-hint) {
-  color: var(--elp-muted);
-}
-
-.quiz-panel :deep(.quiz-statistics .metric-value) {
-  color: var(--elp-navy);
-}
-
-@media (max-width: 1000px) {
-  .filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  overflow: hidden;
 }
 
 @media (max-width: 760px) {
@@ -569,19 +511,13 @@ onMounted(() => {
 
 @media (max-width: 680px) {
   .filter-panel,
-  .state-panel,
-  .overview-panel,
-  .trend-panel,
-  .quiz-panel :deep(.quiz-statistics) {
+  .state-panel {
     padding: 16px;
-  }
-
-  .filter-grid {
-    grid-template-columns: 1fr;
   }
 
   .filter-actions {
     justify-content: flex-start;
+    margin-left: 0;
   }
 
   .sort-select {

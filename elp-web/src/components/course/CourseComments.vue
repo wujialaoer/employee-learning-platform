@@ -16,6 +16,8 @@ const props = defineProps<{
   canReplyComments: boolean
   lecturerId: string
   canModerate?: boolean
+  /** 当前登录用户显示名：仅用于发表框左侧的头像字 */
+  currentDisplayName?: string
 }>()
 
 const comments = ref<CommentListData | null>(null)
@@ -30,6 +32,7 @@ const page = ref(1)
 const pageSize = ref(20)
 let generation = 0
 let active = true
+const currentInitial = computed(() => initialOf(props.currentDisplayName || '学'))
 
 // 评论处置内联在课程评论区：独立评论管理页已按 CR-14 隐藏，具备 review:moderate 的
 // 用户在此切换到管理视图（含已隐藏评论）执行隐藏/恢复，后端仍做权限与版本校验。
@@ -169,12 +172,16 @@ async function submit(content: string): Promise<void> {
   }
 }
 
+function initialOf(displayName: string): string {
+  return Array.from(displayName.trim())[0]?.toUpperCase() || '学'
+}
+
 function canReplyTo(_comment: CommentItem): boolean {
   return props.canReplyComments
 }
 
 function replyLabel(reply: CommentReply): string {
-  return reply.user.id === props.lecturerId ? '讲师回复' : '回复'
+  return reply.user.id === props.lecturerId ? '讲师' : ''
 }
 
 function startReply(commentId: string): void {
@@ -235,95 +242,115 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="comments-panel" aria-labelledby="course-comments-title">
-    <header class="comments-heading">
-      <div>
+    <div class="ui-card-h">
+      <div class="ui-card-t">
         <h2 id="course-comments-title">课程评论区</h2>
-        <p>可自由发布多条评论，所有登录用户均可回复。</p>
+        <p v-if="manageMode" class="ui-hint">可自由发布多条评论，所有登录用户均可回复。</p>
       </div>
-      <span v-if="manageMode && adminComments" class="comment-total">{{ adminComments.total }} 条（含已隐藏）</span>
-      <span v-else-if="comments" class="comment-total">{{ comments.total }} 条公开评论</span>
-      <button
-        v-if="canModerate"
-        type="button"
-        class="manage-toggle"
-        :aria-pressed="manageMode"
-        @click="toggleManageMode"
-      >
-        {{ manageMode ? '返回公开视图' : '管理视图（含已隐藏）' }}
-      </button>
-    </header>
-
-    <p class="status" role="status" aria-live="polite">{{ statusText }}</p>
-    <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
-
-    <div v-if="canComment && !manageMode" class="comment-compose">
-      <CommentForm ref="commentForm" :submitting="submitting" :disabled="loading" @submit="submit" />
+      <div class="ui-ops">
+        <span v-if="canModerate && !manageMode" class="ui-meta">「管理视图（含已隐藏）」仅管理员可见</span>
+        <span v-if="manageMode && adminComments" class="ui-meta">{{ adminComments.total }} 条（含已隐藏）</span>
+        <span v-else-if="comments" class="ui-meta">{{ comments.total }} 条公开评论</span>
+        <button
+          v-if="canModerate"
+          type="button"
+          class="ui-btn sm"
+          :aria-pressed="manageMode"
+          @click="toggleManageMode"
+        >
+          {{ manageMode ? '返回公开视图' : '管理视图（含已隐藏）' }}
+        </button>
+      </div>
     </div>
 
-    <div v-if="loading" class="state">{{ manageMode ? '正在加载管理视图……' : '正在加载评论……' }}</div>
+    <p class="sr-only" role="status" aria-live="polite">{{ statusText }}</p>
+    <p v-if="errorMessage" class="ui-note err" role="alert">{{ errorMessage }}</p>
+
+    <div v-if="canComment && !manageMode" class="ui-cmt-in">
+      <div class="avatar" aria-hidden="true">{{ currentInitial }}</div>
+      <div class="bd">
+        <CommentForm ref="commentForm" :submitting="submitting" :disabled="loading" @submit="submit" />
+      </div>
+    </div>
+
+    <div v-if="loading" class="ui-empty">{{ manageMode ? '正在加载管理视图……' : '正在加载评论……' }}</div>
     <template v-else-if="manageMode">
-      <div v-if="!adminComments || adminComments.items.length === 0" class="state">暂无评论。</div>
-      <article v-for="item in adminComments?.items ?? []" :key="item.id" class="comment-item">
-        <div class="comment-heading">
-          <div class="avatar" aria-hidden="true">{{ item.user.displayName.trim().slice(0, 1) || '学' }}</div>
-          <div>
-            <strong>{{ item.user.displayName }}</strong>
-            <time :datetime="item.createdAt">{{ formatTime(item.createdAt) }}</time>
+      <div v-if="!adminComments || adminComments.items.length === 0" class="ui-empty">暂无评论。</div>
+      <article v-for="item in adminComments?.items ?? []" :key="item.id" class="ui-cmt comment-item">
+        <div class="ui-hd">
+          <div class="avatar" aria-hidden="true">{{ initialOf(item.user.displayName) }}</div>
+          <div class="who">
+            <div class="author">{{ item.user.displayName }}</div>
+            <time class="ui-meta" :datetime="item.createdAt">{{ formatTime(item.createdAt) }}</time>
           </div>
-          <span class="hidden-note">{{ item.moderationStatus === 'HIDDEN' ? '已隐藏' : '公开' }}</span>
-        </div>
-        <p class="content">{{ item.content }}</p>
-        <div class="comment-reply-action">
+          <span class="ui-sp"></span>
+          <el-tag size="small" :type="item.moderationStatus === 'HIDDEN' ? 'info' : 'success'">
+            {{ item.moderationStatus === 'HIDDEN' ? '已隐藏' : '公开' }}
+          </el-tag>
           <button
             v-if="item.moderationStatus === 'VISIBLE'"
             type="button"
+            class="ui-btn sm danger"
             @click="openModeration(item, 'HIDE')"
           >
             隐藏
           </button>
-          <button v-else type="button" @click="openModeration(item, 'RESTORE')">恢复</button>
+          <button v-else type="button" class="ui-btn sm" @click="openModeration(item, 'RESTORE')">恢复</button>
         </div>
+        <p class="ui-tx">{{ item.content }}</p>
+        <p v-if="item.moderationStatus === 'HIDDEN'" class="ui-meta mod-note">
+          处置状态：已隐藏 · 处置版本 v{{ item.moderationVersion }}
+        </p>
       </article>
     </template>
-    <div v-else-if="comments && comments.items.length === 0" class="state">暂无公开评论。</div>
+    <div v-else-if="comments && comments.items.length === 0" class="ui-empty">暂无公开评论。</div>
     <template v-else>
-      <article v-for="comment in comments?.items ?? []" :key="comment.id" class="comment-item">
-        <div class="comment-heading">
-          <div class="avatar" aria-hidden="true">{{ comment.user.displayName.trim().slice(0, 1) || '学' }}</div>
-          <div>
-            <strong>{{ comment.user.displayName }}</strong>
-            <time :datetime="comment.createdAt">{{ formatTime(comment.createdAt) }}</time>
+      <article v-for="comment in comments?.items ?? []" :key="comment.id" class="ui-cmt comment-item">
+        <div class="ui-hd">
+          <div class="avatar" aria-hidden="true">{{ initialOf(comment.user.displayName) }}</div>
+          <div class="who">
+            <div class="author">{{ comment.user.displayName }}</div>
+            <time class="ui-meta" :datetime="comment.createdAt">{{ formatTime(comment.createdAt) }}</time>
           </div>
-          <span v-if="comment.moderationStatus === 'HIDDEN'" class="hidden-note">仅自己可见</span>
+          <span v-if="comment.moderationStatus === 'HIDDEN'" class="ui-meta own-hidden">仅自己可见</span>
         </div>
-        <p class="content">{{ comment.content }}</p>
+        <p class="ui-tx">{{ comment.content }}</p>
         <div v-if="comment.replies.length" class="replies" aria-label="回复列表">
-          <div v-for="reply in comment.replies" :key="reply.id" class="reply-item">
-            <div class="reply-meta">
-              <strong>{{ reply.user.displayName }}</strong>
-              <span>{{ replyLabel(reply) }}</span>
-              <time :datetime="reply.createdAt">{{ formatTime(reply.createdAt) }}</time>
-            </div>
-            <p>{{ reply.content }}</p>
-          </div>
+          <p v-for="reply in comment.replies" :key="reply.id" class="reply-item">
+            <b>{{ reply.user.displayName }}<template v-if="replyLabel(reply)">（{{ replyLabel(reply) }}）</template>：</b>{{ reply.content }}
+            <time class="ui-meta" :datetime="reply.createdAt">{{ formatTime(reply.createdAt) }}</time>
+          </p>
         </div>
-        <div v-if="canReplyTo(comment)" class="comment-reply-action">
-          <CommentReplyForm
-            v-if="replyingId === comment.id"
-            :submitting="replySubmitting"
-            @submit="submitReply(comment.id, $event)"
-            @cancel="cancelReply"
-          />
-          <button v-else type="button" @click="startReply(comment.id)">回复</button>
+        <div v-if="canReplyTo(comment)" class="ui-ft">
+          <template v-if="replyingId === comment.id">
+            <CommentReplyForm
+              class="reply-form"
+              :submitting="replySubmitting"
+              @submit="submitReply(comment.id, $event)"
+              @cancel="cancelReply"
+            />
+          </template>
+          <template v-else>
+            <button type="button" class="ui-btn link" @click="startReply(comment.id)">回复</button>
+            <span class="ui-meta">{{ comment.replies.length }} 条回复</span>
+          </template>
         </div>
       </article>
     </template>
 
-    <div v-if="listTotal > 0" class="pagination">
-      <button type="button" :disabled="loading || page <= 1" @click="changePage(page - 1)">上一页</button>
-      <span aria-current="page">{{ page }} / {{ listTotalPages }}</span>
-      <button type="button" :disabled="loading || page >= listTotalPages" @click="changePage(page + 1)">下一页</button>
+    <div v-if="listTotal > 0" class="ui-pager">
+      <span v-if="manageMode" class="ui-meta">
+        共 {{ listTotal }} 条（含已隐藏）· 每页 {{ pageSize }} 条
+      </span>
+      <span v-else class="ui-meta">第 {{ page }} / {{ listTotalPages }} 页</span>
+      <div class="ui-pg">
+        <button type="button" class="ui-btn sm" :disabled="loading || page <= 1" @click="changePage(page - 1)">上一页</button>
+        <button type="button" class="ui-btn sm" :disabled="loading || page >= listTotalPages" @click="changePage(page + 1)">下一页</button>
+      </div>
     </div>
+    <p v-if="manageMode" class="ui-hint block manage-note">
+      管理视图下同时展示公开评论与已隐藏评论，不展示回复列表；已隐藏评论不进入公开列表与公开回复展示，不物理删除，处置记录只追加，课程评分不受影响。
+    </p>
 
     <el-dialog
       v-if="moderationDialog"
@@ -345,150 +372,119 @@ onBeforeUnmount(() => {
     </el-dialog>
   </section>
 </template>
-
 <style scoped>
+/* 设计稿 06 / 25：评论区卡 = 标题行 + 发表框（头像 + 输入区）+ 评论（头像 / 内容 / 回复框 / 回复与条数） */
 .comments-panel {
-  display: grid;
-  gap: 16px;
-}
-
-.comments-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-h2,
-p {
-  margin-top: 0;
-}
-
-.comment-total,
-.status,
-.hidden-note {
-  color: var(--elp-muted);
-  font-size: 13px;
-}
-
-.error {
-  color: var(--elp-danger);
-}
-
-.comment-compose {
-  padding: 16px;
-  border: 1px solid var(--elp-border);
-  border-radius: var(--elp-radius-md, 10px);
-  background: var(--elp-surface-soft);
-}
-
-.state {
-  padding: 24px;
-  color: var(--elp-muted);
-  text-align: center;
-}
-
-.comment-item {
-  display: grid;
-  gap: 12px;
-  padding: 18px 0;
-  border-top: 1px solid var(--elp-border);
-}
-
-.comment-heading,
-.reply-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.comment-heading time,
-.reply-meta time {
-  margin-left: auto;
-  color: var(--elp-muted);
-  font-size: 12px;
+  min-width: 0;
 }
 
 .avatar {
   display: grid;
-  width: 34px;
-  height: 34px;
+  flex: none;
+  width: 32px;
+  height: 32px;
   place-items: center;
   border-radius: 50%;
   background: var(--elp-primary-soft);
-  color: var(--elp-primary-dark);
-  font-weight: 700;
+  color: var(--elp-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
 }
 
-.content {
+.ui-cmt-in .bd {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-hd .who {
+  display: grid;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.author {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ui-card-t {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.ui-card-t .ui-hint {
   margin: 0;
-  line-height: 1.7;
+}
+
+.own-hidden {
+  margin-left: auto;
+}
+
+.mod-note {
+  margin: 0 0 0 42px;
+}
+
+.manage-note {
+  padding: 12px 20px;
+  border-top: 1px solid var(--elp-hairline-row);
+}
+
+.ui-tx {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .replies {
   display: grid;
-  gap: 10px;
-  margin-left: 44px;
-  padding: 12px 14px;
-  border-radius: var(--elp-radius-md, 10px);
-  background: var(--elp-surface-soft);
+  gap: 6px;
+  margin: 0 0 8px 42px;
+  padding: 10px 12px;
+  border-radius: var(--elp-radius-md);
+  background: #f8f9fb;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
 }
 
-.reply-item p {
-  margin: 6px 0 0;
+.reply-item {
+  margin: 0;
   line-height: 1.7;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.reply-meta span {
-  color: var(--elp-primary);
+.reply-item b {
+  color: var(--elp-text);
+  font-weight: 500;
+}
+
+.reply-item time {
+  margin-left: 8px;
+}
+
+.ui-ft .ui-btn.link {
   font-size: 12px;
 }
 
-.comment-reply-action {
-  display: flex;
-  justify-content: flex-end;
+.ui-ft .reply-form {
+  flex: 1;
+  min-width: 0;
 }
 
-.comment-reply-action > button {
-  min-height: 34px;
-  padding: 6px 12px;
-  border: 1px solid var(--elp-border);
-  border-radius: 6px;
-  background: var(--elp-surface);
-  color: var(--elp-primary-dark);
-  cursor: pointer;
-}
-
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-
-.pagination button {
-  min-height: 34px;
-  padding: 6px 12px;
-  border: 1px solid var(--elp-border);
-  border-radius: 6px;
-  background: var(--elp-surface);
-  color: var(--elp-text);
-  cursor: pointer;
-}
-
-.pagination button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.ui-pg {
+  margin-left: 0;
 }
 
 @media (max-width: 640px) {
-  .comments-heading {
-    flex-direction: column;
+  .ui-card-h,
+  .ui-hd {
+    flex-wrap: wrap;
   }
 
-  .replies {
+  .replies,
+  .ui-cmt .ui-tx,
+  .ui-cmt .ui-ft {
     margin-left: 0;
   }
 }

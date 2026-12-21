@@ -120,21 +120,24 @@ onMounted(() => {
 
 <style scoped>
 .course-title {
-  margin: 0 0 16px;
-  color: var(--elp-navy, #101d3f);
+  margin: 0 0 14px;
+  color: var(--elp-text);
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
-  margin-bottom: 18px;
-  padding: 14px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 12px;
-  background: var(--elp-surface-soft, #f8fafc);
+  margin-bottom: 14px;
+}
+
+.filters :deep(.el-input),
+.filters :deep(.el-select) {
+  width: 180px;
+  flex: 0 1 180px;
 }
 
 .error {
@@ -154,8 +157,6 @@ onMounted(() => {
 
 :deep(.el-table) {
   overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 11px;
 }
 
 :deep(.el-pagination) {
@@ -166,8 +167,8 @@ onMounted(() => {
 }
 
 @media (max-width: 700px) {
-  .filters {
-    grid-template-columns: 1fr;
+  .filters > * {
+    width: 100%;
   }
 }
 </style>

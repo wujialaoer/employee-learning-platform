@@ -195,7 +195,6 @@ onMounted(() => {
   <main class="page-stack courses-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">课程管理</span>
         <h1>我的课程</h1>
         <p class="muted">讲师仅显示本人课程；管理员可按讲师筛选全部课程。</p>
       </div>
@@ -218,12 +217,9 @@ onMounted(() => {
       <el-button type="primary" plain :loading="loading" @click="loadCourses">重新加载</el-button>
     </el-alert>
 
-    <section class="table-panel courses-panel" aria-labelledby="course-filter-title">
-      <el-form class="table-toolbar filter-toolbar" label-position="top" @submit.prevent="applyFilters">
-        <div class="toolbar-heading">
-          <h2 id="course-filter-title">课程筛选</h2>
-          <p>按课程属性与提交时间缩小结果范围。</p>
-        </div>
+    <section class="ui-card filter-card" aria-labelledby="course-filter-title">
+      <h2 id="course-filter-title" class="sr-only">课程筛选</h2>
+      <el-form class="filter-toolbar" label-position="left" @submit.prevent="applyFilters">
         <div class="filter-grid">
           <el-form-item label="关键词">
             <el-input v-model="filters.keyword" name="keyword" placeholder="课程标题" clearable />
@@ -253,7 +249,9 @@ onMounted(() => {
           <el-button :disabled="loading" @click="resetFilters">重置</el-button>
         </div>
       </el-form>
+    </section>
 
+    <section class="ui-card courses-panel" aria-label="课程列表">
       <div v-loading="loading" class="course-list-body" :aria-busy="loading">
         <el-skeleton v-if="loading && !courses" :rows="6" animated aria-label="正在加载课程列表" />
         <div v-else-if="courses && courses.items.length === 0" class="page-empty table-empty">
@@ -364,61 +362,58 @@ onMounted(() => {
   min-width: 0;
 }
 
+.filter-card {
+  padding: 16px 20px;
+}
+
 .filter-toolbar {
-  align-items: flex-end;
-}
-
-.toolbar-heading {
-  flex: 0 0 180px;
-  min-width: 0;
-}
-
-.toolbar-heading h2 {
-  margin: 0;
-  color: var(--elp-navy);
-  font-size: 16px;
-}
-
-.toolbar-heading p {
-  margin: 5px 0 0;
-  color: var(--elp-muted);
-  font-size: 11px;
-  line-height: 1.6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .filter-grid {
-  display: grid;
-  flex: 1 1 640px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 16px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
 }
 
-.filter-form :deep(.el-form-item),
 .filter-toolbar :deep(.el-form-item) {
   min-width: 0;
-  margin-bottom: 0;
+  margin: 0;
 }
 
 .filter-toolbar :deep(.el-input),
 .filter-toolbar :deep(.el-select) {
-  width: 100%;
+  width: 160px;
+}
+
+.filter-toolbar :deep(.el-input__wrapper),
+.filter-toolbar :deep(.el-select__wrapper) {
+  min-height: 32px;
 }
 
 .full-width {
-  width: 100%;
+  width: 160px;
 }
 
 .filter-actions {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.courses-panel {
+  overflow: hidden;
 }
 
 .course-list-body {
   min-width: 0;
-  padding: 20px;
 }
 
 .course-list-body :deep(.el-table) {
@@ -487,20 +482,10 @@ onMounted(() => {
   overflow-x: auto;
 }
 
-@media (max-width: 1180px) {
-  .toolbar-heading,
-  .filter-grid {
-    flex-basis: 100%;
-  }
-}
-
 @media (max-width: 820px) {
-  .filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .course-list-body {
-    padding: 16px;
+  .filter-toolbar :deep(.el-input),
+  .filter-toolbar :deep(.el-select) {
+    width: 140px;
   }
 }
 
@@ -512,15 +497,6 @@ onMounted(() => {
 
   .page-actions {
     width: 100%;
-  }
-
-  .filter-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .filter-grid {
-    grid-template-columns: 1fr;
   }
 
   .table-pagination {

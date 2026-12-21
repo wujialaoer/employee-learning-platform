@@ -175,7 +175,7 @@ describe('course center and detail', () => {
     await waitStatus('共 1 门课程')
 
     expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
-    expect(root.querySelector('.filter-panel.surface-panel')).not.toBeNull()
+    expect(root.querySelector('.filter-panel.ui-card')).not.toBeNull()
     expect(root.querySelector('.table-pagination')).not.toBeNull()
     expect(root.textContent).toContain('Python 入门')
     expect(root.textContent).toContain('继续学习')
@@ -189,7 +189,7 @@ describe('course center and detail', () => {
     const root = await openPage(CourseDetailView, `/courses/${COURSE_ID}`)
     await waitStatus('课程详情已加载')
 
-    expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
+    expect(root.querySelector('#course-title')?.textContent).toBe('Python 入门')
     expect(root.querySelector('.detail-toolbar')).toBeNull()
     expect(root.querySelector('.course-overview')).not.toBeNull()
     expect(root.querySelector('.feedback-stack .rating-panel')).toBeNull()

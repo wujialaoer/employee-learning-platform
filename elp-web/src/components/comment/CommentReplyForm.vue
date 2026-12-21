@@ -34,80 +34,34 @@ function submit(): void {
 
 <template>
   <div class="comment-reply-form">
-    <label for="comment-reply-content">回复</label>
+    <label class="sr-only" for="comment-reply-content">回复</label>
     <textarea
       id="comment-reply-content"
       v-model="content"
+      class="ui-ta"
       maxlength="1000"
-      rows="3"
+      rows="2"
+      placeholder="写下你的回复…"
       :disabled="submitting"
     />
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="actions">
-      <button type="button" class="primary" :disabled="submitting" @click="submit">
+      <button type="button" class="ui-btn primary sm" :disabled="submitting" @click="submit">
         {{ submitting ? '正在发布' : '发布回复' }}
       </button>
-      <button type="button" :disabled="submitting" @click="emit('cancel')">取消</button>
+      <button type="button" class="ui-btn sm" :disabled="submitting" @click="emit('cancel')">取消</button>
     </div>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
   </div>
 </template>
-
 <style scoped>
+/* 设计稿 06：评论下方的内联回复框 */
 .comment-reply-form {
-  display: grid;
   min-width: 0;
-  gap: 9px;
-}
-
-label {
-  color: var(--elp-text);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-textarea {
-  width: 100%;
-  min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface);
-  color: var(--elp-text);
-  line-height: 1.65;
-  resize: vertical;
 }
 
 .error {
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--elp-danger);
-  font-size: 13px;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-button {
-  min-height: 36px;
-  padding: 8px 14px;
-  border: 1px solid var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface);
-  color: var(--elp-text);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.primary {
-  border-color: var(--elp-primary);
-  background: var(--elp-primary);
-  color: var(--elp-surface);
-}
-
-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+  font-size: 12px;
 }
 </style>

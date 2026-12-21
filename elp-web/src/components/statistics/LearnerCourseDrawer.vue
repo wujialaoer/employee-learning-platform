@@ -141,22 +141,28 @@ onMounted(() => {
 
 <style scoped>
 .learner-title {
-  margin: 0 0 16px;
-  color: var(--elp-navy, #101d3f);
+  margin: 0 0 14px;
+  color: var(--elp-text);
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .filters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
-  align-items: end;
-  margin-bottom: 18px;
-  padding: 14px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 12px;
-  background: var(--elp-surface-soft, #f8fafc);
+  margin-bottom: 14px;
+}
+
+.filters :deep(.el-input),
+.filters :deep(.el-select) {
+  width: 180px;
+  flex: 0 1 180px;
+}
+
+.filters .full-width {
+  width: 180px;
 }
 
 .full-width {
@@ -175,8 +181,6 @@ onMounted(() => {
 
 :deep(.el-table) {
   overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 11px;
 }
 
 :deep(.el-pagination) {
@@ -186,15 +190,9 @@ onMounted(() => {
   margin-top: 16px;
 }
 
-@media (max-width: 900px) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .filters {
-    grid-template-columns: 1fr;
+@media (max-width: 700px) {
+  .filters > * {
+    width: 100%;
   }
 }
 </style>

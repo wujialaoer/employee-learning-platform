@@ -16,45 +16,34 @@ defineProps<{
 
 <style scoped>
 .metric-card {
-  position: relative;
   display: grid;
-  gap: 8px;
   min-width: 0;
-  overflow: hidden;
-  padding: 18px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 14px;
-  background: var(--elp-surface, #fff);
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
-}
-
-.metric-card::before {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--elp-primary, #2563eb), #60a5fa);
-  content: '';
+  padding: 14px 16px;
+  border: 1px solid var(--elp-border);
+  border-radius: var(--elp-radius);
+  background: #fff;
 }
 
 .metric-label,
 .metric-hint {
-  color: var(--elp-muted, #64748b);
+  color: var(--elp-muted);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .metric-value {
   overflow: hidden;
-  color: var(--elp-navy, #101d3f);
-  font-size: 28px;
-  line-height: 1.15;
+  margin-top: 6px;
+  color: var(--elp-text);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .metric-hint {
-  font-size: 11px;
+  margin-top: 4px;
 }
 </style>

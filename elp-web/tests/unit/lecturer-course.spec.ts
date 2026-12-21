@@ -646,6 +646,7 @@ describe('lecturer course pages', () => {
     }))
     const root = await openPage(CourseEditView, `/lecturer/courses/${COURSE_ID}/edit`)
     await waitStatus('课程资料已加载')
+    expect(root.querySelector('#course-title')).not.toBeNull()
 
     await fill('course-title', '未保存的基本信息草稿')
     const chapterTab = [...root.querySelectorAll<HTMLElement>('[role="tab"]')].find((node) => node.textContent?.includes('章节与视频'))

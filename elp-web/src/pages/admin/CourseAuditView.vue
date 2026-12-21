@@ -226,7 +226,6 @@ onMounted(() => {
   <main class="page-stack audit-detail-page">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">平台管理 / 课程审核</span>
         <h1>课程审核详情</h1>
         <p class="muted">预览不写入学习进度；学习辅助处理中或失败不影响课程审核。</p>
       </div>
@@ -421,31 +420,66 @@ onMounted(() => {
 
 .audit-content {
   display: grid;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: 16px;
   min-width: 0;
+}
+
+.audit-content > :not(.action-card) {
+  grid-column: 1;
+}
+
+.audit-content > .action-card {
+  position: sticky;
+  top: calc(var(--elp-header-height) + var(--elp-crumb-height) + 16px);
+  grid-column: 2;
+  grid-row: 1 / span 4;
 }
 
 .identity-panel,
 .action-card {
   min-width: 0;
-  padding: 22px;
+  overflow: hidden;
+}
+
+.identity-panel :deep(.preview-header) {
+  padding: 16px 20px;
+  border: 0;
 }
 
 .version-badge {
   flex: 0 0 auto;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--elp-primary-soft);
-  color: var(--elp-primary-dark);
-  font-size: 12px;
-  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--elp-neutral-soft);
+  color: var(--elp-text-secondary);
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .preview-grid {
   display: grid;
   grid-template-columns: minmax(260px, 0.8fr) minmax(0, 2fr);
-  gap: 18px;
+  gap: 16px;
   min-width: 0;
+}
+
+.preview-grid :deep(.directory h2),
+.preview-grid :deep(.player h2) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.preview-grid :deep(.el-card__body) {
+  padding: 16px 20px;
 }
 
 .table-heading {
@@ -454,8 +488,9 @@ onMounted(() => {
 
 .table-heading h2 {
   margin: 0;
-  color: var(--elp-navy);
-  font-size: 18px;
+  color: var(--elp-text);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .table-heading p {
@@ -480,17 +515,18 @@ onMounted(() => {
 .metadata {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
-  margin-bottom: 16px;
+  gap: 6px 16px;
+  padding: 16px 20px 0;
   color: var(--elp-muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  padding: 14px 20px 18px;
 }
 
 .dialog-course {
@@ -510,6 +546,19 @@ onMounted(() => {
   padding-left: 20px;
 }
 
+@media (max-width: 1020px) {
+  .audit-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .audit-content > :not(.action-card),
+  .audit-content > .action-card {
+    position: static;
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
 @media (max-width: 860px) {
   .preview-grid {
     grid-template-columns: 1fr;
@@ -524,11 +573,6 @@ onMounted(() => {
 
   .page-actions {
     width: 100%;
-  }
-
-  .identity-panel,
-  .action-card {
-    padding: 18px;
   }
 
   .panel-heading {

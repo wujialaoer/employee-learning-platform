@@ -29,182 +29,217 @@ function formatDateTime(value: string): string {
 </script>
 
 <template>
-  <section class="result-view" aria-labelledby="quiz-result-title">
-    <header class="result-heading">
-      <div>
-        <h2 id="quiz-result-title">测验结果</h2>
-        <p class="muted">交卷时间：{{ formatDateTime(props.result.submittedAt) }}</p>
-      </div>
-      <div class="score" aria-label="测验得分">
-        <strong>{{ props.result.score }}</strong>
-        <span> / {{ props.result.totalScore }} 分</span>
-      </div>
-    </header>
+  <section class="ui-card result-view" aria-labelledby="quiz-result-title">
+    <div class="ui-card-h">
+      <h2 id="quiz-result-title">测验结果</h2>
+      <span class="ui-meta">交卷时间：{{ formatDateTime(props.result.submittedAt) }}</span>
+    </div>
 
-    <p class="notice">以下仅展示本人所选答案和每题得分。测验成绩不改变视频学习状态。</p>
-
-    <ol class="question-results">
-      <li v-for="question in props.result.questionResults" :key="question.questionId" class="question-result">
-        <div class="question-heading">
-          <h3>{{ question.stem }}</h3>
-          <span class="question-score">{{ question.score }} / {{ question.totalScore }} 分</span>
+    <div class="ui-card-b">
+      <div class="scorebox">
+        <div class="score" aria-label="测验得分">
+          <b>{{ props.result.score }}</b>
+          <span>/ {{ props.result.totalScore }} 分</span>
         </div>
-        <p class="muted">{{ typeLabels[question.type] }}</p>
-        <div class="selected-answer">
-          <span class="answer-label">本人答案</span>
-          <ul v-if="question.selectedOptions.length > 0">
-            <li v-for="option in question.selectedOptions" :key="option.optionId">{{ option.text }}</li>
-          </ul>
-          <p v-else class="muted">未作答</p>
+        <p class="ui-hint score-hint">
+          以下仅展示本人所选答案和每题得分。测验成绩不改变视频学习状态。
+        </p>
+      </div>
+    </div>
+
+    <ol class="qres">
+      <li
+        v-for="(question, index) in props.result.questionResults"
+        :key="question.questionId"
+        class="question-result"
+      >
+        <div class="qh">
+          <span class="qnum" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
+          <div class="qcopy">
+            <h3>{{ question.stem }}</h3>
+            <p>{{ typeLabels[question.type] }} · {{ question.totalScore }} 分</p>
+          </div>
+          <span class="sc" :class="{ zero: question.score === 0 }">
+            {{ question.score }} / {{ question.totalScore }} 分
+          </span>
+        </div>
+        <div class="ans">
+          <span class="lb">本人答案</span>
+          <div class="tx">
+            <template v-if="question.selectedOptions.length > 0">
+              <div
+                v-for="option in question.selectedOptions"
+                :key="option.optionId"
+              >
+                {{ option.text }}
+              </div>
+            </template>
+            <span v-else class="none">未作答</span>
+          </div>
         </div>
       </li>
     </ol>
 
-    <div class="actions">
+    <div class="result-actions">
       <el-button v-if="props.courseId" @click="emit('backToCourse')">返回课程</el-button>
-      <el-button v-else @click="emit('backToCenter')">返回测验中心</el-button>
-      <el-button v-if="props.courseId" type="primary" @click="emit('retake')">重新作答</el-button>
+      <el-button @click="emit('backToCenter')">返回测验中心</el-button>
+      <span class="ui-sp"></span>
+      <el-button type="primary" @click="emit('retake')">重新作答</el-button>
     </div>
   </section>
 </template>
 
 <style scoped>
 .result-view {
-  display: grid;
-  gap: 18px;
   min-width: 0;
 }
 
-.result-heading,
-.question-heading,
-.actions {
+.scorebox {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.result-heading {
-  padding: 22px;
-  border: 1px solid #dbeafe;
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at 92% 10%, rgb(96 165 250 / 18%), transparent 34%),
-    linear-gradient(135deg, #eff6ff, #fff);
-}
-
-.result-heading h2 {
-  margin: 0;
-  color: var(--elp-navy, #101d3f);
-  font-size: 22px;
+  gap: 24px;
+  padding: 4px 0 16px;
+  border-bottom: 1px solid var(--elp-hairline);
 }
 
 .score {
   display: flex;
+  flex: 0 0 auto;
   align-items: baseline;
-  padding: 12px 18px;
-  border: 1px solid #bfdbfe;
-  border-radius: 13px;
-  background: #fff;
-  color: var(--elp-primary-dark, #1d4ed8);
-  box-shadow: 0 8px 20px rgb(37 99 235 / 10%);
+  gap: 6px;
 }
 
-.score strong {
-  font-size: 34px;
+.score b {
+  color: var(--elp-primary);
+  font-size: 44px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   line-height: 1;
 }
 
 .score span {
-  color: var(--elp-muted, #64748b);
-  font-size: 13px;
+  color: var(--elp-muted);
+  font-size: 15px;
 }
 
-.muted,
-.notice {
-  margin: 5px 0 0;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-  line-height: 1.65;
-}
-
-.notice {
+.score-hint {
   margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 11px;
-  background: var(--elp-surface-soft, #f8fafc);
+  line-height: 1.8;
 }
 
-.question-results {
-  display: grid;
-  gap: 14px;
+.qres {
   margin: 0;
-  padding: 0;
+  padding: 0 20px;
   list-style: none;
 }
 
 .question-result {
-  display: grid;
-  gap: 10px;
-  padding: 18px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 14px;
-  background: var(--elp-surface, #fff);
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
+  padding: 16px 0;
+  border-bottom: 1px solid var(--elp-hairline-row);
 }
 
-.question-heading h3 {
+.question-result:last-child {
+  border-bottom: 0;
+}
+
+.qh {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.qnum {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--elp-radius-md);
+  background: var(--elp-primary-soft);
+  color: var(--elp-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.qcopy {
+  min-width: 0;
+}
+
+.qcopy h3 {
   margin: 0;
-  color: var(--elp-text, #172033);
-  font-size: 15px;
+  color: var(--elp-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qcopy p {
+  margin: 4px 0 0;
+  color: var(--elp-muted);
+  font-size: 12px;
+}
+
+.sc {
+  margin-left: auto;
+  color: var(--elp-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sc.zero {
+  color: var(--elp-muted);
+}
+
+.ans {
+  display: flex;
+  gap: 12px;
+  margin: 10px 0 0 42px;
+  font-size: 13px;
+}
+
+.ans .lb {
+  flex: none;
+  color: var(--elp-muted);
+}
+
+.ans .tx {
+  color: var(--elp-text);
   line-height: 1.7;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.question-score {
-  flex: 0 0 auto;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--elp-primary-soft, #eff6ff);
-  color: var(--elp-primary-dark, #1d4ed8);
-  font-size: 12px;
-  font-weight: 650;
+.ans .none {
+  color: var(--elp-muted);
 }
 
-.selected-answer {
-  margin-top: 2px;
-  padding: 13px 14px;
-  border: 1px solid #edf1f6;
-  border-radius: 10px;
-  background: var(--elp-surface-soft, #f8fafc);
-}
-
-.selected-answer ul {
-  margin: 8px 0 0;
-  padding-left: 20px;
-  color: #334155;
-  font-size: 13px;
-  line-height: 1.75;
-  white-space: pre-wrap;
-}
-
-.answer-label {
-  color: #334155;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.actions {
-  justify-content: flex-start;
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--elp-hairline);
 }
 
 @media (max-width: 640px) {
-  .result-heading {
+  .scorebox {
     align-items: flex-start;
     flex-direction: column;
-    padding: 18px;
+    gap: 12px;
+  }
+
+  .qh {
+    flex-wrap: wrap;
+  }
+
+  .sc {
+    margin-left: 42px;
   }
 }
 </style>

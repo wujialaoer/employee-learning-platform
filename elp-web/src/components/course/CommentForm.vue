@@ -41,58 +41,35 @@ function submit(): void {
 
 <template>
   <form class="comment-form" @submit.prevent="submit">
-    <label for="course-comment-content">发表评论</label>
+    <label class="sr-only" for="course-comment-content">发表评论</label>
     <textarea
       id="course-comment-content"
       v-model="content"
+      class="ui-ta"
       name="content"
       maxlength="500"
-      rows="4"
-      placeholder="请输入 1～500 字评论"
+      rows="2"
+      placeholder="发表你的评论…（纯文本展示）"
       :disabled="disabled || submitting"
     />
+    <div class="ops">
+      <p class="ui-hint">评论与回复均按纯文本展示，不解析富文本</p>
+      <button type="submit" class="ui-btn primary sm" :disabled="disabled || submitting">
+        {{ submitting ? '正在提交' : '发布评论' }}
+      </button>
+    </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <button type="submit" class="primary" :disabled="disabled || submitting">
-      {{ submitting ? '正在提交' : '发布评论' }}
-    </button>
   </form>
 </template>
-
 <style scoped>
+/* 设计稿 06：评论区顶部的发表框（头像由外层提供） */
 .comment-form {
-  display: grid;
-  gap: 10px;
-}
-
-label {
-  font-weight: 600;
-}
-
-textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--elp-border, #d1d5db);
-  border-radius: 6px;
-  resize: vertical;
+  min-width: 0;
 }
 
 .error {
-  margin: 0;
-  color: var(--elp-danger, #b91c1c);
-}
-
-.primary {
-  justify-self: start;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--elp-primary, #2563eb);
-  color: #fff;
-  cursor: pointer;
-}
-
-.primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+  margin: 8px 0 0;
+  color: var(--elp-danger);
+  font-size: 12px;
 }
 </style>

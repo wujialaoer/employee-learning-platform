@@ -211,13 +211,7 @@ async function handleLogout(): Promise<void> {
     <el-header class="app-header" height="64px">
       <div class="header-inner">
         <RouterLink class="brand" :to="brandTarget" aria-label="企业员工学习平台首页">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none">
-              <path d="M7 8.5c3.2-.8 5.8-.4 8 1.2v14c-2.2-1.6-4.8-2-8-1.2v-14Z" fill="currentColor" opacity=".95" />
-              <path d="M25 8.5c-3.2-.8-5.8-.4-8 1.2v14c2.2-1.6 4.8-2 8-1.2v-14Z" fill="currentColor" opacity=".72" />
-              <path d="M15 10.5v13" stroke="#fff" stroke-width="1.4" stroke-linecap="round" />
-            </svg>
-          </span>
+          <span class="brand-mark" aria-hidden="true">学</span>
           <span class="brand-copy">
             <strong>企业员工学习平台</strong>
             <small>ENTERPRISE LEARNING</small>
@@ -374,7 +368,7 @@ async function handleLogout(): Promise<void> {
 
     <el-footer class="app-footer" height="40px">
       <div class="footer-inner">
-        <span class="footer-brand"><b>企业员工学习平台</b><span>让学习成为持续向前的力量</span></span>
+        <span class="footer-brand"><b>企业员工学习平台</b><span aria-hidden="true">·</span><span>让学习成为持续向前的力量</span></span>
         <span class="footer-meta">仅限企业内部使用 · 数据安全 · 合规可追溯</span>
         <span class="footer-version">版本 V2.5</span>
       </div>

@@ -9,12 +9,63 @@ def test_learning_defaults() -> None:
 
     assert settings.learning_session_ttl_seconds == 1800
     assert settings.learning_completion_threshold_ratio == 0.90
-    assert settings.ai_model == "glm-5.3-flash"
+    # 未显式配置时按服务方预设解析，默认服务方为 glm。
+    assert settings.ai_model == ""
+    assert settings.ai_endpoint.provider == "glm"
+    assert settings.ai_endpoint.model == "glm-5.3-flash"
 
 
 def test_ai_model_can_be_overridden_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AI_MODEL", "custom-glm")
     assert Settings(_env_file=None).ai_model == "custom-glm"
+
+
+def test_deepseek_provider_preset() -> None:
+    settings = Settings(_env_file=None, ai_provider="deepseek")
+
+    assert settings.ai_endpoint.provider == "deepseek"
+    assert settings.ai_endpoint.base_url == "https://api.deepseek.com"
+    assert settings.ai_endpoint.model == "deepseek-flash"
+
+
+def test_ai_qa_endpoint_follows_provider_by_default() -> None:
+    settings = Settings(_env_file=None, ai_provider="deepseek", ai_api_key="assist-key")
+
+    assert settings.ai_qa_endpoint == settings.ai_endpoint
+
+
+def test_ai_qa_key_overrides_assistance_key_on_same_provider() -> None:
+    """只轮换问答密钥时不能继续用生成密钥。"""
+    settings = Settings(
+        _env_file=None,
+        ai_provider="glm",
+        ai_api_key="assist-key",
+        ai_qa_api_key="qa-key",
+    )
+
+    assert settings.ai_qa_endpoint.provider == "glm"
+    assert settings.ai_qa_endpoint.model == "glm-5.3-flash"
+    assert settings.ai_qa_endpoint.api_key == "qa-key"
+    assert settings.ai_endpoint.api_key == "assist-key"
+
+
+def test_ai_qa_endpoint_can_use_separate_provider_and_key() -> None:
+    settings = Settings(
+        _env_file=None,
+        ai_enabled=True,
+        ai_provider="glm",
+        ai_qa_provider="deepseek",
+        ai_qa_api_key="qa-key",
+    )
+
+    assert settings.ai_qa_endpoint.provider == "deepseek"
+    assert settings.ai_qa_endpoint.model == "deepseek-flash"
+    assert settings.ai_qa_endpoint.api_key == "qa-key"
+
+
+def test_separate_ai_qa_provider_requires_its_own_key() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, ai_enabled=True, ai_provider="glm", ai_qa_provider="deepseek")
 
 
 def test_comma_separated_security_lists(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -112,7 +112,6 @@ onMounted(() => {
   <main class="page-stack lecturer-dashboard">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">讲师工作台</span>
         <h1>教学工作台</h1>
         <p class="muted">管理本人课程、审核进度与学员评论，集中处理教学事务。</p>
       </div>
@@ -347,16 +346,7 @@ onMounted(() => {
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.dashboard-metrics :deep(.metric-card) {
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.dashboard-metrics :deep(.metric-card:hover) {
-  border-color: color-mix(in srgb, var(--elp-primary) 25%, var(--elp-border));
-  box-shadow: var(--elp-shadow);
+  gap: 12px;
 }
 
 .metric-placeholder,
@@ -445,27 +435,33 @@ onMounted(() => {
 .feedback-panel,
 .quick-panel {
   min-width: 0;
-  padding: 22px;
+  overflow: hidden;
 }
 
 .todo-total {
-  display: grid;
-  width: 38px;
-  height: 38px;
+  display: inline-flex;
   flex: 0 0 auto;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 12px;
   background: var(--elp-primary-soft);
-  color: var(--elp-primary-dark);
-  font-size: 16px;
-  font-weight: 750;
+  color: var(--elp-primary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .todo-list,
-.feedback-list,
+.feedback-list {
+  display: grid;
+}
+
 .quick-actions {
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  padding: 16px 20px;
 }
 
 .todo-item,
@@ -476,10 +472,11 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 13px 14px;
-  border: 1px solid var(--elp-border);
-  border-radius: 12px;
-  background: var(--elp-surface-soft);
+  padding: 14px 20px;
+  border: 0;
+  border-bottom: 1px solid var(--elp-hairline-row);
+  border-radius: 0;
+  background: transparent;
   color: var(--elp-text);
   text-align: left;
 }
@@ -491,8 +488,7 @@ onMounted(() => {
 
 .todo-item:hover,
 .feedback-item:hover {
-  border-color: color-mix(in srgb, var(--elp-primary) 35%, var(--elp-border));
-  background: var(--elp-primary-soft);
+  background: var(--elp-surface-soft);
 }
 
 .todo-copy,
@@ -527,26 +523,28 @@ onMounted(() => {
 }
 
 .todo-count {
-  display: grid;
-  width: 30px;
-  height: 30px;
+  display: inline-flex;
   flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--elp-surface);
-  color: var(--elp-primary-dark);
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 0 0 1px var(--elp-border);
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--elp-primary-soft);
+  color: var(--elp-primary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .quick-action {
   width: 100%;
   height: auto;
-  min-height: 56px;
+  min-height: 54px;
   justify-content: flex-start;
-  padding: 11px 14px;
+  padding: 10px 12px;
   border-color: var(--elp-border);
+  border-radius: var(--elp-radius-md);
   background: var(--elp-surface);
 }
 
@@ -612,11 +610,6 @@ onMounted(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .todo-panel,
-  .feedback-panel,
-  .quick-panel {
-    padding: 18px;
-  }
 }
 
 @media (max-width: 460px) {
@@ -631,7 +624,6 @@ onMounted(() => {
     animation: none;
   }
 
-  .dashboard-metrics :deep(.metric-card),
   .todo-item {
     transition: none;
   }

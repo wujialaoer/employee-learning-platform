@@ -22,7 +22,6 @@ const statusText = ref('正在加载评分……')
 let generation = 0
 let active = true
 
-const roundedRating = computed(() => Math.round(rating.value?.summary.averageRating ?? 0))
 const distribution = computed(() =>
   Array.from({ length: 10 }, (_, index) => 10 - index).map((score) => {
     const count = rating.value?.summary.ratingDistribution[String(score)] ?? 0
@@ -94,16 +93,8 @@ onBeforeUnmount(() => {
     <div v-if="rating" class="rating-layout">
       <div class="rating-overview">
         <div class="average-line">
-          <span class="stars" aria-hidden="true">
-            <span
-              v-for="score in 10"
-              :key="score"
-              :class="{ filled: rating.summary.averageRating !== null && score <= roundedRating }"
-            >★</span>
-          </span>
           <strong>{{ rating.summary.averageRating === null ? '暂无评分' : `${rating.summary.averageRating} 分` }}</strong>
         </div>
-        <p>{{ rating.summary.ratingCount }} 人评分</p>
       </div>
       <div v-if="!compact" class="distribution" aria-label="评分分布">
         <div v-for="item in distribution" :key="item.score" class="distribution-row">
@@ -176,19 +167,11 @@ p {
   gap: 8px;
 }
 
-.stars {
-  color: #e2e8f0;
-  font-size: 18px;
-  letter-spacing: 1px;
-}
-
-.stars .filled {
-  color: #f59e0b;
-}
-
 .average-line strong {
-  color: var(--elp-navy);
-  font-size: 22px;
+  color: var(--elp-text);
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .rating-overview p {
@@ -232,11 +215,6 @@ p {
 .compact .panel-heading h2 {
   margin: 0;
   font-size: 15px;
-}
-
-.compact .stars {
-  font-size: 15px;
-  letter-spacing: 0;
 }
 
 .compact .average-line strong {

@@ -72,6 +72,19 @@ const currentChapter = computed(
   ) ?? null,
 )
 const canUseLearningAssist = computed(() => detail.value?.course.sensitivity === 'NORMAL')
+
+// 学习进度同步条：状态胶囊配色（文案来自同步器，不在此改写）
+type SyncTagType = 'ok' | 'run' | 'err' | 'info'
+
+function syncPillClass(status: string): string {
+  const classes: Record<string, SyncTagType> = {
+    SYNCED: 'ok',
+    SAVING: 'run',
+    PENDING: 'run',
+    FAILED: 'err',
+  }
+  return classes[status] ?? 'info'
+}
 const completedCount = computed(
   () => detail.value?.chapters.flatMap((chapter) => chapter.videos)
     .filter((video) => video.status === 'COMPLETED').length ?? 0,
@@ -92,6 +105,7 @@ const syncContext = computed(() => ({
   nextSequence: nextSequences.value[currentVideoId.value] ?? 1,
   sample: latestSample.value,
   onProgress: applyProgressSnapshot,
+  onReady: registerBridge,
   onSession: (value: LearningSessionData) => { session.value = value },
   onMessage: (message: string) => { syncMessage.value = message },
 }))
@@ -175,6 +189,7 @@ async function loadLearningPage(): Promise<void> {
       ? 0
       : learningSession.playback.recommendedStartSec
     latestSample.value = { positionSec: initialPosition.value, watchedDeltaSec: 0 }
+    await progressBridge.value?.setVideo(currentVideoId.value)
     errorMessage.value = ''
   } catch (error) {
     if (token !== loadToken) return
@@ -260,7 +275,6 @@ watch(
     aiDrawerOpen.value = false
     activePanel.value = 'directory'
     currentVideoId.value = ''
-    progressBridge.value = null
     void loadLearningPage()
   },
 )
@@ -280,44 +294,43 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="page-stack learning-page">
-    <header class="page-heading learning-header">
+  <main class="learning-page">
+    <!-- 设计稿 07-课程播放学习页：左栏 = 视频标题行 + 播放器 + 测验条 + 当前课程（含评分）+ 评论区；
+         右栏 = 同一组 Tab 的「章节目录 / AI 学习」；底部 = 学习进度同步条；右下角 = 实时 AI 问答入口 -->
+    <header class="page-heading sr-only">
       <div class="page-heading-copy">
         <h1>{{ detail?.course.title ?? '课程学习' }}</h1>
-        <p class="muted">{{ detail?.course.lecturer.displayName }} · {{ detail?.course.category.name }}</p>
-      </div>
-      <div class="page-actions learning-header-actions">
-        <div class="learning-count" aria-label="视频完成数量">
-          <span>已完成视频</span> <strong>{{ completedCount }} <small>/ {{ totalCount }}</small></strong>
-        </div>
-        <el-button plain @click="openDetail">课程详情</el-button>
       </div>
     </header>
 
     <p class="sr-only status" role="status" aria-live="polite">
       {{ loading ? '正在恢复学习会话……' : errorMessage || (switching ? '正在切换视频……' : '学习会话已恢复') }}
     </p>
-    <div v-if="errorMessage" class="error-row">
+    <div v-if="errorMessage" class="ui-note err error-row">
       <p class="error" role="alert">{{ errorMessage }}</p>
       <el-button v-if="canRetryLoad && !loading" plain @click="retryLoad">重试加载</el-button>
     </div>
     <el-skeleton v-if="loading && !detail" :rows="8" animated />
 
-    <template v-else-if="detail && session">
-      <section class="player-shell" aria-labelledby="current-video-title">
-        <div class="player-column">
+    <div v-else-if="detail && session" class="ui-cols learn-layout">
+      <div class="ui-stack learn-main">
+        <section class="player-shell learn-stage" aria-labelledby="current-video-title">
+          <p class="ui-hint chapter-hint">{{ currentChapter?.title ?? '当前章节' }}</p>
           <div class="video-heading">
-            <div class="video-heading-copy">
-              <span class="chapter-label">{{ currentChapter?.title ?? '当前章节' }}</span>
-              <h2 id="current-video-title">{{ currentVideo?.title ?? '未选择视频' }}</h2>
-            </div>
-            <el-button
-              v-if="session.playback.completed && session.playback.resumePositionSec > 0 && initialPosition === 0"
-              type="primary"
-              plain
-              @click="continueLastPosition"
-            >继续上次位置（{{ session.playback.resumePositionSec }} 秒）</el-button>
+            <h2 id="current-video-title">{{ currentVideo?.title ?? '未选择视频' }}</h2>
+            <span class="ui-sp"></span>
+            <el-tag size="small" class="learning-count" aria-label="视频完成数量">
+              已完成视频 {{ completedCount }} / 有效视频 {{ totalCount }}
+            </el-tag>
+            <el-button size="small" @click="openDetail">课程详情</el-button>
           </div>
+
+          <el-button
+            v-if="session.playback.completed && session.playback.resumePositionSec > 0 && initialPosition === 0"
+            class="continue-note"
+            plain
+            @click="continueLastPosition"
+          >继续上次位置（{{ session.playback.resumePositionSec }} 秒）</el-button>
 
           <VideoPlayer
             ref="playerRef"
@@ -332,17 +345,64 @@ onBeforeUnmount(() => {
             @playback-error="errorMessage = $event"
           />
 
-          <div class="player-footnote">
+          <p class="ui-hint player-footnote">
             <span class="save-indicator" :class="{ 'is-saving': playing }" aria-hidden="true"></span>
-            <span>{{ playing ? '正在学习，进度将自动保存' : '学习进度已自动保存' }}</span>
-            <span class="footnote-separator" aria-hidden="true">·</span>
-            <span>连续正向播放才计入有效学习时长</span>
-          </div>
-        </div>
+            <span>{{ playing ? '正在学习，进度将自动保存' : '学习进度已自动保存' }}；连续正向播放才计入有效学习时长</span>
+          </p>
+        </section>
 
-        <aside class="learning-side-panel" aria-label="课程目录与学习辅助">
+        <QuizEntryLink
+          class="learn-quiz"
+          :course-id="courseId"
+          :show="detail.quiz !== null && detail.viewerCapabilities.canTakeQuiz"
+        />
+
+        <section class="ui-card learn-course" aria-labelledby="lesson-overview-title">
+          <div class="ui-card-h">
+            <h2 id="lesson-overview-title">当前课程</h2>
+            <el-button link type="primary" @click="openDetail">查看课程详情</el-button>
+          </div>
+          <div class="ui-card-b">
+            <dl class="ui-desc two lesson-meta">
+              <dt>分类</dt>
+              <dd>{{ detail.course.category.name }}</dd>
+              <dt>视频数</dt>
+              <dd>{{ detail.course.videoCount }}</dd>
+              <dt>时长</dt>
+              <dd>{{ durationLabel }}</dd>
+              <dt>学习人数</dt>
+              <dd>{{ detail.course.learnerCount }}</dd>
+              <dt>讲师</dt>
+              <dd>{{ detail.course.lecturer.displayName }}</dd>
+              <dt>已完成视频</dt>
+              <dd>{{ completedCount }} / 有效视频 {{ totalCount }}</dd>
+            </dl>
+            <p class="lesson-summary">{{ detail.course.summary }}</p>
+
+            <CourseRatingPanel
+              class="learn-rating"
+              :course-id="detail.course.id"
+              :can-rate="detail.viewerCapabilities.canRate"
+              compact
+            />
+          </div>
+        </section>
+
+        <section class="ui-card learn-comments" aria-label="课程评论区">
+          <CourseComments
+            :course-id="detail.course.id"
+            :current-display-name="userStore.user?.displayName"
+            :can-comment="detail.viewerCapabilities.canComment"
+            :can-reply-comments="detail.viewerCapabilities.canReplyComments"
+            :lecturer-id="detail.course.lecturer.id"
+          />
+        </section>
+      </div>
+
+      <aside class="ui-stack learning-side-panel" aria-label="课程目录与学习辅助">
+        <section class="ui-card side-card">
           <div
-            class="side-panel-tabs"
+            class="ui-tabs rail side-panel-tabs"
             :class="{ 'single-tab': !canUseLearningAssist }"
             role="tablist"
             aria-label="学习侧栏"
@@ -350,43 +410,36 @@ onBeforeUnmount(() => {
             <button
               id="learn-tab-directory"
               type="button"
+              class="ui-tb"
+              :class="{ on: activePanel === 'directory' }"
               role="tab"
               aria-controls="learn-panel-directory"
               :aria-selected="activePanel === 'directory' ? 'true' : 'false'"
-              :class="{ active: activePanel === 'directory' }"
               @click="activePanel = 'directory'"
             >章节目录</button>
             <button
               v-if="canUseLearningAssist"
               id="learn-tab-assist"
               type="button"
+              class="ui-tb"
+              :class="{ on: activePanel === 'assist' }"
               role="tab"
               aria-controls="learn-panel-assist"
               :aria-selected="activePanel === 'assist' ? 'true' : 'false'"
-              :class="{ active: activePanel === 'assist' }"
               @click="activePanel = 'assist'"
-            >
-              <span class="ai-spark" aria-hidden="true">✦</span>
-              AI 学习
-            </button>
-          </div>
-
-          <div class="side-panel-course">
-            <strong>{{ detail.course.title }}</strong>
-            <span>已完成视频 {{ completedCount }} / 有效视频 {{ totalCount }}</span>
+            >AI 学习</button>
           </div>
 
           <div class="side-panel-body">
             <div
               id="learn-panel-directory"
+              v-show="activePanel === 'directory'"
               role="tabpanel"
               aria-labelledby="learn-tab-directory"
-              v-show="activePanel === 'directory'"
             >
               <ChapterDirectory
                 :chapters="detail.chapters"
                 :selected-video-id="currentVideoId"
-                variant="dark"
                 @select="switchVideo($event)"
               />
             </div>
@@ -406,482 +459,64 @@ onBeforeUnmount(() => {
               >
                 <LearningAssistPanel
                   :course-id="courseId"
-                  variant="dark"
                   @seek="seekToSource"
                 />
               </slot>
             </div>
           </div>
-        </aside>
-      </section>
+        </section>
+      </aside>
+    </div>
 
-      <QuizEntryLink
-        :course-id="courseId"
-        :show="detail.quiz !== null && detail.viewerCapabilities.canTakeQuiz"
-      />
+    <AiQuestionDrawer
+      v-if="detail && session && detail.course.sensitivity === 'NORMAL'"
+      v-model="aiDrawerOpen"
+      :course-id="courseId"
+      :course-title="detail.course.title"
+    />
 
-      <section class="lesson-content" aria-labelledby="lesson-overview-title">
-        <article class="lesson-overview">
-          <div class="lesson-title-row">
-            <div>
-              <p class="eyebrow">当前课程</p>
-              <h2 id="lesson-overview-title">{{ detail.course.title }}</h2>
-            </div>
-            <CourseRatingPanel
-              :course-id="detail.course.id"
-              :can-rate="detail.viewerCapabilities.canRate"
-              compact
-            />
-          </div>
+    <button
+      v-if="detail && session && canUseLearningAssist && !aiDrawerOpen"
+      type="button"
+      class="ai-launcher ui-fab"
+      aria-label="打开实时 AI 问答"
+      aria-haspopup="dialog"
+      @click="aiDrawerOpen = true"
+    >
+      <span aria-hidden="true">AI</span>
+    </button>
 
-          <div class="lesson-meta">
-            <span>{{ detail.course.category.name }}</span>
-            <span>{{ detail.course.videoCount }} 个视频</span>
-            <span>{{ durationLabel }}</span>
-            <span>{{ detail.course.learnerCount }} 人学习</span>
-            <span>讲师：{{ detail.course.lecturer.displayName }}</span>
-          </div>
-
-          <p class="lesson-summary">{{ detail.course.summary }}</p>
-
-          <div class="lesson-actions">
-            <el-button type="primary" @click="openDetail">查看课程详情</el-button>
-          </div>
-        </article>
-
-        <div class="lesson-comments">
-          <CourseComments
-            :course-id="detail.course.id"
-            :can-comment="detail.viewerCapabilities.canComment"
-            :can-reply-comments="detail.viewerCapabilities.canReplyComments"
-            :lecturer-id="detail.course.lecturer.id"
-          />
-        </div>
-      </section>
-
-      <AiQuestionDrawer
-        v-if="detail.course.sensitivity === 'NORMAL'"
-        v-model="aiDrawerOpen"
-        :course-id="courseId"
-        :course-title="detail.course.title"
-      />
-
-      <button
-        v-if="canUseLearningAssist && !aiDrawerOpen"
-        type="button"
-        class="ai-launcher"
-        aria-label="打开实时 AI 问答"
-        aria-haspopup="dialog"
-        @click="aiDrawerOpen = true"
-      >
-        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path d="M7 6.5h18A3.5 3.5 0 0 1 28.5 10v10a3.5 3.5 0 0 1-3.5 3.5H15l-6.5 5v-5H7A3.5 3.5 0 0 1 3.5 20V10A3.5 3.5 0 0 1 7 6.5Z" fill="currentColor" />
-          <path d="M10 13h12M10 18h8" stroke="#fff" stroke-width="2.2" stroke-linecap="round" />
-        </svg>
-        <span class="sr-only">问问 AI</span>
-      </button>
-
-      <section class="sync-slot" aria-label="进度同步">
-        <slot name="progress-sync" :context="syncContext" @ready="registerBridge">
-          <ProgressSyncHost @ready="registerBridge">
-            <template #default="sync">
-              <div class="sync-copy">
-                <strong>学习进度同步</strong>
-                <span class="muted" role="status" aria-live="polite">{{ sync.message }}</span>
-                <span class="muted">待同步事件：{{ sync.pendingCount }}</span>
-              </div>
+    <section class="ui-card sync-slot" aria-label="进度同步">
+      <slot name="progress-sync" v-bind="syncContext">
+        <ProgressSyncHost @ready="registerBridge">
+          <template #default="sync">
+            <div class="sync-bar">
+              <strong>学习进度同步</strong>
+              <span class="ui-pill" :class="syncPillClass(sync.status)" role="status" aria-live="polite">{{ sync.message }}</span>
+              <span class="ui-meta">待同步事件：{{ sync.pendingCount }}</span>
+              <span class="ui-sp"></span>
               <el-button
                 v-if="sync.pendingCount > 0 || sync.status === 'FAILED' || sync.status === 'PENDING'"
+                size="small"
                 :loading="sync.status === 'SAVING'"
                 @click="sync.retry"
               >重试同步</el-button>
-            </template>
-          </ProgressSyncHost>
-        </slot>
-      </section>
-    </template>
+            </div>
+          </template>
+        </ProgressSyncHost>
+      </slot>
+    </section>
   </main>
 </template>
 
 <style scoped>
+/* 设计稿 07-课程播放学习页：两栏（主栏 + 372px 侧栏）、底部同步条 */
 .learning-page {
   min-width: 0;
 }
 
-.learning-header {
-  align-items: flex-end;
-}
-
-.eyebrow {
-  margin: 0 0 7px;
-  color: var(--elp-primary, #2563eb);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.2em;
-}
-
-.muted {
-  margin: 7px 0 0;
-  color: var(--elp-muted, #64748b);
-  font-size: 13px;
-}
-
-.learning-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 0 0 auto;
-}
-
-.learning-count {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 15px;
-  border: 1px solid #dbeafe;
-  border-radius: 12px;
-  background: #eff6ff;
-  color: var(--elp-primary-dark, #1d4ed8);
-}
-
-.learning-count span {
-  font-size: 11px;
-}
-
-.learning-count strong {
-  font-size: 18px;
-}
-
-.learning-count small {
-  color: #60a5fa;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.player-shell {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 372px;
-  gap: 16px;
-  padding: 14px;
-  overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: var(--elp-radius, 16px);
-  background: var(--elp-surface-soft, #f8fafc);
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
-}
-
-.player-column {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.video-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 54px;
-  padding: 0 4px 12px;
-}
-
-.video-heading-copy {
-  min-width: 0;
-}
-
-.chapter-label {
-  display: block;
-  margin-bottom: 3px;
-  overflow: hidden;
-  color: #64748b;
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.video-heading h2 {
-  margin: 0;
-  overflow: hidden;
-  color: #0f172a;
-  font-size: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.player-column :deep(.learning-player) {
-  flex: 1 0 auto;
-}
-
-.player-column :deep(.learning-player video) {
-  min-height: 390px;
-  aspect-ratio: 16 / 9;
-  border-radius: 13px;
-  box-shadow: 0 16px 30px rgb(2 6 23 / 24%);
-}
-
-.player-column :deep(.help) {
-  margin-top: 8px;
-  color: #64748b;
-  font-size: 11px;
-}
-
-.player-footnote {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 12px 4px 0;
-  color: #64748b;
-  font-size: 11px;
-}
-
-.save-indicator {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--elp-success, #059669);
-}
-
-.save-indicator.is-saving {
-  background: var(--elp-primary, #2563eb);
-  box-shadow: 0 0 0 4px rgb(37 99 235 / 10%);
-}
-
-.footnote-separator {
-  color: #cbd5e1;
-}
-
-.learning-side-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  max-height: 620px;
-  overflow: hidden;
-  border: 1px solid rgb(148 163 184 / 14%);
-  border-radius: 15px;
-  background: linear-gradient(180deg, #111c35, #0b1428);
-  color: #e2e8f0;
-  box-shadow: 0 18px 34px rgb(2 6 23 / 24%);
-}
-
-.side-panel-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 14px 14px 0;
-}
-
-.side-panel-tabs.single-tab {
-  grid-template-columns: 1fr;
-}
-
-.side-panel-tabs button {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.side-panel-tabs button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 40px;
-  border-radius: 10px;
-  color: #94a3b8;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.side-panel-tabs button:hover {
-  background: rgb(255 255 255 / 5%);
-  color: #e2e8f0;
-}
-
-.side-panel-tabs button.active {
-  background: rgb(37 99 235 / 24%);
-  color: #bfdbfe;
-  box-shadow: inset 0 0 0 1px rgb(96 165 250 / 20%);
-}
-
-.ai-spark {
-  color: #60a5fa;
-}
-
-.side-panel-course {
-  display: grid;
-  gap: 5px;
-  margin: 14px;
-  padding: 13px 14px;
-  border: 1px solid rgb(148 163 184 / 12%);
-  border-radius: 10px;
-  background: rgb(255 255 255 / 4%);
-}
-
-.side-panel-course strong {
-  overflow: hidden;
-  color: #f8fafc;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.side-panel-course span {
-  color: #94a3b8;
-  font-size: 11px;
-}
-
-.side-panel-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0 14px 14px;
-  overflow-y: auto;
-  scrollbar-color: #334155 transparent;
-  scrollbar-width: thin;
-}
-
-.ai-launcher {
-  position: fixed;
-  right: 28px;
-  bottom: 28px;
-  z-index: 45;
-  display: grid;
-  width: 60px;
-  height: 60px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: linear-gradient(145deg, #f05252, #dc2626);
-  color: #fff;
-  box-shadow: 0 16px 32px rgb(220 38 38 / 30%);
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.ai-launcher:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 20px 38px rgb(220 38 38 / 36%);
-}
-
-.ai-launcher:focus-visible {
-  outline: 4px solid rgb(239 68 68 / 24%);
-  outline-offset: 3px;
-}
-
-.ai-launcher svg {
-  width: 30px;
-  height: 30px;
-}
-
-.assist-panel-slot {
-  min-width: 0;
-}
-
-.lesson-content {
-  display: grid;
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: var(--elp-shadow-soft, 0 4px 16px rgb(15 23 42 / 5%));
-}
-
-.lesson-overview {
-  padding: 26px 28px;
-}
-
-.lesson-title-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.lesson-title-row h2 {
-  margin: 0;
-  color: #0f172a;
-  font-size: 23px;
-  line-height: 1.45;
-}
-
-.lesson-title-row :deep(.rating-panel) {
-  flex: 0 1 420px;
-  min-width: min(100%, 420px);
-}
-
-.lesson-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 13px;
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
-}
-
-.lesson-meta span {
-  position: relative;
-}
-
-.lesson-meta span + span::before {
-  position: absolute;
-  top: 50%;
-  left: -10px;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: #cbd5e1;
-  content: '';
-}
-
-.lesson-summary {
-  margin: 18px 0 0;
-  color: #475569;
-  font-size: 14px;
-  line-height: 1.85;
-  white-space: pre-wrap;
-}
-
-.lesson-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.lesson-comments {
-  padding: 24px 28px 28px;
-  border-top: 1px solid #edf1f6;
-}
-
-.sync-slot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 13px;
-  background: #fff;
-}
-
-.sync-copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-
-.sync-copy strong {
-  color: #334155;
-  font-size: 12px;
-}
-
-.sync-copy .muted {
-  margin: 0;
-  font-size: 11px;
+.learning-page > * + * {
+  margin-top: 16px;
 }
 
 .error-row {
@@ -891,92 +526,166 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
-.error {
+.error-row .error {
   margin: 0;
-  color: var(--elp-danger, #dc2626);
+  white-space: pre-wrap;
+}
+
+.learn-layout {
+  grid-template-columns: minmax(0, 1fr) 372px;
+}
+
+.learn-main > * + * {
+  margin-top: 16px;
+}
+
+/* 视频区：章节提示 + 标题行（完成数 + 课程详情）+ 播放器 + 保存提示 */
+.player-shell {
+  min-width: 0;
+}
+
+.chapter-hint {
+  margin: 0 0 6px;
+}
+
+.video-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.video-heading h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--elp-heading);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.video-heading .el-button + .el-button,
+.video-heading .el-tag + .el-button {
+  margin-left: 0;
+}
+
+.continue-note {
+  margin-top: 12px;
+}
+
+.player-shell :deep(.learning-player) {
+  margin-top: 12px;
+}
+
+.player-footnote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.save-indicator {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--elp-success);
+}
+
+.save-indicator.is-saving {
+  background: var(--elp-primary);
+  animation: save-pulse 1.2s ease-in-out infinite;
+}
+
+/* 当前课程卡：事实 + 简介 + 评分 */
+.lesson-meta {
+  margin-top: 0;
+}
+
+.lesson-summary {
+  margin: 14px 0 0;
+  color: var(--elp-text-secondary);
   font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.learn-rating {
+  display: block;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--elp-hairline);
+}
+
+/* 侧栏：同一组 Tab（章节目录 / AI 学习） */
+.learning-side-panel {
+  min-width: 0;
+}
+
+.side-card {
+  overflow: hidden;
+}
+
+/* 学习进度同步条 */
+.sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+}
+
+.sync-bar strong {
+  color: var(--elp-heading);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.sync-bar .ui-hint {
+  margin: 0;
+}
+
+/* 右下角实时 AI 问答入口 */
+.ai-launcher {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.ai-launcher:focus-visible {
+  outline: 3px solid var(--elp-primary);
+  outline-offset: 3px;
+}
+
+@keyframes save-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
 }
 
 @media (max-width: 1120px) {
-  .player-shell {
-    grid-template-columns: minmax(0, 1fr) 330px;
+  .learn-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .player-column :deep(.learning-player video) {
-    min-height: 330px;
-  }
-}
-
-@media (max-width: 900px) {
-  .player-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .learning-side-panel {
-    max-height: 520px;
-  }
-
-  .learning-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .learning-header-actions {
-    width: 100%;
-    justify-content: space-between;
+  .video-heading {
+    flex-wrap: wrap;
   }
 }
 
 @media (max-width: 640px) {
-  .learning-header-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .learning-count {
-    justify-content: space-between;
-  }
-
-  .player-shell {
-    padding: 10px;
-    border-radius: 16px;
-  }
-
-  .video-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    padding: 6px 4px 12px;
-  }
-
-  .player-column :deep(.learning-player video) {
-    min-height: 220px;
-  }
-
-  .player-footnote {
+  .sync-bar {
     flex-wrap: wrap;
   }
+}
 
-  .lesson-overview,
-  .lesson-comments {
-    padding: 20px;
-  }
-
-  .lesson-title-row {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .sync-slot {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .ai-launcher {
-    right: 16px;
-    bottom: 16px;
-    width: 54px;
-    height: 54px;
+@media (prefers-reduced-motion: reduce) {
+  .save-indicator.is-saving {
+    animation: none;
   }
 }
 </style>

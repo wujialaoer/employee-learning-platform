@@ -1,11 +1,32 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import type { LearningStatusDistribution, StatisticsMetrics } from '@/api/statistics/types'
 import MetricCard from './MetricCard.vue'
 
-defineProps<{
+const props = defineProps<{
   metrics: StatisticsMetrics
   distribution: LearningStatusDistribution
 }>()
+
+const maxDistribution = computed(() =>
+  Math.max(
+    props.distribution.notStartedCount,
+    props.distribution.inProgressCount,
+    props.distribution.completedCount,
+    1,
+  ),
+)
+
+const distributionRows = computed(() => [
+  { label: '未开始', count: props.distribution.notStartedCount },
+  { label: '学习中', count: props.distribution.inProgressCount },
+  { label: '已完成', count: props.distribution.completedCount },
+])
+
+function barWidth(count: number): string {
+  return `${Math.round((count / maxDistribution.value) * 100)}%`
+}
 </script>
 
 <template>
@@ -19,10 +40,12 @@ defineProps<{
       <MetricCard label="评分数" :value="metrics.ratingCount" />
       <MetricCard label="平均评分" :value="metrics.averageRating === null ? '暂无' : metrics.averageRating.toFixed(1)" />
     </div>
-    <div class="distribution" aria-label="视频学习状态数量">
-      <span>未开始 <strong>{{ distribution.notStartedCount }}</strong></span>
-      <span>学习中 <strong>{{ distribution.inProgressCount }}</strong></span>
-      <span>已完成 <strong>{{ distribution.completedCount }}</strong></span>
+    <div class="dist" aria-label="视频学习状态数量">
+      <div v-for="row in distributionRows" :key="row.label" class="row">
+        <span>{{ row.label }}</span>
+        <div class="bar" aria-hidden="true"><i :style="{ width: barWidth(row.count) }"></i></div>
+        <strong class="num">{{ row.count }}</strong>
+      </div>
     </div>
   </section>
 </template>
@@ -30,73 +53,48 @@ defineProps<{
 <style scoped>
 .learning-overview {
   display: grid;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
 }
 
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.distribution {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--elp-border, #e5eaf2);
-  border-radius: 13px;
-  background: var(--elp-border, #e5eaf2);
-}
-
-.distribution > span {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
-  padding: 14px 16px;
-  background: var(--elp-surface, #fff);
-  color: var(--elp-muted, #64748b);
-  font-size: 12px;
 }
 
-.distribution strong {
-  color: var(--elp-navy, #101d3f);
-  font-size: 20px;
+.dist {
+  display: grid;
+  gap: 10px;
 }
 
-.distribution > span:nth-child(1)::before,
-.distribution > span:nth-child(2)::before,
-.distribution > span:nth-child(3)::before {
-  width: 7px;
-  height: 7px;
-  margin-right: auto;
-  border-radius: 50%;
-  content: '';
+.dist .row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 12px;
+  color: var(--elp-text-secondary);
+  font-size: 13px;
 }
 
-.distribution > span:nth-child(1)::before {
-  background: #94a3b8;
+.dist .bar {
+  overflow: hidden;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--elp-hairline);
 }
 
-.distribution > span:nth-child(2)::before {
-  background: var(--elp-primary, #2563eb);
+.dist .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--elp-primary);
 }
 
-.distribution > span:nth-child(3)::before {
-  background: var(--elp-success, #059669);
-}
-
-@media (max-width: 1000px) {
-  .metric-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .distribution {
-    grid-template-columns: 1fr;
-  }
+.dist .num {
+  color: var(--elp-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
 }
 </style>

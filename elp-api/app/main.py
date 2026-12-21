@@ -1,12 +1,15 @@
 import logging
 import time
 import uuid
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -17,7 +20,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.responses import error_response
 from app.schemas.common import ErrorItem
-from app.services.session import AuthError
+from app.services.session import SESSION_COOKIE_NAME, AuthError, get_current_session
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +97,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_middleware(RequestIdMiddleware)
     application.include_router(api_router, prefix="/api/v1")
     application.add_exception_handler(AuthError, handle_auth_error)
+
+    def _requires_session(dependant: Any) -> bool:
+        if dependant.call is get_current_session:
+            return True
+        return any(_requires_session(sub) for sub in dependant.dependencies)
+
+    def _iter_api_routes(
+        routes: Any, prefix: str = ""
+    ) -> Any:
+        """遍历路由树；本版本 FastAPI 把 include_router 的子路由包成 _IncludedRouter。"""
+        for route in routes:
+            if isinstance(route, APIRoute):
+                yield prefix + route.path_format, route
+                continue
+            included = getattr(route, "original_router", None)
+            context = getattr(route, "include_context", None)
+            if included is not None and context is not None:
+                yield from _iter_api_routes(included.routes, prefix + (context.prefix or ""))
+
+    def custom_openapi() -> dict[str, Any]:
+        """在 OpenAPI 中声明会话 Cookie 安全方案，并只标注真正要求登录的操作。"""
+        if application.openapi_schema is not None:
+            return application.openapi_schema
+        schema = get_openapi(
+            title=application.title,
+            version=application.version,
+            routes=application.routes,
+        )
+        schemes = schema.setdefault("components", {}).setdefault("securitySchemes", {})
+        schemes["SessionCookie"] = {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": SESSION_COOKIE_NAME,
+            "description": "服务端会话 Cookie（HttpOnly）；登录成功后由 Set-Cookie 下发。",
+        }
+        for path, route in _iter_api_routes(application.routes):
+            if not _requires_session(route.dependant):
+                continue
+            path_item = schema.get("paths", {}).get(path)
+            if path_item is None:
+                continue
+            for method in route.methods:
+                operation = path_item.get(method.lower())
+                if operation is not None:
+                    operation["security"] = [{"SessionCookie": []}]
+        application.openapi_schema = schema
+        return schema
+
+    application.openapi = custom_openapi  # type: ignore[method-assign]
 
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(

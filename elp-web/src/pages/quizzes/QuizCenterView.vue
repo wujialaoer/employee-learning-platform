@@ -123,7 +123,6 @@ onMounted(() => {
   <main class="page-stack quiz-center">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <span class="page-eyebrow">学习评估</span>
         <h1>测验中心</h1>
         <p class="muted">选做测验用于检验学习成果，不设必过分数，不影响课程学习状态。</p>
       </div>
@@ -132,40 +131,31 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="filter-panel filter-card surface-panel" aria-labelledby="quiz-filter-title">
-      <div class="panel-heading">
-        <div>
-          <h2 id="quiz-filter-title">筛选测验</h2>
-          <p>按课程、关键词和作答状态查找选做测验。</p>
-        </div>
-      </div>
-      <el-form label-position="top" @submit.prevent="applyFilters">
-        <div class="filter-grid">
-          <el-form-item label="课程或测验关键词">
-            <el-input v-model="filters.keyword" name="keyword" clearable placeholder="输入关键词" />
-          </el-form-item>
-          <el-form-item label="课程 ID">
-            <el-input v-model="filters.courseId" name="courseId" clearable placeholder="可选" />
-          </el-form-item>
-          <el-form-item label="作答状态">
-            <el-select v-model="filters.answered" name="answered" class="full-width">
-              <el-option label="全部状态" value="" />
-              <el-option label="未作答" value="false" />
-              <el-option label="已作答" value="true" />
-            </el-select>
-          </el-form-item>
-        </div>
-        <div class="filter-actions">
-          <el-button :disabled="loading" @click="resetFilters">重置</el-button>
-          <el-button type="primary" native-type="submit" :loading="loading">筛选</el-button>
-        </div>
+    <section class="filter-panel surface-panel" aria-labelledby="quiz-filter-title">
+      <h2 id="quiz-filter-title" class="sr-only">筛选测验</h2>
+      <el-form class="ui-fbar quiz-filter" label-position="left" @submit.prevent="applyFilters">
+        <el-form-item class="ui-fi" label="关键词">
+          <el-input v-model="filters.keyword" name="keyword" clearable placeholder="课程或测验关键词" />
+        </el-form-item>
+        <el-form-item class="ui-fi" label="课程 ID">
+          <el-input v-model="filters.courseId" name="courseId" clearable placeholder="可选" />
+        </el-form-item>
+        <el-form-item class="ui-fi" label="作答状态">
+          <el-select v-model="filters.answered" name="answered">
+            <el-option label="全部状态" value="" />
+            <el-option label="未作答" value="false" />
+            <el-option label="已作答" value="true" />
+          </el-select>
+        </el-form-item>
+        <span class="ui-sp"></span>
+        <el-button :disabled="loading" @click="resetFilters">重置</el-button>
+        <el-button type="primary" native-type="submit" :loading="loading">筛选</el-button>
       </el-form>
     </section>
 
     <p class="page-status status" role="status" aria-live="polite">{{ statusText }}</p>
     <el-alert
       v-if="errorMessage"
-      class="error-alert"
       type="error"
       :closable="false"
       show-icon
@@ -175,27 +165,16 @@ onMounted(() => {
       <el-button type="primary" plain :loading="loading" @click="loadQuizzes">重新加载</el-button>
     </el-alert>
 
-    <div v-if="loading && !data" class="quiz-grid skeleton-grid" aria-hidden="true">
-      <div v-for="placeholder in 6" :key="placeholder" class="skeleton-card surface-panel">
-        <div class="skeleton-card-top">
-          <span class="skeleton-line short"></span>
-          <span class="skeleton-pill"></span>
-        </div>
+    <div v-if="loading && !data" class="quiz-grid" aria-hidden="true">
+      <div v-for="placeholder in 6" :key="placeholder" class="ui-card quiz-card skeleton-card">
+        <span class="skeleton-line short"></span>
         <span class="skeleton-line title"></span>
         <span class="skeleton-line medium"></span>
         <span class="skeleton-stats"></span>
-        <span class="skeleton-line"></span>
-        <span class="skeleton-actions"></span>
       </div>
     </div>
 
-    <div v-else-if="data && data.items.length === 0" class="page-empty quiz-empty">
-      <span class="empty-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <circle cx="10.5" cy="10.5" r="6.5" />
-          <path d="m15.5 15.5 4.5 4.5M8 10.5h5" />
-        </svg>
-      </span>
+    <div v-else-if="data && data.items.length === 0" class="ui-card page-empty quiz-empty">
       <strong>暂无符合条件的选做测验</strong>
       <p>可以调整关键词、课程 ID 或作答状态后重新筛选。</p>
       <el-button type="primary" plain :disabled="loading" @click="resetFilters">重置筛选</el-button>
@@ -205,10 +184,10 @@ onMounted(() => {
       <article
         v-for="item in data.items"
         :key="item.course.id"
-        class="quiz-card surface-panel"
+        class="ui-card quiz-card"
         :class="{ 'is-loading': loading }"
       >
-        <div class="quiz-card-top">
+        <div class="qz-top">
           <el-button
             class="course-link"
             link
@@ -218,25 +197,25 @@ onMounted(() => {
           >
             {{ item.course.title }}
           </el-button>
-          <el-tag :type="item.answered ? 'primary' : 'info'" effect="plain" size="small">
+          <span class="ui-badge" :class="item.answered ? 'new' : ''">
             {{ item.answered ? '已作答' : '未作答' }}
-          </el-tag>
+          </span>
         </div>
 
-        <div class="quiz-title-row">
-          <span class="quiz-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
+        <div class="qz-title">
+          <span class="qz-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9 4h6M8 6H6.5A1.5 1.5 0 0 0 5 7.5v12A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 17.5 6H16M9 3h6v4H9V3Z" />
               <path d="m8.5 13 2 2 4.5-4.5" />
             </svg>
           </span>
-          <div class="quiz-title-copy">
-            <span class="quiz-kicker">课程选做测验</span>
+          <div>
+            <span class="qz-kicker">课程选做测验</span>
             <h2>{{ item.quiz.title }}</h2>
           </div>
         </div>
 
-        <dl class="quiz-stats">
+        <dl class="qz-stats">
           <div>
             <dt>题目数量</dt>
             <dd>{{ item.quiz.questionCount }}<small>题</small></dd>
@@ -247,25 +226,21 @@ onMounted(() => {
           </div>
           <div>
             <dt>最近成绩</dt>
-            <dd :class="{ 'no-score': !item.latestAttempt }">
+            <dd :class="{ none: !item.latestAttempt }">
               {{ item.latestAttempt ? `${item.latestAttempt.score} / ${item.latestAttempt.totalScore}` : '暂无' }}
               <small v-if="item.latestAttempt">分</small>
             </dd>
           </div>
         </dl>
 
-        <p class="latest-submitted">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7v5l3 2" />
-          </svg>
+        <p class="qz-latest">
           <span v-if="item.latestAttempt">最近交卷：{{ formatDateTime(item.latestAttempt.submittedAt) }}</span>
           <span v-else>完成作答后可查看成绩与所选答案。</span>
         </p>
 
-        <div class="quiz-card-footer">
-          <span class="optional-note">选做 · 不影响学习状态</span>
-          <el-button type="primary" :disabled="loading" @click="openAttempt(item)">
+        <div class="qz-ft">
+          <span class="ui-hint">选做 · 不影响学习状态</span>
+          <el-button type="primary" size="small" :disabled="loading" @click="openAttempt(item)">
             {{ actionLabels[item.action] }}
           </el-button>
         </div>
@@ -273,6 +248,7 @@ onMounted(() => {
     </section>
 
     <div v-if="data && data.total > 0" class="table-pagination quiz-pagination">
+      <span class="ui-total">共 {{ data.total }} 个测验</span>
       <el-select v-model="pageSize" class="page-size" aria-label="每页条数" @change="changePageSize">
         <el-option label="每页 10 条" :value="10" />
         <el-option label="每页 20 条" :value="20" />
@@ -282,7 +258,7 @@ onMounted(() => {
         :current-page="page"
         :page-size="pageSize"
         :total="data.total"
-        layout="prev, pager, next, total"
+        layout="prev, pager, next"
         @current-change="changePage"
       />
     </div>
@@ -294,70 +270,22 @@ onMounted(() => {
   min-width: 0;
 }
 
-.page-eyebrow,
-.quiz-kicker {
-  display: block;
-  color: var(--elp-primary);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-
-.page-eyebrow {
-  margin-bottom: 7px;
-  letter-spacing: 0.16em;
-}
-
 .filter-panel {
-  padding: 20px;
+  padding: 16px 20px;
 }
 
-.filter-panel .panel-heading {
-  margin-bottom: 16px;
-}
-
-.filter-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 16px;
-}
-
-.filter-grid :deep(.el-form-item) {
-  min-width: 0;
+.quiz-filter {
   margin-bottom: 0;
 }
 
-.filter-grid :deep(.el-form-item__label) {
-  padding: 0 0 6px;
-}
-
-.filter-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.full-width {
-  width: 100%;
-}
-
-.page-status {
-  min-height: 20px;
+.quiz-filter :deep(.ui-fi) {
   margin: 0;
-  color: var(--elp-muted);
-  font-size: 13px;
-}
-
-.error-alert {
-  border-radius: 12px;
 }
 
 .quiz-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -365,33 +293,20 @@ onMounted(() => {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 18px;
-  padding: 22px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-}
-
-.quiz-card:hover {
-  border-color: #c7d7f5;
-  box-shadow: 0 12px 28px rgb(15 23 42 / 8%);
-  transform: translateY(-2px);
+  gap: 12px;
+  padding: 16px 18px 14px;
 }
 
 .quiz-card.is-loading {
   pointer-events: none;
-  opacity: 0.68;
+  opacity: 0.7;
 }
 
-.quiz-card-top,
-.quiz-title-row,
-.latest-submitted,
-.quiz-card-footer {
+.qz-top {
   display: flex;
   align-items: center;
-}
-
-.quiz-card-top {
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -399,6 +314,7 @@ onMounted(() => {
   min-width: 0;
   max-width: 76%;
   justify-content: flex-start;
+  font-size: 13px;
 }
 
 .course-link :deep(span) {
@@ -407,183 +323,136 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.quiz-card-top .el-tag {
-  flex: 0 0 auto;
-}
-
-.quiz-title-row {
-  align-items: flex-start;
-  gap: 13px;
+.qz-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 
-.quiz-icon,
-.empty-icon {
+.qz-ic {
   display: grid;
   flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
   place-items: center;
-  border-radius: 13px;
+  border-radius: 8px;
   background: var(--elp-primary-soft);
-  color: var(--elp-primary-dark);
+  color: var(--elp-primary);
 }
 
-.quiz-icon {
-  width: 44px;
-  height: 44px;
+.qz-ic svg {
+  width: 18px;
+  height: 18px;
 }
 
-.quiz-icon svg,
-.empty-icon svg,
-.latest-submitted svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
+.qz-kicker {
+  display: block;
+  color: var(--elp-muted);
+  font-size: 11px;
+  letter-spacing: 0.5px;
 }
 
-.quiz-icon svg {
-  width: 23px;
-  height: 23px;
-}
-
-.quiz-title-copy {
-  min-width: 0;
-}
-
-.quiz-title-copy h2 {
-  margin: 5px 0 0;
-  color: var(--elp-navy);
-  font-size: 20px;
-  line-height: 1.4;
+.qz-title h2 {
+  margin: 2px 0 0;
+  color: var(--elp-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.quiz-stats {
+.qz-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
+  gap: 8px;
   margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--elp-border);
-  border-radius: 12px;
-  background: var(--elp-border);
-}
-
-.quiz-stats > div {
-  min-width: 0;
-  padding: 13px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--elp-hairline);
+  border-radius: var(--elp-radius-md);
   background: var(--elp-surface-soft);
 }
 
-.quiz-stats dt {
+.qz-stats dt {
   color: var(--elp-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
-.quiz-stats dd {
-  margin: 6px 0 0;
+.qz-stats dd {
+  margin: 4px 0 0;
   color: var(--elp-text);
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.quiz-stats dd.no-score {
+.qz-stats dd.none {
   color: var(--elp-muted);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
 }
 
-.quiz-stats small {
-  margin-left: 3px;
+.qz-stats small {
+  margin-left: 2px;
   color: var(--elp-muted);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
 }
 
-.latest-submitted {
-  align-items: flex-start;
-  gap: 7px;
+.qz-latest {
   margin: 0;
   color: var(--elp-muted);
   font-size: 12px;
   line-height: 1.6;
 }
 
-.latest-submitted svg {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  margin-top: 1px;
-}
-
-.quiz-card-footer {
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 16px;
-  border-top: 1px solid var(--elp-border);
-}
-
-.optional-note {
-  color: var(--elp-muted);
-  font-size: 11px;
-}
-
-.quiz-empty {
-  grid-column: 1 / -1;
-}
-
-.empty-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-}
-
-.empty-icon svg {
-  width: 28px;
-  height: 28px;
-}
-
-.skeleton-grid {
-  pointer-events: none;
-}
-
-.skeleton-card {
-  display: grid;
-  gap: 16px;
-  min-height: 330px;
-  padding: 22px;
-}
-
-.skeleton-card-top {
+.qz-ft {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--elp-hairline-row);
 }
 
-.skeleton-line,
-.skeleton-pill,
-.skeleton-stats,
-.skeleton-actions {
-  display: block;
-  border-radius: 999px;
-  background: linear-gradient(
-    100deg,
-    var(--elp-bg) 20%,
-    color-mix(in srgb, var(--elp-border) 55%, var(--elp-surface)) 45%,
-    var(--elp-bg) 70%
-  );
-  background-size: 220% 100%;
-  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+.qz-ft .ui-hint {
+  margin: 0;
+}
+
+.quiz-pagination {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0 0;
+}
+
+.quiz-pagination .ui-total {
+  margin-right: auto;
+  color: var(--elp-muted);
+  font-size: 13px;
+}
+
+.page-size {
+  width: 116px;
+}
+
+.page-size :deep(.el-select__wrapper) {
+  min-height: 28px;
+  font-size: 12px;
+}
+
+.skeleton-card {
+  gap: 10px;
+  padding: 16px;
 }
 
 .skeleton-line {
-  width: 100%;
+  display: block;
   height: 12px;
+  border-radius: 4px;
+  background: var(--elp-hairline);
 }
 
 .skeleton-line.short {
@@ -591,53 +460,41 @@ onMounted(() => {
 }
 
 .skeleton-line.title {
-  width: 78%;
-  height: 20px;
+  width: 70%;
+  height: 14px;
 }
 
 .skeleton-line.medium {
-  width: 62%;
-}
-
-.skeleton-pill {
-  width: 58px;
-  height: 22px;
+  width: 56%;
 }
 
 .skeleton-stats {
-  height: 74px;
-  border-radius: 12px;
+  display: block;
+  height: 64px;
+  border-radius: var(--elp-radius-md);
+  background: var(--elp-hairline);
 }
 
-.skeleton-actions {
-  width: 46%;
-  height: 34px;
-  margin-top: auto;
-  border-radius: 10px;
+.quiz-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 48px 24px;
+  color: var(--elp-muted);
+  text-align: center;
 }
 
-.quiz-pagination {
-  align-items: center;
-  justify-content: flex-end;
+.quiz-empty strong {
+  color: var(--elp-text);
+  font-size: 14px;
+  font-weight: 500;
 }
 
-.page-size {
-  width: 150px;
-}
-
-.quiz-pagination :deep(.el-pagination) {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px 4px;
-}
-
-@keyframes skeleton-shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -100% 0;
-  }
+.quiz-empty p {
+  margin: 0;
+  max-width: 520px;
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 @media (max-width: 1100px) {
@@ -646,70 +503,13 @@ onMounted(() => {
   }
 }
 
-@media (max-width: 820px) {
-  .filter-grid {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-
-  .filter-grid :deep(.el-form-item) {
-    margin-bottom: 16px;
-  }
-
-  .quiz-card-footer {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .quiz-card-footer .el-button {
-    width: 100%;
-  }
-}
-
-@media (max-width: 680px) {
-  .page-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .page-actions {
-    width: 100%;
-  }
-
-  .filter-panel {
-    padding: 16px;
-  }
-
-  .filter-actions {
-    justify-content: flex-start;
-  }
-
+@media (max-width: 760px) {
   .quiz-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .quiz-pagination {
+  .quiz-filter {
     align-items: stretch;
-    flex-direction: column;
-  }
-
-  .page-size {
-    width: 100%;
-  }
-
-  .quiz-pagination :deep(.el-pagination) {
-    justify-content: center;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quiz-card,
-  .skeleton-line,
-  .skeleton-pill,
-  .skeleton-stats,
-  .skeleton-actions {
-    animation: none;
-    transition: none;
   }
 }
 </style>
