@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>企业员工学习平台 · 清新版全页面 UI 设计稿（1211 严格对齐版）</title>
+<style>
+  :root {
+    --bg: #F7FAFC;
+    --surface: #FFFFFF;
+    --surface-soft: #F1F5F9;
+    --surface-hover: #F8FAFC;
+    --border: #E2E8F0;
+    --border-strong: #CBD5E1;
+    --text: #0F172A;
+    --text-2: #475569;
+    --text-3: #64748B;
+    --teal: #0F766E;
+    --teal-hover: #0D645D;
+    --teal-soft: #CCFBF1;
+    --teal-bg: #F0FDFA;
+    --blue: #2563EB;
+    --blue-soft: #DBEAFE;
+    --blue-bg: #EFF6FF;
+    --amber: #B45309;
+    --amber-bg: #FFFBEB;
+    --amber-bd: #FDE68A;
+    --green: #15803D;
+    --green-bg: #F0FDF4;
+    --green-bd: #BBF7D0;
+    --red: #B91C1C;
+    --red-bg: #FEF2F2;
+    --red-bd: #FECACA;
+    --slate-bg: #F1F5F9;
+    --radius-sm: 8px;
+    --radius: 12px;
+    --radius-lg: 16px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    background: var(--bg); color: var(--text);
+    line-height: 1.5; -webkit-font-smoothing: antialiased;
+    font-size: 13px;
+  }
+
+  /* ===== Studio Layout ===== */
+  .studio { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+
+  .studio-nav {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    background: #FFFFFF; border-right: 1px solid var(--border);
+    padding: 16px 12px 24px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .studio-brand {
+    display: flex; align-items: center; gap: 10px;
+    padding: 4px 8px 12px; border-bottom: 1px solid var(--border);
+  }
+  .studio-logo {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: linear-gradient(135deg, #0F766E, #14B8A6);
+    color: #fff; font-weight: 700; font-size: 14px;
+    display: grid; place-items: center; flex-shrink: 0;
+    box-shadow: 0 3px 10px rgba(15,118,110,.22);
+  }
+  .studio-brand h1 { margin: 0; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+  .studio-brand span { font-size: 11px; color: var(--text-3); display: block; }
+
+  .nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .nav-group-label {
+    font-size: 11px; font-weight: 600; color: var(--text-3);
+    padding: 4px 10px; letter-spacing: .02em;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .nav-group-label em { font-style: normal; font-weight: 500; opacity: .75; }
+  .nav-item {
+    border: 0; background: transparent; width: 100%; text-align: left;
+    padding: 7px 10px; border-radius: 8px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    color: var(--text-2); font-size: 12.5px; transition: all .14s ease;
+    font-family: inherit;
+  }
+  .nav-item:hover { background: var(--surface-soft); color: var(--text); }
+  .nav-item.active {
+    background: var(--teal-bg); color: var(--teal); font-weight: 600;
+    box-shadow: inset 0 0 0 1px #99F6E4;
+  }
+  .nav-item code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px; color: var(--text-3);
+    background: var(--surface-soft); padding: 1px 5px; border-radius: 4px;
+    max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .nav-item.active code { background: #CCFBF1; color: var(--teal); }
+
+  .studio-main { display: flex; flex-direction: column; min-width: 0; }
+  .studio-topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(255,255,255,.92); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .topbar-meta { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .topbar-meta .route-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; padding: 3px 9px; border-radius: 6px;
+    background: var(--surface-soft); border: 1px solid var(--border); color: var(--teal); font-weight: 600;
+  }
+  .topbar-meta .page-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-meta .guard-tag {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-soft); white-space: nowrap;
+  }
+  .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .icon-btn {
+    border: 1px solid var(--border); background: #fff; color: var(--text-2);
+    border-radius: 8px; padding: 5px 11px; font-size: 12px; cursor: pointer; font-family: inherit;
+    transition: all .14s;
+  }
+  .icon-btn:hover:not(:disabled) { border-color: var(--teal); color: var(--teal); background: var(--teal-bg); }
+  .icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .page-counter { font-size: 12px; color: var(--text-3); min-width: 48px; text-align: center; }
+
+  .stage-wrap { padding: 22px 26px 40px; max-width: 1280px; width: 100%; margin: 0 auto; }
+  .screen { display: none; animation: fadeIn .18s ease; }
+  .screen.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Browser Frame Mock */
+  .frame {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .frame-chrome {
+    background: #F8FAFC; border-bottom: 1px solid var(--border);
+    padding: 8px 14px; display: flex; align-items: center; gap: 12px;
+  }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  .dots i:nth-child(1) { background: #FCA5A5; }
+  .dots i:nth-child(2) { background: #FCD34D; }
+  .dots i:nth-child(3) { background: #86EFAC; }
+  .url-bar {
+    flex: 1; max-width: 520px; background: #fff; border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 10px; font-size: 11.5px; color: var(--text-3);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .frame-note { margin-left: auto; font-size: 11px; color: var(--text-3); }
+
+  /* App Shell Inside Frame */
+  .app-shell { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 580px; background: var(--bg); }
+  .app-shell.no-side { grid-template-columns: minmax(0, 1fr); }
+  .app-side {
+    background: #FFFFFF; border-right: 1px solid var(--border);
+    padding: 16px 12px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .app-logo {
+    display: flex; align-items: center; gap: 9px; padding: 4px 8px 14px;
+    border-bottom: 1px solid var(--border); margin-bottom: 8px;
+  }
+  .app-logo-mark {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, #0F766E, #0EA5A4);
+    color: #fff; font-weight: 700; font-size: 12.5px;
+    display: grid; place-items: center;
+  }
+  .app-logo strong { font-size: 13px; display: block; line-height: 1.2; }
+  .app-logo span { font-size: 10.5px; color: var(--text-3); }
+
+  .side-link {
+    display: flex; align-items: center; gap: 9px; padding: 8px 11px;
+    border-radius: 8px; font-size: 12.5px; color: var(--text-2);
+    cursor: pointer; border: 0; background: transparent; width: 100%; text-align: left; font-family: inherit;
+  }
+  .side-link:hover { background: var(--surface-soft); color: var(--text); }
+  .side-link.active { background: var(--teal-bg); color: var(--teal); font-weight: 600; }
+  .side-link .dot-icon { width: 16px; text-align: center; font-size: 13px; opacity: .85; }
+  .side-footer {
+    margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--text-3); display: flex; flex-direction: column; gap: 6px;
+  }
+  .user-chip {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    background: var(--surface-soft); border-radius: 8px;
+  }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--teal-soft); color: var(--teal); font-weight: 700; font-size: 12px;
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .avatar.blue { background: var(--blue-soft); color: var(--blue); }
+  .avatar.amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+
+  .app-body { padding: 20px 24px 28px; min-width: 0; }
+  .app-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-bottom: 18px;
+  }
+  .app-topbar h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+  .app-topbar .sub { font-size: 12.5px; color: var(--text-3); margin-top: 2px; }
+
+  /* Reusable UI Primitives */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border-radius: 8px; padding: 7px 14px; font-size: 12.5px; font-weight: 600;
+    border: 1px solid var(--border-strong); background: #fff; color: var(--text);
+    cursor: pointer; font-family: inherit; transition: all .14s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-hover); border-color: #94A3B8; }
+  .btn.sm { padding: 4px 10px; font-size: 11.5px; border-radius: 7px; }
+  .btn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .btn.primary:hover { background: var(--teal-hover); border-color: var(--teal-hover); }
+  .btn.blue { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.blue:hover { background: #1D4ED8; }
+  .btn.danger { background: var(--red-bg); border-color: var(--red-bd); color: var(--red); }
+  .btn.danger:hover { background: #FEE2E2; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+  .btn.ghost:hover { background: var(--surface-soft); color: var(--text); }
+  .btn:disabled { opacity: .48; cursor: not-allowed; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: var(--slate-bg); color: var(--text-2); border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .pill.green { background: var(--green-bg); color: var(--green); border-color: var(--green-bd); }
+  .pill.teal { background: var(--teal-bg); color: var(--teal); border-color: #99F6E4; }
+  .pill.blue { background: var(--blue-bg); color: var(--blue); border-color: var(--blue-soft); }
+  .pill.amber { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-bd); }
+  .pill.red { background: var(--red-bg); color: var(--red); border-color: var(--red-bd); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+  }
+  .card-hd {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card-hd h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .card-hd span { font-size: 11.5px; color: var(--text-3); }
+
+  .grid { display: grid; gap: 14px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+  .kpi {
+    background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .kpi .lbl { font-size: 11.5px; color: var(--text-3); }
+  .kpi .val { font-size: 24px; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
+  .kpi .val.teal { color: var(--teal); }
+  .kpi .val.blue { color: var(--blue); }
+  .kpi .val.amber { color: var(--amber); }
+  .kpi .val.green { color: var(--green); }
+  .kpi .hint { font-size: 11px; color: var(--text-3); }
+
+  .input, .select, .textarea {
+    width: 100%; border: 1px solid var(--border-strong); border-radius: 8px;
+    padding: 7px 11px; font-size: 12.5px; font-family: inherit;
+    background: #fff; color: var(--text); outline: none; transition: border-color .14s;
+  }
+  .input:focus, .select:focus, .textarea:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(15,118,110,.09); }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .field .help { font-size: 11px; color: var(--text-3); }
+
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.tbl th, table.tbl td {
+    text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle;
+  }
+  table.tbl th {
+    font-size: 11.5px; font-weight: 600; color: var(--text-3);
+    background: #F8FAFC; white-space: nowrap;
+  }
+  table.tbl tr:last-child td { border-bottom: 0; }
+  table.tbl tbody tr:hover td { background: #F8FAFC; }
+
+  .alert {
+    padding: 10px 13px; border-radius: 9px; font-size: 12px;
+    display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--border);
+    background: #F8FAFC; color: var(--text-2); margin-bottom: 14px;
+  }
+  .alert.amber { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber); }
+  .alert.teal { background: var(--teal-bg); border-color: #99F6E4; color: var(--teal); }
+  .alert.blue { background: var(--blue-bg); border-color: var(--blue-soft); color: var(--blue); }
+  .alert.red { background: var(--red-bg); border-color: var(--red-bd); color: var(--red); }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .tab {
+    padding: 8px 14px; font-size: 12.5px; font-weight: 600; color: var(--text-3);
+    border: 0; background: transparent; cursor: pointer; font-family: inherit;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--teal); border-bottom-color: var(--teal); }
+
+  /* Course Cover Gradients */
+  .cover {
+    height: 112px; border-radius: 10px; position: relative; overflow: hidden;
+    padding: 12px; display: flex; flex-direction: column; justify-content: space-between;
+    color: #fff; margin-bottom: 10px;
+  }
+  .cover.c1 { background: linear-gradient(135deg, #0F766E, #2DD4BF); }
+  .cover.c2 { background: linear-gradient(135deg, #1D4ED8, #60A5FA); }
+  .cover.c3 { background: linear-gradient(135deg, #0E7490, #38BDF8); }
+  .cover.c4 { background: linear-gradient(135deg, #047857, #34D399); }
+  .cover.c5 { background: linear-gradient(135deg, #334155, #64748B); }
+  .cover.c6 { background: linear-gradient(135deg, #4338CA, #818CF8); }
+  .cover .cv-cat {
+    align-self: flex-start; font-size: 10.5px; font-weight: 600;
+    background: rgba(255,255,255,.22); backdrop-filter: blur(4px);
+    padding: 2px 8px; border-radius: 999px;
+  }
+  .cover .cv-title { font-size: 13.5px; font-weight: 700; line-height: 1.3; text-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .cover .cv-badge {
+    position: absolute; top: 10px; right: 10px; font-size: 10px; font-weight: 600;
+    background: rgba(15,23,42,.48); padding: 2px 7px; border-radius: 5px;
+  }
+
+  .course-card {
+    background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 11px;
+    display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s;
+  }
+  .course-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+  .course-card h4 { margin: 0 0 4px; font-size: 13.5px; font-weight: 700; }
+  .course-meta { font-size: 11.5px; color: var(--text-3); display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+  .course-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--surface-soft); }
+
+  /* Video Player Mock */
+  .player {
+    background: linear-gradient(160deg, #0F172A, #1E293B);
+    border-radius: 12px; aspect-ratio: 16 / 9; position: relative;
+    overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
+    color: #fff; padding: 14px 16px;
+  }
+  .player-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #E2E8F0; }
+  .player-center {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    text-align: center;
+  }
+  .play-circle {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: rgba(20,184,166,.92); border: 2px solid rgba(255,255,255,.5);
+    color: #fff; font-size: 20px; display: grid; place-items: center;
+    cursor: pointer; transition: transform .14s;
+  }
+  .play-circle:hover { transform: scale(1.06); }
+  .player-ctrl { display: flex; flex-direction: column; gap: 6px; }
+  .prog-track { height: 5px; background: rgba(255,255,255,.22); border-radius: 99px; overflow: hidden; }
+  .prog-fill { height: 100%; background: #2DD4BF; border-radius: 99px; }
+  .player-bar { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #CBD5E1; }
+
+  .chapter-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 12px;
+    border: 1px solid transparent;
+  }
+  .chapter-row:hover { background: var(--surface-soft); }
+  .chapter-row.active { background: var(--teal-bg); border-color: #99F6E4; color: var(--teal); font-weight: 600; }
+
+  .swatch { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
+  .swatch-color { height: 56px; }
+  .swatch-info { padding: 8px 10px; font-size: 11.5px; }
+  .swatch-info strong { display: block; font-size: 12px; }
+  .swatch-info code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--text-3); }
+
+  .design-note {
+    margin-top: 12px; padding: 10px 14px; border-radius: 10px;
+    background: #FFFFFF; border: 1px dashed var(--border-strong);
+    font-size: 12px; color: var(--text-2);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  }
+  .design-note strong { color: var(--teal); }
+
+  .center-page {
+    min-height: 540px; display: grid; place-items: center; padding: 32px;
+    background: radial-gradient(circle at 18% 18%, #ECFEFF 0%, #F7FAFC 45%, #EFF6FF 100%);
+  }
+  .auth-card {
+    width: 100%; max-width: 420px; background: #fff;
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 28px 28px 24px; box-shadow: var(--shadow);
+  }
+  .status-card {
+    max-width: 480px; width: 100%; background: #fff; text-align: center;
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 36px 32px; box-shadow: var(--shadow);
+  }
+  .status-code {
+    font-size: 48px; font-weight: 800; letter-spacing: -.04em; line-height: 1;
+    margin-bottom: 10px;
+  }
+
+  .bar-row { display: flex; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 10px; }
+  .bar-track { flex: 1; height: 10px; background: var(--surface-soft); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; }
+
+  .comment-item {
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    background: #fff; margin-bottom: 10px;
+  }
+  .comment-item.hidden-item { background: #FFFBEB; border-color: #FDE68A; }
+  .reply-box {
+    margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+    background: var(--teal-bg); border-left: 3px solid var(--teal);
+    font-size: 12px; color: var(--text-2);
+  }
+
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter-chip {
+    padding: 4px 11px; border-radius: 999px; font-size: 12px;
+    border: 1px solid var(--border); background: #fff; color: var(--text-2);
+    cursor: pointer; font-family: inherit;
+  }
+  .filter-chip.active { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600; }
+
+  .scope-list { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-2); }
+  .scope-list li { margin-bottom: 4px; }
+
+  @media (max-width: 1040px) {
+    .studio { grid-template-columns: 1fr; }
+    .studio-nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+    .app-shell { grid-template-columns: 1fr; }
+    .app-side { display: none; }
+    .g4, .g5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="studio">
+  <!-- Studio Sidebar: All 23 Pages -->
+  <aside class="studio-nav" id="studioNav"></aside>
+
+  <!-- Main Preview Canvas -->
+  <div class="studio-main">
+    <header class="studio-topbar">
+      <div class="topbar-meta">
+        <span class="route-pill" id="topRoute">DESIGN</span>
+        <span class="page-title" id="topTitle">设计规范 &amp; 1211 范围矩阵</span>
+        <span class="guard-tag" id="topGuard">Token / Scope</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="prevBtn" onclick="stepPage(-1)">← 上一页</button>
+        <span class="page-counter" id="pageCounter">1 / 23</span>
+        <button class="icon-btn" id="nextBtn" onclick="stepPage(1)">下一页 →</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap" id="stageWrap">
+      <!-- ==================== 1. DESIGN TOKENS ==================== -->
+      <section class="screen active" data-id="tokens" data-group="规范" data-label="设计规范与范围" data-route="TOKENS" data-guard="1211 严格对齐">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-hd">
+            <h3>企业员工学习平台 · 清新版视觉规范（22 个业务页全覆盖）</h3>
+            <span class="pill teal">分支 feature/strict-scope-1211</span>
+          </div>
+          <p style="margin:0 0 14px;color:var(--text-2);">
+            以雾白画布 <code>#F7FAFC</code> 为底、纯白卡片 <code>#FFFFFF</code> 与细边线 <code>#E2E8F0</code> 构建轻盈层级，主色采用青绿 <code>#0F766E</code> 传递专注学习感，辅助色 <code>#2563EB</code> 用于次级数据与跳转入口。覆盖 <code>elp-web/src/router/modules/*.ts</code> 全部 22 个有效页面，无外部依赖，离线即开。
+          </p>
+          <div class="grid g5">
+            <div class="swatch"><div class="swatch-color" style="background:#F7FAFC;border-bottom:1px solid #E2E8F0;"></div><div class="swatch-info"><strong>画布底色</strong><code>#F7FAFC</code></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#0F766E;"></div><div class="swatch-info"><strong>主品牌青绿</strong><code>#0F766E</code></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#2563EB;"></div><div class="swatch-info"><strong>辅助信息蓝</strong><code>#2563EB</code></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#B45309;"></div><div class="swatch-info"><strong>待审核/隐藏</strong><code>#B45309</code></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#0F172A;"></div><div class="swatch-info"><strong>正文主色</strong><code>#0F172A</code></div></div>
+          </div>
+        </div>
+
+        <div class="grid g2" style="margin-bottom:14px;">
+          <div class="card">
+            <div class="card-hd"><h3>按钮与状态徽章</h3><span>桌面端 1280–1440px</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+              <button class="btn primary">主操作按钮</button>
+              <button class="btn blue">辅助操作</button>
+              <button class="btn">次级描边</button>
+              <button class="btn danger">驳回 / 下架 / 隐藏</button>
+              <button class="btn" disabled>禁用态</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <span class="pill green">PUBLISHED 已发布</span>
+              <span class="pill amber">PENDING 待审核</span>
+              <span class="pill">DRAFT 草稿</span>
+              <span class="pill red">REJECTED 已驳回</span>
+              <span class="pill">OFFLINE 已下架</span>
+              <span class="pill teal">COMPLETED 已完成</span>
+              <span class="pill blue">LEARNING 学习中</span>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-hd"><h3>1211 严格范围核对</h3><span>对齐任务书 1210 / 开题报告 1221</span></div>
+            <div class="grid g2">
+              <div>
+                <div style="font-weight:700;color:var(--green);margin-bottom:4px;font-size:12px;">✓ 已覆盖全部保留路由</div>
+                <ul class="scope-list">
+                  <li>通用与认证：5 页</li>
+                  <li>员工端学习：5 页</li>
+                  <li>讲师端教学：6 页</li>
+                  <li>管理员管理：6 页</li>
+                </ul>
+              </div>
+              <div>
+                <div style="font-weight:700;color:var(--red);margin-bottom:4px;font-size:12px;">✕ 已彻底移除超范围模块</div>
+                <ul class="scope-list">
+                  <li>AI 抽屉 / 学习辅助 / 字幕</li>
+                  <li>选做测验（/quizzes*）</li>
+                  <li>个人资料编辑（/profile）</li>
+                  <li>用户管理 / 趋势图 / 完成百分比</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><h3>全局页面快速导航（点击直达任一页面设计稿）</h3><span>共 22 个业务页面</span></div>
+          <div class="grid g4" id="quickMap"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. /login ==================== -->
+      <section class="screen" data-id="login" data-group="通用与认证" data-label="登录页" data-route="/login" data-guard="公开 · 预取 CSRF">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/login</div><span class="frame-note">core.ts · 无注册与找回密码</span></div>
+          <div class="center-page">
+            <div class="auth-card">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;">
+                <div class="app-logo-mark" style="width:36px;height:36px;font-size:15px;">学</div>
+                <div>
+                  <div style="font-size:17px;font-weight:700;">企业员工学习平台</div>
+                  <div style="font-size:12px;color:var(--text-3);">请使用管理员预置的企业账号登录</div>
+                </div>
+              </div>
+              <div class="alert teal" style="margin-bottom:16px;">
+                <span>🔒</span><span>提交登录前将自动获取 <code>GET /auth/csrf</code> 令牌并仅存内存。</span>
+              </div>
+              <div class="field">
+                <label>工号 / 登录账号</label>
+                <input class="input" value="emp_zhangwei" placeholder="请输入账号" />
+              </div>
+              <div class="field">
+                <label>登录密码</label>
+                <input class="input" type="password" value="••••••••••" placeholder="请输入密码" />
+              </div>
+              <button class="btn primary" style="width:100%;padding:9px;margin-top:4px;" onclick="go('emp-dash')">登录进入学习平台</button>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:11.5px;color:var(--text-3);">
+                <span>首次登录需修改初始密码</span>
+                <button class="btn ghost sm" onclick="go('change-pwd')">查看改密页 →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>交互说明：</strong>账号由后端初始化维护，不提供自助注册与找回密码；<code>redirect</code> 仅允许站内相对路径（拒绝外域协议与 <code>//</code>）。</div>
+      </section>
+
+      <!-- ==================== 3. /change-password ==================== -->
+      <section class="screen" data-id="change-pwd" data-group="通用与认证" data-label="修改密码" data-route="/change-password" data-guard="已登录 · 强制白名单">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/change-password</div><span class="frame-note">core.ts · mustChangePassword 拦截</span></div>
+          <div class="center-page">
+            <div class="auth-card" style="max-width:460px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h2 style="margin:0;font-size:18px;">修改登录密码</h2>
+                <button class="btn sm" onclick="toggleForcePwd()" id="forcePwdToggle">切换为：主动改密</button>
+              </div>
+              <div class="alert amber" id="forcePwdAlert">
+                <span>⚠️</span><span><strong>首次登录强制改密：</strong>完成密码更新前，访问其他业务路由将被自动重定向至此页面（白名单已移除 <code>/profile</code>）。</span>
+              </div>
+              <div class="field">
+                <label>当前密码</label>
+                <input class="input" type="password" value="••••••••" />
+              </div>
+              <div class="field">
+                <label>新密码</label>
+                <input class="input" type="password" placeholder="至少 8 位，包含字母与数字" />
+              </div>
+              <div class="field">
+                <label>确认新密码</label>
+                <input class="input" type="password" placeholder="再次输入新密码" />
+              </div>
+              <div style="display:flex;gap:10px;margin-top:6px;">
+                <button class="btn" id="cancelPwdBtn" style="flex:1;display:none;" onclick="go('emp-dash')">取消返回</button>
+                <button class="btn primary" style="flex:2;" onclick="go('emp-dash')">确认修改并继续</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>交互说明：</strong>调用 <code>POST /users/me/password</code> 成功后清除 <code>mustChangePassword</code> 标记并按角色并集跳转 <code>homePath</code>。</div>
+      </section>
+
+      <!-- ==================== 4. /403 ==================== -->
+      <section class="screen" data-id="err-403" data-group="通用与认证" data-label="403 无权限" data-route="/403" data-guard="已登录状态页">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/403</div><span class="frame-note">core.ts</span></div>
+          <div class="center-page">
+            <div class="status-card">
+              <div class="status-code" style="color:var(--amber);">403</div>
+              <h2 style="margin:0 0 8px;">暂无权限访问此页面</h2>
+              <p style="margin:0 0 22px;color:var(--text-2);font-size:13px;">当前账号缺少该模块所需的访问权限。如需开通讲师或审核权限，请联系平台管理员。</p>
+              <div style="display:flex;justify-content:center;gap:10px;">
+                <button class="btn primary" onclick="go('emp-dash')">返回首页</button>
+                <button class="btn" onclick="go('login')">切换账号</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>安全策略：</strong>若后端返回 <code>403 ACCOUNT_DISABLED</code>，前端立即清理 Pinia 内存态与 <code>sessionStorage</code> 会话键并退回登录页。</div>
+      </section>
+
+      <!-- ==================== 5. /404 ==================== -->
+      <section class="screen" data-id="err-404" data-group="通用与认证" data-label="404 不存在" data-route="/404" data-guard="统一不可见文案">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/404</div><span class="frame-note">core.ts · 防枚举</span></div>
+          <div class="center-page">
+            <div class="status-card">
+              <div class="status-code" style="color:var(--blue);">404</div>
+              <h2 style="margin:0 0 8px;">资源不存在或不可见</h2>
+              <p style="margin:0 0 22px;color:var(--text-2);font-size:13px;">你访问的课程、页面或资源可能已下架、删除，或不在当前账号的可见范围内。</p>
+              <div style="display:flex;justify-content:center;gap:10px;">
+                <button class="btn primary" onclick="go('courses')">前往课程中心</button>
+                <button class="btn" onclick="go('emp-dash')">返回工作台</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>安全策略：</strong>非封面 <code>404</code> 统一展示“资源不存在或不可见”，避免暴露非公开课程（DRAFT/PENDING/REJECTED/OFFLINE）的存在性。</div>
+      </section>
+
+      <!-- ==================== 6. /network-error ==================== -->
+      <section class="screen" data-id="err-net" data-group="通用与认证" data-label="网络异常页" data-route="/network-error" data-guard="公开状态页">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/network-error</div><span class="frame-note">core.ts</span></div>
+          <div class="center-page">
+            <div class="status-card">
+              <div class="status-code" style="color:var(--red);">!</div>
+              <h2 style="margin:0 0 8px;">网络连接暂时中断</h2>
+              <p style="margin:0 0 22px;color:var(--text-2);font-size:13px;">暂时无法连接到企业学习平台服务，请检查内网或代理连接后重试。未同步的观看进度事件将在恢复后自动按序重放。</p>
+              <div style="display:flex;justify-content:center;gap:10px;">
+                <button class="btn primary" onclick="go('emp-dash')">重新加载</button>
+                <button class="btn" onclick="go('login')">返回登录页</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>弱网容错：</strong>观看视频时断网不阻断播放，仅缓存进度事件并在恢复后携带原 <code>eventId</code> 与最新 <code>nextSequence</code> 顺序重放。</div>
+      </section>
+
+      <!-- ==================== 7. /employee/dashboard ==================== -->
+      <section class="screen" data-id="emp-dash" data-group="员工端" data-label="学习工作台" data-route="/employee/dashboard" data-guard="course:learn">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/employee/dashboard</div><span class="frame-note">employee.ts</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark">学</div><div><strong>员工学习平台</strong><span>员工学习端</span></div></div>
+              <button class="side-link active" onclick="go('emp-dash')"><span class="dot-icon">⌂</span>学习工作台</button>
+              <button class="side-link" onclick="go('courses')"><span class="dot-icon">◫</span>课程中心</button>
+              <button class="side-link" onclick="go('my-learning')"><span class="dot-icon">◷</span>我的学习</button>
+              <button class="side-link" onclick="go('change-pwd')"><span class="dot-icon">⚿</span>修改密码</button>
+              <div class="side-footer">
+                <div class="user-chip"><div class="avatar">张</div><div><strong style="color:var(--text);display:block;font-size:12px;">张伟</strong><span>产品研发部</span></div></div>
+                <span style="padding:0 8px;">只读账号 · 无资料编辑</span>
+              </div>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>早安，张伟</h2><div class="sub">继续保持学习节奏 · 以下为当前真实学习计数（不展示完成百分比）</div></div>
+                <button class="btn primary" onclick="go('courses')">浏览全部课程</button>
+              </div>
+              <div class="grid g4" style="margin-bottom:16px;">
+                <div class="kpi"><span class="lbl">学习中课程</span><span class="val blue">3</span><span class="hint">已开启学习会话</span></div>
+                <div class="kpi"><span class="lbl">已完成课程</span><span class="val teal">5</span><span class="hint">全部视频均达完成阈值</span></div>
+                <div class="kpi"><span class="lbl">累计完成视频</span><span class="val green">42</span><span class="hint">按视频维度计数</span></div>
+                <div class="kpi"><span class="lbl">本周学习次数</span><span class="val">7</span><span class="hint">最近一次：今天 09:42</span></div>
+              </div>
+              <div class="card" style="margin-bottom:16px;">
+                <div class="card-hd"><h3>继续学习</h3><button class="btn ghost sm" onclick="go('my-learning')">查看全部 →</button></div>
+                <div class="grid g3">
+                  <div class="course-card">
+                    <div class="cover c1"><span class="cv-cat">安全合规</span><span class="cv-badge">学习中</span><div class="cv-title">信息安全与数据合规实务</div></div>
+                    <div class="course-meta"><span>讲师：林致远</span><span>已完成 3 / 8 个视频</span></div>
+                    <div class="course-foot"><span class="pill teal">断点 06:24</span><button class="btn primary sm" onclick="go('learn')">继续学习</button></div>
+                  </div>
+                  <div class="course-card">
+                    <div class="cover c2"><span class="cv-cat">研发工程</span><span class="cv-badge">学习中</span><div class="cv-title">TypeScript 工程化实践</div></div>
+                    <div class="course-meta"><span>讲师：周明</span><span>已完成 5 / 12 个视频</span></div>
+                    <div class="course-foot"><span class="pill blue">断点 11:08</span><button class="btn primary sm" onclick="go('learn')">继续学习</button></div>
+                  </div>
+                  <div class="course-card">
+                    <div class="cover c3"><span class="cv-cat">通用技能</span><span class="cv-badge">学习中</span><div class="cv-title">跨部门高效协作与沟通</div></div>
+                    <div class="course-meta"><span>讲师：陈思雨</span><span>已完成 1 / 6 个视频</span></div>
+                    <div class="course-foot"><span class="pill blue">断点 02:15</span><button class="btn primary sm" onclick="go('learn')">继续学习</button></div>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-hd"><h3>推荐新上架课程</h3><span>仅展示 PUBLISHED 状态</span></div>
+                <div class="grid g2">
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:9px;">
+                    <div><strong>云原生可观测性基础</strong><div style="font-size:11.5px;color:var(--text-3);">研发工程 · 10 个视频 · 公开均分 9.2</div></div>
+                    <button class="btn sm" onclick="go('course-detail')">查看详情</button>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:9px;">
+                    <div><strong>新员工制度与报销规范</strong><div style="font-size:11.5px;color:var(--text-3);">制度规范 · 5 个视频 · 公开均分 8.8</div></div>
+                    <button class="btn sm" onclick="go('course-detail')">查看详情</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>数据接口：</strong><code>GET /me/learning/dashboard</code>，所有进度统一以“已完成 X / Y 个视频”呈现，严禁自算或显示完成百分比。</div>
+      </section>
+
+      <!-- ==================== 8. /my-learning ==================== -->
+      <section class="screen" data-id="my-learning" data-group="员工端" data-label="我的学习" data-route="/my-learning" data-guard="course:learn">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/my-learning</div><span class="frame-note">employee.ts · 无完成百分比</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark">学</div><div><strong>员工学习平台</strong><span>员工学习端</span></div></div>
+              <button class="side-link" onclick="go('emp-dash')"><span class="dot-icon">⌂</span>学习工作台</button>
+              <button class="side-link" onclick="go('courses')"><span class="dot-icon">◫</span>课程中心</button>
+              <button class="side-link active" onclick="go('my-learning')"><span class="dot-icon">◷</span>我的学习</button>
+              <button class="side-link" onclick="go('change-pwd')"><span class="dot-icon">⚿</span>修改密码</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>我的学习</h2><div class="sub">按学习状态查看已开始与已完成的课程</div></div>
+              </div>
+              <div class="tabs">
+                <button class="tab active" id="mlTabLearn" onclick="switchMyLearning('learning')">学习中（3）</button>
+                <button class="tab" id="mlTabDone" onclick="switchMyLearning('completed')">已完成（2）</button>
+              </div>
+              <div id="mlList" class="card" style="padding:0;overflow:hidden;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>数据接口：</strong><code>GET /me/learning/courses</code>，支持按 <code>status</code> 切换“学习中 / 已完成”；已完成课程点击后进入“复习课程”，保留完成状态。</div>
+      </section>
+
+      <!-- ==================== 9. /courses ==================== -->
+      <section class="screen" data-id="courses" data-group="员工端" data-label="课程中心" data-route="/courses" data-guard="course:learn">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/courses</div><span class="frame-note">courses.ts · 仅展示 PUBLISHED</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark">学</div><div><strong>员工学习平台</strong><span>员工学习端</span></div></div>
+              <button class="side-link" onclick="go('emp-dash')"><span class="dot-icon">⌂</span>学习工作台</button>
+              <button class="side-link active" onclick="go('courses')"><span class="dot-icon">◫</span>课程中心</button>
+              <button class="side-link" onclick="go('my-learning')"><span class="dot-icon">◷</span>我的学习</button>
+              <button class="side-link" onclick="go('change-pwd')"><span class="dot-icon">⚿</span>修改密码</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>课程中心</h2><div class="sub">按分类、关键词和排序浏览全公司已发布课程</div></div>
+                <select class="select" style="width:150px;"><option>最新上架</option><option>学习人数最多</option><option>公开评分最高</option></select>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
+                <input class="input" id="courseSearch" placeholder="搜索课程标题或讲师…" style="max-width:280px;" oninput="renderCourses()" />
+                <div class="chip-row" id="catChips">
+                  <button class="filter-chip active" data-cat="全部" onclick="pickCat(this)">全部</button>
+                  <button class="filter-chip" data-cat="安全合规" onclick="pickCat(this)">安全合规</button>
+                  <button class="filter-chip" data-cat="研发工程" onclick="pickCat(this)">研发工程</button>
+                  <button class="filter-chip" data-cat="通用技能" onclick="pickCat(this)">通用技能</button>
+                  <button class="filter-chip" data-cat="制度规范" onclick="pickCat(this)">制度规范</button>
+                </div>
+              </div>
+              <div class="grid g3" id="courseGrid"></div>
+              <div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:14px;font-size:12px;color:var(--text-3);">
+                <span>共 6 门已发布课程</span>
+                <button class="btn sm" disabled>上一页</button>
+                <span class="pill teal">1</span>
+                <button class="btn sm" disabled>下一页</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>权限隔离：</strong>讲师访问其他讲师课程时按普通学员视角渲染，不展示任何编辑/管理入口；封面 <code>404/410</code> 自动回退统一占位图。</div>
+      </section>
+
+      <!-- ==================== 10. /courses/:courseId ==================== -->
+      <section class="screen" data-id="course-detail" data-group="员工端" data-label="课程详情" data-route="/courses/:courseId" data-guard="course:learn">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/courses/108</div><span class="frame-note">courses.ts · 无测验与学习辅助卡片</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark">学</div><div><strong>员工学习平台</strong><span>员工学习端</span></div></div>
+              <button class="side-link" onclick="go('emp-dash')"><span class="dot-icon">⌂</span>学习工作台</button>
+              <button class="side-link active" onclick="go('courses')"><span class="dot-icon">◫</span>课程中心</button>
+              <button class="side-link" onclick="go('my-learning')"><span class="dot-icon">◷</span>我的学习</button>
+            </nav>
+            <div class="app-body">
+              <div style="font-size:12px;color:var(--text-3);margin-bottom:10px;cursor:pointer;" onclick="go('courses')">← 返回课程中心</div>
+              <div class="card" style="display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px;margin-bottom:14px;">
+                <div class="cover c1" style="height:170px;margin:0;padding:16px;">
+                  <span class="cv-cat">安全合规</span>
+                  <div class="cv-title" style="font-size:17px;">信息安全与数据合规实务</div>
+                </div>
+                <div style="display:flex;flex-direction:column;">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    <h2 style="margin:0;font-size:19px;">信息安全与数据合规实务</h2>
+                    <span class="pill green">PUBLISHED</span>
+                  </div>
+                  <p style="margin:0 0 12px;color:var(--text-2);font-size:12.5px;">面向全员的信息分级、敏感数据脱敏、社工钓鱼防范与日常研发合规规范。包含 2 个章节共 8 个受控视频，支持断点续学。</p>
+                  <div class="course-meta" style="margin:0 0 14px;">
+                    <span>讲师：林致远</span><span>8 个视频</span><span>146 人学习</span><span>公开均分 <strong style="color:var(--teal);">9.0 / 10</strong>（38 条有效评分）</span>
+                  </div>
+                  <div style="margin-top:auto;display:flex;align-items:center;gap:10px;">
+                    <button class="btn primary" onclick="go('learn')">继续学习（已完成 3 / 8 个视频）</button>
+                    <span style="font-size:11.5px;color:var(--text-3);">上次看到第 4 节 06:24</span>
+                  </div>
+                </div>
+              </div>
+              <div class="grid g2">
+                <div class="card">
+                  <div class="card-hd"><h3>章节目录</h3><span>已完成 3 / 8</span></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-2);margin:4px 0 6px;">第 1 章 · 基础意识与红线</div>
+                  <div class="chapter-row"><span>1.1 数据安全法核心要点</span><span class="pill green">已完成</span></div>
+                  <div class="chapter-row"><span>1.2 办公终端与账号防护</span><span class="pill green">已完成</span></div>
+                  <div class="chapter-row"><span>1.3 钓鱼邮件与社工识别</span><span class="pill green">已完成</span></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-2);margin:10px 0 6px;">第 2 章 · 业务数据保护实务</div>
+                  <div class="chapter-row active" onclick="go('learn')"><span>2.1 敏感字段分级与脱敏 ▶</span><span class="pill blue">06:24</span></div>
+                  <div class="chapter-row"><span>2.2 导出审批与审计留痕</span><span class="pill">未开始</span></div>
+                </div>
+                <div class="card">
+                  <div class="card-hd"><h3>评分与评论</h3><span>1–10 分 · 一人一课</span></div>
+                  <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--teal-bg);border:1px solid #99F6E4;border-radius:9px;margin-bottom:10px;">
+                    <div style="font-size:26px;font-weight:800;color:var(--teal);">9.0</div>
+                    <div style="font-size:11.5px;color:var(--text-2);">公开均分仅统计 <code>VISIBLE</code> 评论对应评分；被管理员隐藏的评论暂不计入公开列表与均分。</div>
+                  </div>
+                  <div class="comment-item">
+                    <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px;"><strong>王静 · 9 分</strong><span style="color:var(--text-3);">2026-12-09</span></div>
+                    <div style="font-size:12.5px;color:var(--text-2);">脱敏案例贴近日常接口开发，节奏紧凑清晰。</div>
+                    <div class="reply-box"><strong>讲师回复（林致远）：</strong>感谢反馈，下月会补充日志脱敏的进阶示例。</div>
+                  </div>
+                  <div style="display:flex;gap:8px;">
+                    <input class="input" placeholder="发表你的学习评价…" />
+                    <button class="btn primary">提交</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>安全渲染：</strong>简介、评论、讲师回复统一使用 Vue 文本插值（<code>{{ }}</code>），严禁 <code>v-html</code>；已移除测验与学习辅助卡片。</div>
+      </section>
+
+      <!-- ==================== 11. /courses/:courseId/learn ==================== -->
+      <section class="screen" data-id="learn" data-group="员工端" data-label="专注视频学习页" data-route="/courses/:courseId/learn" data-guard="course:learn">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/courses/108/learn?video=204</div><span class="frame-note">course-learning.ts · 无 AI / 无测验 / 无字幕</span></div>
+          <div style="padding:16px 20px;background:var(--bg);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <button class="btn sm" onclick="go('course-detail')">← 返回课程详情</button>
+                <strong style="font-size:15px;">信息安全与数据合规实务</strong>
+                <span class="pill teal">已完成 3 / 8 个视频</span>
+              </div>
+              <span style="font-size:11.5px;color:var(--text-3);">同源鉴权 Range 流 · 会话正常</span>
+            </div>
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;">
+              <div>
+                <div class="player">
+                  <div class="player-top">
+                    <span>2.1 敏感字段分级与脱敏</span>
+                    <span class="pill" style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.25);color:#fff;">seq #14 · 自动同步中</span>
+                  </div>
+                  <div class="player-center">
+                    <button class="play-circle" id="playBtn" onclick="togglePlay()">▶</button>
+                    <div id="playHint" style="font-size:12.5px;color:#E2E8F0;">已为你恢复断点 06:24，点击开始播放</div>
+                  </div>
+                  <div class="player-ctrl">
+                    <div class="prog-track"><div class="prog-fill" style="width:48%;"></div></div>
+                    <div class="player-bar"><span>06:24 / 13:18</span><span>1.0x · 音量 · 全屏</span></div>
+                  </div>
+                </div>
+                <div class="card" style="margin-top:12px;">
+                  <div class="tabs" style="margin-bottom:12px;">
+                    <button class="tab active" id="lnTabInfo" onclick="switchLearnTab('info')">课程简介</button>
+                    <button class="tab" id="lnTabRate" onclick="switchLearnTab('rate')">评分与评论（12）</button>
+                  </div>
+                  <div id="lnPanelInfo" style="font-size:12.5px;color:var(--text-2);">
+                    本节重点讲解个人信息、财务字段与业务敏感字段的三级分类标准，以及接口返回值与导出报表中的掩码规则。播放完毕或达到阈值后自动标记当前视频已完成，不清除已有完成状态。
+                  </div>
+                  <div id="lnPanelRate" style="display:none;">
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                      <span style="font-size:12.5px;font-weight:600;">我的评分：</span>
+                      <select class="select" style="width:110px;"><option>10 分</option><option selected>9 分</option><option>8 分</option></select>
+                      <button class="btn primary sm">保存评分</button>
+                    </div>
+                    <div class="comment-item" style="margin-bottom:0;">
+                      <div style="font-size:11.5px;margin-bottom:3px;"><strong>刘洋 · 9 分</strong> <span style="color:var(--text-3);">· 昨天</span></div>
+                      <div style="font-size:12px;color:var(--text-2);">讲得很清晰，断点续学切换回来很顺畅。</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="card" style="padding:12px;">
+                <div class="card-hd" style="margin-bottom:8px;"><h3>章节目录</h3><span>已完成 3 / 8</span></div>
+                <div style="font-size:11.5px;font-weight:700;color:var(--text-3);padding:4px 6px;">第 1 章 · 基础意识与红线</div>
+                <div class="chapter-row"><span>1.1 数据安全法核心要点</span><span class="pill green">✓</span></div>
+                <div class="chapter-row"><span>1.2 办公终端与账号防护</span><span class="pill green">✓</span></div>
+                <div class="chapter-row"><span>1.3 钓鱼邮件与社工识别</span><span class="pill green">✓</span></div>
+                <div style="font-size:11.5px;font-weight:700;color:var(--text-3);padding:10px 6px 4px;">第 2 章 · 业务数据保护实务</div>
+                <div class="chapter-row active"><span>2.1 敏感字段分级与脱敏</span><span class="pill blue">06:24</span></div>
+                <div class="chapter-row"><span>2.2 导出审批与审计留痕</span><span style="font-size:11px;color:var(--text-3);">11:40</span></div>
+                <div class="chapter-row"><span>2.3 日志脱敏检查清单</span><span style="font-size:11px;color:var(--text-3);">09:15</span></div>
+                <div class="chapter-row"><span>2.4 第三方接口联调规范</span><span style="font-size:11px;color:var(--text-3);">14:02</span></div>
+                <div class="chapter-row"><span>2.5 应急响应与上报流程</span><span style="font-size:11px;color:var(--text-3);">08:50</span></div>
+                <div class="alert blue" style="margin:12px 0 0;font-size:11px;">
+                  <span>ℹ️</span><span>已完成视频默认从头播放，并提供“继续上次位置”按钮；旧标签页会话被替代时提示 <code>SESSION_SUPERSEDED</code>。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>严格对齐：</strong>右侧仅保留“章节目录”，无 AI 侧栏、无学习辅助标签、无浮动问答按钮；进度接口使用 <code>PUT /courses/{courseId}/videos/{videoId}/progress</code>。</div>
+      </section>
+
+      <!-- ==================== 12. /lecturer/dashboard ==================== -->
+      <section class="screen" data-id="lec-dash" data-group="讲师端" data-label="教学工作台" data-route="/lecturer/dashboard" data-guard="course:manage:own">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/lecturer/dashboard</div><span class="frame-note">lecturer.ts</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#2563EB,#38BDF8);">讲</div><div><strong>员工学习平台</strong><span>讲师教学端</span></div></div>
+              <button class="side-link active" onclick="go('lec-dash')"><span class="dot-icon">⌂</span>教学工作台</button>
+              <button class="side-link" onclick="go('lec-courses')"><span class="dot-icon">◫</span>我的课程</button>
+              <button class="side-link" onclick="go('lec-new')"><span class="dot-icon">＋</span>新建课程</button>
+              <button class="side-link" onclick="go('lec-stats')"><span class="dot-icon">▤</span>课程统计</button>
+              <button class="side-link" onclick="go('courses')"><span class="dot-icon">⤢</span>切换学员视角</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>讲师教学工作台</h2><div class="sub">管理本人课程草稿、提交审核与查看基础学习统计</div></div>
+                <button class="btn primary" onclick="go('lec-new')">＋ 创建新课程草稿</button>
+              </div>
+              <div class="grid g4" style="margin-bottom:16px;">
+                <div class="kpi"><span class="lbl">已发布课程</span><span class="val green">4</span><span class="hint">对全员可见</span></div>
+                <div class="kpi"><span class="lbl">待审核课程</span><span class="val amber">1</span><span class="hint">等待管理员处理</span></div>
+                <div class="kpi"><span class="lbl">草稿 / 已驳回</span><span class="val">2</span><span class="hint">1 草稿 · 1 驳回待改</span></div>
+                <div class="kpi"><span class="lbl">待回复学员评论</span><span class="val blue">3</span><span class="hint">本人课程可见</span></div>
+              </div>
+              <div class="card">
+                <div class="card-hd"><h3>本人课程状态概览</h3><button class="btn ghost sm" onclick="go('lec-courses')">全部课程 →</button></div>
+                <table class="tbl">
+                  <thead><tr><th>课程名称</th><th>分类</th><th>状态</th><th>视频数</th><th>版本</th><th>操作</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>信息安全与数据合规实务</strong></td><td>安全合规</td><td><span class="pill green">已发布</span></td><td>8</td><td><code>v5</code></td><td><button class="btn sm" onclick="go('lec-edit')">编辑</button> <button class="btn ghost sm" onclick="go('lec-preview')">预览</button></td></tr>
+                    <tr><td><strong>API 接口安全评审实战</strong></td><td>研发工程</td><td><span class="pill amber">待审核</span></td><td>6</td><td><code>v3</code></td><td><button class="btn sm" onclick="go('lec-preview')">预览</button></td></tr>
+                    <tr><td><strong>研发数据分级操作指引</strong></td><td>安全合规</td><td><span class="pill red">已驳回</span></td><td>4</td><td><code>v2</code></td><td><button class="btn primary sm" onclick="go('lec-edit')">修改重提</button></td></tr>
+                    <tr><td><strong>隐私计算入门（筹备中）</strong></td><td>研发工程</td><td><span class="pill">草稿</span></td><td>2</td><td><code>v1</code></td><td><button class="btn sm" onclick="go('lec-edit')">继续编辑</button></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>数据接口：</strong><code>GET /management/dashboard</code>，仅聚合本人课程数据；点击“编辑”进入 3 标签编辑页。</div>
+      </section>
+
+      <!-- ==================== 13. /lecturer/courses ==================== -->
+      <section class="screen" data-id="lec-courses" data-group="讲师端" data-label="我的课程列表" data-route="/lecturer/courses" data-guard="course:manage:own">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/lecturer/courses</div><span class="frame-note">lecturer.ts</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#2563EB,#38BDF8);">讲</div><div><strong>员工学习平台</strong><span>讲师教学端</span></div></div>
+              <button class="side-link" onclick="go('lec-dash')"><span class="dot-icon">⌂</span>教学工作台</button>
+              <button class="side-link active" onclick="go('lec-courses')"><span class="dot-icon">◫</span>我的课程</button>
+              <button class="side-link" onclick="go('lec-new')"><span class="dot-icon">＋</span>新建课程</button>
+              <button class="side-link" onclick="go('lec-stats')"><span class="dot-icon">▤</span>课程统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>我的课程</h2><div class="sub">维护本人创建或负责的课程，支持按状态筛选</div></div>
+                <button class="btn primary" onclick="go('lec-new')">＋ 新建课程</button>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
+                <input class="input" placeholder="搜索课程标题…" style="max-width:240px;" />
+                <div class="chip-row">
+                  <button class="filter-chip active">全部 (7)</button>
+                  <button class="filter-chip">草稿 (1)</button>
+                  <button class="filter-chip">待审核 (1)</button>
+                  <button class="filter-chip">已驳回 (1)</button>
+                  <button class="filter-chip">已发布 (4)</button>
+                </div>
+              </div>
+              <div class="card" style="padding:0;overflow:hidden;">
+                <table class="tbl">
+                  <thead><tr><th>课程信息</th><th>状态</th><th>章节/视频</th><th>存储配额</th><th>最近更新</th><th>操作</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>信息安全与数据合规实务</strong><div style="font-size:11px;color:var(--text-3);">安全合规 · v5 · 已有学习记录（结构冻结）</div></td><td><span class="pill green">PUBLISHED</span></td><td>2 章 / 8 视频</td><td>640 MB</td><td>2026-12-08</td><td><button class="btn sm" onclick="go('lec-edit')">编辑</button> <button class="btn ghost sm" onclick="go('lec-preview')">预览</button></td></tr>
+                    <tr><td><strong>API 接口安全评审实战</strong><div style="font-size:11px;color:var(--text-3);">研发工程 · v3</div></td><td><span class="pill amber">PENDING</span></td><td>2 章 / 6 视频</td><td>512 MB</td><td>2026-12-10</td><td><button class="btn ghost sm" onclick="go('lec-preview')">预览</button></td></tr>
+                    <tr><td><strong>研发数据分级操作指引</strong><div style="font-size:11px;color:var(--red);">驳回原因：第 2 章第 1 节音画不同步</div></td><td><span class="pill red">REJECTED</span></td><td>2 章 / 4 视频</td><td>290 MB</td><td>2026-12-09</td><td><button class="btn primary sm" onclick="go('lec-edit')">修改重提</button></td></tr>
+                    <tr><td><strong>隐私计算入门（筹备中）</strong><div style="font-size:11px;color:var(--text-3);">研发工程 · v1</div></td><td><span class="pill">DRAFT</span></td><td>1 章 / 2 视频</td><td>148 MB</td><td>2026-12-11</td><td><button class="btn sm" onclick="go('lec-edit')">继续编辑</button></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>状态约束：</strong>存在学习记录的课程自动冻结章节/视频增删与停用；<code>OFFLINE</code> 下架课程仅管理员可编辑或重新上架。</div>
+      </section>
+
+      <!-- ==================== 14. /lecturer/courses/new ==================== -->
+      <section class="screen" data-id="lec-new" data-group="讲师端" data-label="创建课程草稿" data-route="/lecturer/courses/new" data-guard="course:create">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/lecturer/courses/new</div><span class="frame-note">lecturer.ts</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#2563EB,#38BDF8);">讲</div><div><strong>员工学习平台</strong><span>讲师教学端</span></div></div>
+              <button class="side-link" onclick="go('lec-dash')"><span class="dot-icon">⌂</span>教学工作台</button>
+              <button class="side-link" onclick="go('lec-courses')"><span class="dot-icon">◫</span>我的课程</button>
+              <button class="side-link active" onclick="go('lec-new')"><span class="dot-icon">＋</span>新建课程</button>
+              <button class="side-link" onclick="go('lec-stats')"><span class="dot-icon">▤</span>课程统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>创建课程草稿</h2><div class="sub">先录入基本信息生成 DRAFT 草稿，随后进入编辑页添加章节与视频</div></div>
+                <button class="btn" onclick="go('lec-courses')">取消返回</button>
+              </div>
+              <div class="card" style="max-width:680px;">
+                <div class="field"><label>课程标题 <span style="color:var(--red);">*</span></label><input class="input" placeholder="例如：企业容器安全最佳实践" /></div>
+                <div class="field"><label>所属分类 <span style="color:var(--red);">*</span></label><select class="select"><option>请选择分类</option><option>安全合规</option><option>研发工程</option><option>通用技能</option><option>制度规范</option></select></div>
+                <div class="field"><label>课程简介 <span style="color:var(--red);">*</span></label><textarea class="textarea" rows="4" placeholder="简要说明课程目标、适用人群与章节概要…"></textarea><span class="help">封面将在上传首个视频后自动提取，不开放手动封面上传。</span></div>
+                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
+                  <button class="btn" onclick="go('lec-courses')">返回</button>
+                  <button class="btn primary" onclick="go('lec-edit')">保存草稿并进入编辑</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>数据接口：</strong><code>POST /management/courses</code> 创建成功后返回新 <code>courseId</code> 与初始 <code>version=1</code> 并跳转编辑页。</div>
+      </section>
+
+      <!-- ==================== 15. /lecturer/courses/:courseId/edit ==================== -->
+      <section class="screen" data-id="lec-edit" data-group="讲师端" data-label="课程编辑（3标签）" data-route="/lecturer/courses/:courseId/edit" data-guard="归属校验 · 乐观锁">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/lecturer/courses/108/edit</div><span class="frame-note">lecturer.ts · 无测验设置标签</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#2563EB,#38BDF8);">讲</div><div><strong>员工学习平台</strong><span>讲师教学端</span></div></div>
+              <button class="side-link" onclick="go('lec-dash')"><span class="dot-icon">⌂</span>教学工作台</button>
+              <button class="side-link active" onclick="go('lec-courses')"><span class="dot-icon">◫</span>我的课程</button>
+              <button class="side-link" onclick="go('lec-new')"><span class="dot-icon">＋</span>新建课程</button>
+              <button class="side-link" onclick="go('lec-stats')"><span class="dot-icon">▤</span>课程统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div>
+                  <h2 style="display:flex;align-items:center;gap:8px;">信息安全与数据合规实务 <span class="pill">DRAFT · v5</span></h2>
+                  <div class="sub">编辑需携带乐观锁 <code>version</code>；遇到 409 VERSION_CONFLICT 提示重新加载</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn" onclick="go('lec-preview')">预览课程</button>
+                  <button class="btn primary" onclick="switchEditTab('review')">提交审核</button>
+                </div>
+              </div>
+              <div class="tabs">
+                <button class="tab active" id="edTabBasic" onclick="switchEditTab('basic')">1. 基本信息</button>
+                <button class="tab" id="edTabCurr" onclick="switchEditTab('curr')">2. 章节与视频</button>
+                <button class="tab" id="edTabReview" onclick="switchEditTab('review')">3. 预览与审核</button>
+              </div>
+              <div id="edPanelBasic" class="grid g2">
+                <div class="card">
+                  <div class="field"><label>课程标题</label><input class="input" value="信息安全与数据合规实务" /></div>
+                  <div class="field"><label>分类</label><select class="select"><option selected>安全合规</option><option>研发工程</option></select></div>
+                  <div class="field"><label>课程简介</label><textarea class="textarea" rows="3">面向全员的信息分级、敏感数据脱敏、社工钓鱼防范与日常研发合规规范。</textarea></div>
+                  <button class="btn primary">保存基本信息（携带 version=5）</button>
+                </div>
+                <div class="card">
+                  <div class="card-hd"><h3>自动封面（只读上传限制）</h3><button class="btn sm">刷新封面</button></div>
+                  <div class="cover c1" style="height:150px;"><span class="cv-cat">自动抽帧</span><div class="cv-title">信息安全与数据合规实务</div></div>
+                  <div style="font-size:12px;color:var(--text-3);">封面由平台从有效视频自动提取，不支持手动上传自定义图片；调用 <code>POST .../cover/refresh</code> 重新抽取。</div>
+                </div>
+              </div>
+              <div id="edPanelCurr" style="display:none;">
+                <div class="alert teal">
+                  <span>☁️</span><span><strong>Silo 预签名直传配额：</strong>当前已用 <strong>1.59 GB / 10.00 GB</strong>（<code>usedBytes / quotaBytes</code>）。视频元数据（时长/分辨率/编码）为只读展示。</span>
+                </div>
+                <div class="card" style="margin-bottom:12px;">
+                  <div class="card-hd"><h3>第 1 章 · 基础意识与红线</h3><button class="btn sm primary">＋ 添加视频（FormData 直传）</button></div>
+                  <table class="tbl">
+                    <thead><tr><th>视频标题</th><th>时长（只读）</th><th>分辨率 / 大小</th><th>上传状态</th></tr></thead>
+                    <tbody>
+                      <tr><td>1.1 数据安全法核心要点</td><td>08:24</td><td>1920×1080 · 84 MB</td><td><span class="pill green">就绪</span></td></tr>
+                      <tr><td>1.2 办公终端与账号防护</td><td>10:12</td><td>1920×1080 · 102 MB</td><td><span class="pill green">就绪</span></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="alert amber" style="margin-bottom:0;">
+                  <span>🔒</span><span>课程存在学习记录后将自动禁用章节/视频的增删与停用操作，以保障历史进度统计准确。</span>
+                </div>
+              </div>
+              <div id="edPanelReview" style="display:none;">
+                <div class="card">
+                  <div class="card-hd"><h3>提交审核前完整性校验</h3><span class="pill green">满足提交条件</span></div>
+                  <ul class="scope-list" style="margin-bottom:14px;">
+                    <li>✓ 课程标题、简介与分类已填写</li>
+                    <li>✓ 至少包含 1 个有效章节与 1 个已完成上传的视频</li>
+                    <li>✓ 所有视频元数据已校验通过，无转码失败项</li>
+                  </ul>
+                  <div style="display:flex;gap:10px;">
+                    <button class="btn" onclick="go('lec-preview')">打开非公开预览</button>
+                    <button class="btn primary" onclick="go('admin-audit-detail')">确认提交审核（POST .../submit）</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>严格对齐：</strong>仅保留“基本信息 / 章节与视频 / 预览与审核”3 个标签页，不设“测验设置”标签；若 <code>422 COURSE_NOT_READY</code> 则逐项列出缺失条件。</div>
+      </section>
+
+      <!-- ==================== 16. /lecturer/courses/:courseId/preview ==================== -->
+      <section class="screen" data-id="lec-preview" data-group="讲师端" data-label="非公开课程预览" data-route="/lecturer/courses/:courseId/preview" data-guard="归属校验 · 不计统计">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/lecturer/courses/108/preview</div><span class="frame-note">course-preview.ts</span></div>
+          <div style="padding:16px 20px;background:var(--bg);">
+            <div class="alert amber">
+              <span>👁️</span><span><strong>预览模式：</strong>当前播放使用 <code>GET /management/courses/{courseId}/videos/{videoId}/preview-stream</code>，<strong>不创建学习会话、不写入进度、不计入学习统计</strong>。</span>
+              <button class="btn sm" style="margin-left:auto;" onclick="go('lec-edit')">返回编辑页</button>
+            </div>
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;">
+              <div class="player">
+                <div class="player-top"><span>预览：1.1 数据安全法核心要点</span><span class="pill amber">不计统计</span></div>
+                <div class="player-center"><button class="play-circle">▶</button><div style="font-size:12px;color:#E2E8F0;">非公开视频受控预览流</div></div>
+                <div class="player-ctrl"><div class="prog-track"><div class="prog-fill" style="width:28%;"></div></div><div class="player-bar"><span>02:18 / 08:24</span><span>仅讲师本人或审核管理员可见</span></div></div>
+              </div>
+              <div class="card" style="padding:12px;">
+                <div class="card-hd" style="margin-bottom:8px;"><h3>预览章节</h3><span>4 个视频</span></div>
+                <div class="chapter-row active"><span>1.1 数据安全法核心要点</span><span>08:24</span></div>
+                <div class="chapter-row"><span>1.2 办公终端与账号防护</span><span>10:12</span></div>
+                <div class="chapter-row"><span>2.1 敏感字段分级与脱敏</span><span>13:18</span></div>
+                <div class="chapter-row"><span>2.2 导出审批与审计留痕</span><span>11:40</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>复用说明：</strong>管理员审核详情页复用该预览播放能力，确保未发布课程也能安全完成音画核验。</div>
+      </section>
+
+      <!-- ==================== 17. /lecturer/statistics ==================== -->
+      <section class="screen" data-id="lec-stats" data-group="讲师端" data-label="讲师课程统计" data-route="/lecturer/statistics" data-guard="stats:own-courses">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/lecturer/statistics</div><span class="frame-note">lecturer-statistics.ts · 无趋势/无测验/无抽屉</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#2563EB,#38BDF8);">讲</div><div><strong>员工学习平台</strong><span>讲师教学端</span></div></div>
+              <button class="side-link" onclick="go('lec-dash')"><span class="dot-icon">⌂</span>教学工作台</button>
+              <button class="side-link" onclick="go('lec-courses')"><span class="dot-icon">◫</span>我的课程</button>
+              <button class="side-link" onclick="go('lec-new')"><span class="dot-icon">＋</span>新建课程</button>
+              <button class="side-link active" onclick="go('lec-stats')"><span class="dot-icon">▤</span>课程统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>本人课程基础统计</h2><div class="sub">仅展示本人课程的学习人数、次数、完成数与有效评价（不含完成百分比、趋势图及学员明细）</div></div>
+              </div>
+              <div class="grid g4" style="margin-bottom:14px;">
+                <div class="kpi"><span class="lbl">学习人数</span><span class="val blue">284</span></div>
+                <div class="kpi"><span class="lbl">学习次数</span><span class="val">1,126</span></div>
+                <div class="kpi"><span class="lbl">已完成人数</span><span class="val teal">139</span></div>
+                <div class="kpi"><span class="lbl">公开平均评分</span><span class="val green">9.0</span><span class="hint">仅统计 VISIBLE 评价</span></div>
+              </div>
+              <div class="card" style="padding:0;overflow:hidden;">
+                <table class="tbl">
+                  <thead><tr><th>课程名称</th><th>学习人数</th><th>学习中</th><th>已完成</th><th>完成视频总数</th><th>公开均分</th><th>评论（公开/隐藏）</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>信息安全与数据合规实务</strong></td><td>146</td><td>68</td><td>78</td><td>812</td><td><strong style="color:var(--teal);">9.0</strong></td><td>38 / 2</td></tr>
+                    <tr><td><strong>云原生可观测性基础</strong></td><td>82</td><td>44</td><td>38</td><td>396</td><td><strong style="color:var(--teal);">9.2</strong></td><td>21 / 0</td></tr>
+                    <tr><td><strong>微服务容错与限流</strong></td><td>56</td><td>33</td><td>23</td><td>218</td><td><strong style="color:var(--teal);">8.7</strong></td><td>14 / 1</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>数据口径：</strong><code>GET /management/statistics/overview</code> 与 <code>/courses</code>；已移除趋势表、测验统计与单课程学员明细抽屉。</div>
+      </section>
+
+      <!-- ==================== 18. /admin/dashboard ==================== -->
+      <section class="screen" data-id="adm-dash" data-group="管理端" data-label="平台管理工作台" data-route="/admin/dashboard" data-guard="管理员权限">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/admin/dashboard</div><span class="frame-note">admin-core.ts · 6 项导航</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#0F172A,#0F766E);">管</div><div><strong>员工学习平台</strong><span>平台管理端</span></div></div>
+              <button class="side-link active" onclick="go('adm-dash')"><span class="dot-icon">⌂</span>平台工作台</button>
+              <button class="side-link" onclick="go('adm-audits')"><span class="dot-icon">✓</span>课程审核</button>
+              <button class="side-link" onclick="go('adm-courses')"><span class="dot-icon">◫</span>全部课程</button>
+              <button class="side-link" onclick="go('adm-cats')"><span class="dot-icon">⊞</span>分类管理</button>
+              <button class="side-link" onclick="go('adm-stats')"><span class="dot-icon">▤</span>平台统计</button>
+              <button class="side-link" onclick="go('change-pwd')"><span class="dot-icon">⚿</span>修改密码</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>平台管理工作台</h2><div class="sub">聚焦课程审核、分类维护与全量基础学习概况（无用户管理与趋势图）</div></div>
+                <button class="btn primary" onclick="go('adm-audits')">处理待审核（4）</button>
+              </div>
+              <div class="grid g4" style="margin-bottom:14px;">
+                <div class="kpi"><span class="lbl">待审核课程</span><span class="val amber">4</span><span class="hint">需审核通过或驳回</span></div>
+                <div class="kpi"><span class="lbl">已发布课程</span><span class="val green">28</span><span class="hint">全员可见学习中</span></div>
+                <div class="kpi"><span class="lbl">累计学习人数</span><span class="val blue">612</span><span class="hint">活跃员工账号统计</span></div>
+                <div class="kpi"><span class="lbl">已隐藏评论</span><span class="val">5</span><span class="hint">已从公开均分排除</span></div>
+              </div>
+              <div class="grid g2">
+                <div class="card">
+                  <div class="card-hd"><h3>学习状态分布（纯计数）</h3><span>不输出完成百分比</span></div>
+                  <div class="bar-row"><span style="width:76px;">已完成</span><div class="bar-track"><div class="bar-fill" style="width:62%;background:var(--teal);"></div></div><strong>418 人次</strong></div>
+                  <div class="bar-row"><span style="width:76px;">学习中</span><div class="bar-track"><div class="bar-fill" style="width:46%;background:var(--blue);"></div></div><strong>309 人次</strong></div>
+                  <div class="bar-row"><span style="width:76px;">已下架课程</span><div class="bar-track"><div class="bar-fill" style="width:12%;background:#94A3B8;"></div></div><strong>3 门</strong></div>
+                </div>
+                <div class="card">
+                  <div class="card-hd"><h3>最近审核记录</h3><button class="btn ghost sm" onclick="go('adm-audits')">查看队列 →</button></div>
+                  <table class="tbl">
+                    <thead><tr><th>课程</th><th>结果</th><th>时间</th></tr></thead>
+                    <tbody>
+                      <tr><td>云原生可观测性基础</td><td><span class="pill green">已通过</span></td><td>今天 10:15</td></tr>
+                      <tr><td>研发数据分级操作指引</td><td><span class="pill red">已驳回</span></td><td>昨天 16:40</td></tr>
+                      <tr><td>旧版报销流程指引</td><td><span class="pill">已下架</span></td><td>12-09</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>范围说明：</strong>管理端菜单精简为 6 项，已移除 <code>/admin/users</code> 用户管理及 <code>AdminTrendChart</code> 趋势折线图。</div>
+      </section>
+
+      <!-- ==================== 19. /admin/course-audits ==================== -->
+      <section class="screen" data-id="adm-audits" data-group="管理端" data-label="课程审核列表" data-route="/admin/course-audits" data-guard="course:audit">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/admin/course-audits</div><span class="frame-note">admin-core.ts</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#0F172A,#0F766E);">管</div><div><strong>员工学习平台</strong><span>平台管理端</span></div></div>
+              <button class="side-link" onclick="go('adm-dash')"><span class="dot-icon">⌂</span>平台工作台</button>
+              <button class="side-link active" onclick="go('adm-audits')"><span class="dot-icon">✓</span>课程审核</button>
+              <button class="side-link" onclick="go('adm-courses')"><span class="dot-icon">◫</span>全部课程</button>
+              <button class="side-link" onclick="go('adm-cats')"><span class="dot-icon">⊞</span>分类管理</button>
+              <button class="side-link" onclick="go('adm-stats')"><span class="dot-icon">▤</span>平台统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>课程审核队列</h2><div class="sub">审核讲师提交的 <code>PENDING</code> 课程，核验视频内容与元数据完整性</div></div>
+              </div>
+              <div class="card" style="padding:0;overflow:hidden;">
+                <table class="tbl">
+                  <thead><tr><th>课程名称</th><th>讲师</th><th>分类</th><th>视频数</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>API 接口安全评审实战</strong></td><td>林致远</td><td>研发工程</td><td>6</td><td>2026-12-10 14:22</td><td><span class="pill amber">待审核</span></td><td><button class="btn primary sm" onclick="go('admin-audit-detail')">进入审核</button></td></tr>
+                    <tr><td><strong>供应商合同风险识别</strong></td><td>赵敏</td><td>制度规范</td><td>5</td><td>2026-12-10 11:05</td><td><span class="pill amber">待审核</span></td><td><button class="btn primary sm" onclick="go('admin-audit-detail')">进入审核</button></td></tr>
+                    <tr><td><strong>Go 并发调试进阶</strong></td><td>周明</td><td>研发工程</td><td>9</td><td>2026-12-09 18:30</td><td><span class="pill amber">待审核</span></td><td><button class="btn primary sm" onclick="go('admin-audit-detail')">进入审核</button></td></tr>
+                    <tr><td><strong>办公网安全接入指引</strong></td><td>陈思雨</td><td>安全合规</td><td>3</td><td>2026-12-09 09:48</td><td><span class="pill amber">待审核</span></td><td><button class="btn primary sm" onclick="go('admin-audit-detail')">进入审核</button></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>数据接口：</strong><code>GET /admin/course-audits</code>，默认展示待审核列表并支持按关键词检索。</div>
+      </section>
+
+      <!-- ==================== 20. /admin/courses/:courseId/audit ==================== -->
+      <section class="screen" data-id="admin-audit-detail" data-group="管理端" data-label="课程审核详情" data-route="/admin/courses/:courseId/audit" data-guard="course:audit">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/admin/courses/209/audit</div><span class="frame-note">admin-courses.ts · 驳回原因必填</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#0F172A,#0F766E);">管</div><div><strong>员工学习平台</strong><span>平台管理端</span></div></div>
+              <button class="side-link" onclick="go('adm-dash')"><span class="dot-icon">⌂</span>平台工作台</button>
+              <button class="side-link active" onclick="go('adm-audits')"><span class="dot-icon">✓</span>课程审核</button>
+              <button class="side-link" onclick="go('adm-courses')"><span class="dot-icon">◫</span>全部课程</button>
+              <button class="side-link" onclick="go('adm-cats')"><span class="dot-icon">⊞</span>分类管理</button>
+              <button class="side-link" onclick="go('adm-stats')"><span class="dot-icon">▤</span>平台统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2 style="display:flex;align-items:center;gap:8px;">API 接口安全评审实战 <span class="pill amber">PENDING · v3</span></h2><div class="sub">讲师：林致远 · 研发工程 · 2 章 / 6 个视频</div></div>
+                <button class="btn" onclick="go('adm-audits')">← 返回审核列表</button>
+              </div>
+              <div style="display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;">
+                <div>
+                  <div class="player" style="aspect-ratio:16/8.6;">
+                    <div class="player-top"><span>审核预览：1.1 鉴权与越权常见漏洞</span><span class="pill amber">preview-stream</span></div>
+                    <div class="player-center"><button class="play-circle">▶</button><div style="font-size:12px;color:#E2E8F0;">复用非公开课程预览流</div></div>
+                    <div class="player-ctrl"><div class="prog-track"><div class="prog-fill" style="width:18%;"></div></div><div class="player-bar"><span>01:52 / 10:25</span><span>音画与元数据检查</span></div></div>
+                  </div>
+                  <div class="card" style="margin-top:12px;">
+                    <div class="card-hd"><h3>章节视频清单</h3><span>6 个视频已就绪</span></div>
+                    <div class="chapter-row active"><span>1.1 鉴权与越权常见漏洞</span><span>10:25</span></div>
+                    <div class="chapter-row"><span>1.2 CSRF 与 Session 固定防护</span><span>12:10</span></div>
+                    <div class="chapter-row"><span>2.1 文件上传与路径穿越</span><span>09:44</span></div>
+                  </div>
+                </div>
+                <div class="card">
+                  <div class="card-hd"><h3>审核决策</h3><span>POST .../audit/decision</span></div>
+                  <div class="field">
+                    <label>驳回原因（驳回时必填）</label>
+                    <textarea class="textarea" rows="4" id="rejectReason" placeholder="若选择驳回，请明确指出需修改的章节/视频问题…"></textarea>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+                    <button class="btn primary" onclick="auditFeedback('已批准发布（演示状态切换为 PUBLISHED）','teal')">✓ 审核通过并发布</button>
+                    <button class="btn danger" onclick="rejectCourse()">✕ 驳回课程（需原因）</button>
+                  </div>
+                  <div id="auditMsg" class="alert" style="margin-bottom:12px;display:none;"></div>
+                  <div style="border-top:1px solid var(--border);padding-top:12px;font-size:11.5px;color:var(--text-3);">
+                    <strong style="color:var(--text-2);display:block;margin-bottom:4px;">上下架控制（PATCH .../status）</strong>
+                    已发布课程可执行下架；<code>OFFLINE</code> 课程仅管理员可编辑、重提，或在未修改且版本已批准时直接重新上架。
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>二次确认：</strong>执行通过、驳回、下架或重新上架前弹出确认框，并携带 <code>version</code> 防止并发覆盖。</div>
+      </section>
+
+      <!-- ==================== 21. /admin/courses ==================== -->
+      <section class="screen" data-id="adm-courses" data-group="管理端" data-label="全部课程管理" data-route="/admin/courses" data-guard="course:manage:all">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/admin/courses</div><span class="frame-note">admin-courses.ts</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#0F172A,#0F766E);">管</div><div><strong>员工学习平台</strong><span>平台管理端</span></div></div>
+              <button class="side-link" onclick="go('adm-dash')"><span class="dot-icon">⌂</span>平台工作台</button>
+              <button class="side-link" onclick="go('adm-audits')"><span class="dot-icon">✓</span>课程审核</button>
+              <button class="side-link active" onclick="go('adm-courses')"><span class="dot-icon">◫</span>全部课程</button>
+              <button class="side-link" onclick="go('adm-cats')"><span class="dot-icon">⊞</span>分类管理</button>
+              <button class="side-link" onclick="go('adm-stats')"><span class="dot-icon">▤</span>平台统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>全部课程管理</h2><div class="sub">跨讲师检索全部课程，执行下架、重新上架与审核查看</div></div>
+              </div>
+              <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+                <input class="input" placeholder="搜索课程标题或讲师…" style="max-width:260px;" />
+                <select class="select" style="width:140px;"><option>全部状态</option><option>PUBLISHED</option><option>PENDING</option><option>OFFLINE</option></select>
+                <select class="select" style="width:140px;"><option>全部分类</option><option>安全合规</option><option>研发工程</option></select>
+              </div>
+              <div class="card" style="padding:0;overflow:hidden;">
+                <table class="tbl">
+                  <thead><tr><th>课程名称</th><th>讲师</th><th>分类</th><th>状态</th><th>版本</th><th>学习人数</th><th>操作</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>信息安全与数据合规实务</strong></td><td>林致远</td><td>安全合规</td><td><span class="pill green">PUBLISHED</span></td><td><code>v5</code></td><td>146</td><td><button class="btn danger sm">下架</button> <button class="btn ghost sm" onclick="go('admin-audit-detail')">详情</button></td></tr>
+                    <tr><td><strong>TypeScript 工程化实践</strong></td><td>周明</td><td>研发工程</td><td><span class="pill green">PUBLISHED</span></td><td><code>v4</code></td><td>128</td><td><button class="btn danger sm">下架</button> <button class="btn ghost sm" onclick="go('admin-audit-detail')">详情</button></td></tr>
+                    <tr><td><strong>API 接口安全评审实战</strong></td><td>林致远</td><td>研发工程</td><td><span class="pill amber">PENDING</span></td><td><code>v3</code></td><td>0</td><td><button class="btn primary sm" onclick="go('admin-audit-detail')">审核</button></td></tr>
+                    <tr><td><strong>旧版报销流程指引</strong></td><td>赵敏</td><td>制度规范</td><td><span class="pill">OFFLINE</span></td><td><code>v6</code></td><td>94</td><td><button class="btn sm">重新上架</button></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>状态接口：</strong><code>PATCH /admin/courses/{courseId}/status</code> 支持上下架流转；下架后课程不再出现在员工端课程中心。</div>
+      </section>
+
+      <!-- ==================== 22. /admin/categories ==================== -->
+      <section class="screen" data-id="adm-cats" data-group="管理端" data-label="课程分类管理" data-route="/admin/categories" data-guard="category:manage">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/admin/categories</div><span class="frame-note">admin-courses.ts · 携带 version</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#0F172A,#0F766E);">管</div><div><strong>员工学习平台</strong><span>平台管理端</span></div></div>
+              <button class="side-link" onclick="go('adm-dash')"><span class="dot-icon">⌂</span>平台工作台</button>
+              <button class="side-link" onclick="go('adm-audits')"><span class="dot-icon">✓</span>课程审核</button>
+              <button class="side-link" onclick="go('adm-courses')"><span class="dot-icon">◫</span>全部课程</button>
+              <button class="side-link active" onclick="go('adm-cats')"><span class="dot-icon">⊞</span>分类管理</button>
+              <button class="side-link" onclick="go('adm-stats')"><span class="dot-icon">▤</span>平台统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>课程分类管理</h2><div class="sub">新增、编辑或启停课程分类，变更均携带乐观锁 <code>version</code></div></div>
+                <button class="btn primary">＋ 新增分类</button>
+              </div>
+              <div class="card" style="padding:0;overflow:hidden;">
+                <table class="tbl">
+                  <thead><tr><th>排序</th><th>分类名称</th><th>关联课程数</th><th>状态</th><th>版本</th><th>操作</th></tr></thead>
+                  <tbody>
+                    <tr><td>1</td><td><strong>安全合规</strong></td><td>8</td><td><span class="pill green">启用</span></td><td><code>v2</code></td><td><button class="btn sm">编辑</button> <button class="btn ghost sm">停用</button></td></tr>
+                    <tr><td>2</td><td><strong>研发工程</strong></td><td>12</td><td><span class="pill green">启用</span></td><td><code>v3</code></td><td><button class="btn sm">编辑</button> <button class="btn ghost sm">停用</button></td></tr>
+                    <tr><td>3</td><td><strong>通用技能</strong></td><td>6</td><td><span class="pill green">启用</span></td><td><code>v1</code></td><td><button class="btn sm">编辑</button> <button class="btn ghost sm">停用</button></td></tr>
+                    <tr><td>4</td><td><strong>制度规范</strong></td><td>5</td><td><span class="pill green">启用</span></td><td><code>v2</code></td><td><button class="btn sm">编辑</button> <button class="btn ghost sm">停用</button></td></tr>
+                    <tr><td>5</td><td><strong>历史归档</strong></td><td>0</td><td><span class="pill">已停用</span></td><td><code>v4</code></td><td><button class="btn sm">启用</button></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>数据接口：</strong><code>GET/POST /admin/categories</code> 与 <code>PATCH /admin/categories/{categoryId}</code>，停用后不可再被新课程选中。</div>
+      </section>
+
+      <!-- ==================== 23. /admin/statistics (+ Live Moderation Demo) ==================== -->
+      <section class="screen" data-id="adm-stats" data-group="管理端" data-label="平台统计与评论联动" data-route="/admin/statistics" data-guard="stats:all · 实时演示">
+        <div class="frame">
+          <div class="frame-chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url-bar">https://elp.company.internal/admin/statistics</div><span class="frame-note">admin-statistics.ts · 隐藏/恢复联动均分</span></div>
+          <div class="app-shell">
+            <nav class="app-side">
+              <div class="app-logo"><div class="app-logo-mark" style="background:linear-gradient(135deg,#0F172A,#0F766E);">管</div><div><strong>员工学习平台</strong><span>平台管理端</span></div></div>
+              <button class="side-link" onclick="go('adm-dash')"><span class="dot-icon">⌂</span>平台工作台</button>
+              <button class="side-link" onclick="go('adm-audits')"><span class="dot-icon">✓</span>课程审核</button>
+              <button class="side-link" onclick="go('adm-courses')"><span class="dot-icon">◫</span>全部课程</button>
+              <button class="side-link" onclick="go('adm-cats')"><span class="dot-icon">⊞</span>分类管理</button>
+              <button class="side-link active" onclick="go('adm-stats')"><span class="dot-icon">▤</span>平台统计</button>
+            </nav>
+            <div class="app-body">
+              <div class="app-topbar">
+                <div><h2>平台基础统计与评价联动演示</h2><div class="sub">点击下方评论的“隐藏 / 恢复”，实时观察公开平均评分与计数重算</div></div>
+              </div>
+              <div class="grid g4" style="margin-bottom:14px;">
+                <div class="kpi"><span class="lbl">学习人数</span><span class="val blue">612</span></div>
+                <div class="kpi"><span class="lbl">已完成视频总数</span><span class="val">3,480</span></div>
+                <div class="kpi"><span class="lbl">演示课程公开均分</span><span class="val teal" id="demoAvg">7.7</span><span class="hint" id="demoCount">统计 3 条有效评分</span></div>
+                <div class="kpi"><span class="lbl">评论公开 / 隐藏</span><span class="val" id="demoVis">3 / 0</span><span class="hint">隐藏不计入公开均分</span></div>
+              </div>
+              <div class="card">
+                <div class="card-hd">
+                  <h3>评价处置联动演示（《信息安全与数据合规实务》）</h3>
+                  <span class="pill teal">moderation_version + Idempotency-Key</span>
+                </div>
+                <div id="demoComments"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="design-note"><strong>核心规则：</strong>隐藏评价仅管理端/讲师端可见，不进入公开列表，且对应评分暂不计入公开平均评分与评分分布；恢复为 <code>VISIBLE</code> 后重新公开并重新计入均分。</div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+const screens = Array.from(document.querySelectorAll('.screen'));
+let activeIdx = 0;
+
+// Build grouped sidebar & quick map
+const navEl = document.getElementById('studioNav');
+const brandHTML = `<div class="studio-brand"><div class="studio-logo">学</div><div><h1>ELP 清新版设计稿</h1><span>22 个业务页 · 1211 范围</span></div></div>`;
+const groups = {};
+screens.forEach((s, idx) => {
+  const g = s.dataset.group;
+  if (!groups[g]) groups[g] = [];
+  groups[g].push({ idx, id: s.dataset.id, label: s.dataset.label, route: s.dataset.route });
+});
+
+let navHTML = brandHTML;
+Object.entries(groups).forEach(([g, items]) => {
+  navHTML += `<div class="nav-group"><div class="nav-group-label">${g}<em>${items.length}</em></div>`;
+  items.forEach(it => {
+    navHTML += `<button class="nav-item" data-idx="${it.idx}" onclick="goIdx(${it.idx})"><span>${it.label}</span><code>${it.route}</code></button>`;
+  });
+  navHTML += `</div>`;
+});
+navEl.innerHTML = navHTML;
+
+// Build quick map on tokens page
+const qm = document.getElementById('quickMap');
+screens.slice(1).forEach((s, i) => {
+  const card = document.createElement('button');
+  card.className = 'card';
+  card.style.cssText = 'text-align:left;cursor:pointer;padding:11px 12px;font-family:inherit;transition:all .14s;';
+  card.innerHTML = `<div style="font-size:10.5px;color:var(--text-3);margin-bottom:2px;">${s.dataset.group}</div><div style="font-weight:700;font-size:12.5px;color:var(--text);margin-bottom:4px;">${s.dataset.label}</div><code style="font-size:10.5px;color:var(--teal);font-family:ui-monospace,monospace;">${s.dataset.route}</code>`;
+  card.onmouseenter = () => { card.style.borderColor = '#0F766E'; card.style.background = '#F0FDFA'; };
+  card.onmouseleave = () => { card.style.borderColor = ''; card.style.background = ''; };
+  card.onclick = () => goIdx(i + 1);
+  qm.appendChild(card);
+});
+
+function goIdx(idx) {
+  if (idx < 0 || idx >= screens.length) return;
+  activeIdx = idx;
+  screens.forEach((s, i) => s.classList.toggle('active', i === idx));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', Number(b.dataset.idx) === idx));
+  const cur = screens[idx];
+  document.getElementById('topRoute').textContent = cur.dataset.route;
+  document.getElementById('topTitle').textContent = cur.dataset.label;
+  document.getElementById('topGuard').textContent = cur.dataset.guard;
+  document.getElementById('pageCounter').textContent = `${idx + 1} / ${screens.length}`;
+  document.getElementById('prevBtn').disabled = idx === 0;
+  document.getElementById('nextBtn').disabled = idx === screens.length - 1;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function go(id) {
+  const idx = screens.findIndex(s => s.dataset.id === id);
+  if (idx !== -1) goIdx(idx);
+}
+function stepPage(delta) { goIdx(activeIdx + delta); }
+
+// Interactive: force password change toggle
+let forcePwd = true;
+function toggleForcePwd() {
+  forcePwd = !forcePwd;
+  document.getElementById('forcePwdAlert').style.display = forcePwd ? 'flex' : 'none';
+  document.getElementById('cancelPwdBtn').style.display = forcePwd ? 'none' : 'inline-flex';
+  document.getElementById('forcePwdToggle').textContent = forcePwd ? '切换为：主动改密' : '切换为：首次强制改密';
+}
+
+// Interactive: my learning tabs
+const mlData = {
+  learning: [
+    ['信息安全与数据合规实务', '林致远', '已完成 3 / 8 个视频', '今天 09:42', '继续学习'],
+    ['TypeScript 工程化实践', '周明', '已完成 5 / 12 个视频', '昨天 20:15', '继续学习'],
+    ['跨部门高效协作与沟通', '陈思雨', '已完成 1 / 6 个视频', '12-09', '继续学习']
+  ],
+  completed: [
+    ['新员工制度与报销规范', '赵敏', '已完成 5 / 5 个视频', '12-05', '复习课程'],
+    ['云原生可观测性基础', '周明', '已完成 10 / 10 个视频', '11-28', '复习课程']
+  ]
+};
+function switchMyLearning(tab) {
+  document.getElementById('mlTabLearn').classList.toggle('active', tab === 'learning');
+  document.getElementById('mlTabDone').classList.toggle('active', tab === 'completed');
+  const rows = mlData[tab].map(r => `<tr><td><strong>${r[0]}</strong></td><td>${r[1]}</td><td><span class="pill ${tab==='completed'?'green':'blue'}">${r[2]}</span></td><td>${r[3]}</td><td><button class="btn ${tab==='completed'?'':'primary'} sm" onclick="go('learn')">${r[4]}</button></td></tr>`).join('');
+  document.getElementById('mlList').innerHTML = `<table class="tbl"><thead><tr><th>课程名称</th><th>讲师</th><th>视频进度</th><th>最近学习</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+switchMyLearning('learning');
+
+// Interactive: course center filter
+const catalog = [
+  { t: '信息安全与数据合规实务', c: '安全合规', l: '林致远', v: 8, u: 146, r: '9.0', st: '继续学习', bg: 'c1' },
+  { t: 'TypeScript 工程化实践', c: '研发工程', l: '周明', v: 12, u: 128, r: '9.1', st: '继续学习', bg: 'c2' },
+  { t: '云原生可观测性基础', c: '研发工程', l: '周明', v: 10, u: 82, r: '9.2', st: '复习课程', bg: 'c3' },
+  { t: '跨部门高效协作与沟通', c: '通用技能', l: '陈思雨', v: 6, u: 94, r: '8.9', st: '继续学习', bg: 'c4' },
+  { t: '新员工制度与报销规范', c: '制度规范', l: '赵敏', v: 5, u: 210, r: '8.8', st: '复习课程', bg: 'c5' },
+  { t: '企业容器安全基础', c: '安全合规', l: '林致远', v: 7, u: 64, r: '8.7', st: '开始学习', bg: 'c6' }
+];
+let curCat = '全部';
+function pickCat(btn) {
+  curCat = btn.dataset.cat;
+  document.querySelectorAll('#catChips .filter-chip').forEach(b => b.classList.toggle('active', b === btn));
+  renderCourses();
+}
+function renderCourses() {
+  const q = (document.getElementById('courseSearch').value || '').trim().toLowerCase();
+  const list = catalog.filter(x => (curCat === '全部' || x.c === curCat) && (!q || x.t.toLowerCase().includes(q) || x.l.toLowerCase().includes(q)));
+  document.getElementById('courseGrid').innerHTML = list.length ? list.map(x => `
+    <div class="course-card">
+      <div class="cover ${x.bg}"><span class="cv-cat">${x.c}</span><div class="cv-title">${x.t}</div></div>
+      <div class="course-meta"><span>讲师：${x.l}</span><span>${x.v} 视频</span><span>${x.u} 人学</span></div>
+      <div class="course-foot">
+        <span style="font-size:12px;font-weight:700;color:var(--teal);">均分 ${x.r}</span>
+        <button class="btn ${x.st==='开始学习'?'primary':'sm'} sm" onclick="go('${x.st==='开始学习'?'course-detail':'learn'}')">${x.st}</button>
+      </div>
+    </div>`).join('') : `<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--text-3);">未找到匹配课程</div>`;
+}
+renderCourses();
+
+// Interactive: learning page
+let playing = false;
+function togglePlay() {
+  playing = !playing;
+  document.getElementById('playBtn').textContent = playing ? '❚❚' : '▶';
+  document.getElementById('playHint').textContent = playing ? '正在播放 2.1 敏感字段分级与脱敏（进度自动同步中）' : '已暂停在 06:24，点击继续播放';
+}
+function switchLearnTab(t) {
+  document.getElementById('lnTabInfo').classList.toggle('active', t === 'info');
+  document.getElementById('lnTabRate').classList.toggle('active', t === 'rate');
+  document.getElementById('lnPanelInfo').style.display = t === 'info' ? 'block' : 'none';
+  document.getElementById('lnPanelRate').style.display = t === 'rate' ? 'block' : 'none';
+}
+
+// Interactive: lecturer edit tabs
+function switchEditTab(t) {
+  ['basic','curr','review'].forEach(k => {
+    document.getElementById('edTab' + (k==='basic'?'Basic':k==='curr'?'Curr':'Review')).classList.toggle('active', k === t);
+    document.getElementById('edPanel' + (k==='basic'?'Basic':k==='curr'?'Curr':'Review')).style.display = k === t ? (k==='basic'?'grid':'block') : 'none';
+  });
+}
+
+// Interactive: admin audit decision feedback
+function auditFeedback(msg, cls) {
+  const el = document.getElementById('auditMsg');
+  el.className = 'alert ' + cls;
+  el.style.display = 'flex';
+  el.innerHTML = `<span>ℹ️</span><span>${msg}</span>`;
+}
+function rejectCourse() {
+  const r = (document.getElementById('rejectReason').value || '').trim();
+  if (!r) return auditFeedback('请先填写驳回原因（审核驳回必填）。', 'red');
+  auditFeedback(`已驳回并记录原因：「${r}」`, 'amber');
+}
+
+// Interactive: moderation HIDE/RESTORE -> live average rating
+const demoComments = [
+  { id: 1, user: '王静', score: 9, text: '脱敏案例贴近日常接口开发，节奏紧凑清晰。', hidden: false, ver: 1 },
+  { id: 2, user: '刘洋', score: 10, text: '断点续学体验顺滑，章节结构清晰。', hidden: false, ver: 1 },
+  { id: 3, user: '孙昊', score: 4, text: '【演示异常评论】内容与课程无关的广告灌水。', hidden: false, ver: 1 }
+];
+function toggleMod(id) {
+  const c = demoComments.find(x => x.id === id);
+  c.hidden = !c.hidden;
+  c.ver += 1;
+  renderDemoComments();
+}
+function renderDemoComments() {
+  const vis = demoComments.filter(c => !c.hidden);
+  const hidCount = demoComments.length - vis.length;
+  const avg = vis.length ? (vis.reduce((s, x) => s + x.score, 0) / vis.length).toFixed(1) : '—';
+  document.getElementById('demoAvg').textContent = avg;
+  document.getElementById('demoCount').textContent = `统计 ${vis.length} 条有效评分`;
+  document.getElementById('demoVis').textContent = `${vis.length} / ${hidCount}`;
+  document.getElementById('demoComments').innerHTML = demoComments.map(c => `
+    <div class="comment-item ${c.hidden ? 'hidden-item' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <strong>${c.user}</strong> · <span style="color:var(--teal);font-weight:700;">${c.score} 分</span>
+          <span class="pill ${c.hidden ? 'amber' : 'green'}" style="margin-left:6px;">${c.hidden ? 'HIDDEN 已隐藏' : 'VISIBLE 公开'}</span>
+          <code style="font-size:10.5px;color:var(--text-3);margin-left:6px;">v${c.ver}</code>
+        </div>
+        <button class="btn ${c.hidden ? 'primary' : 'danger'} sm" onclick="toggleMod(${c.id})">${c.hidden ? '恢复公开（RESTORE）' : '隐藏评论（HIDE）'}</button>
+      </div>
+      <div style="margin-top:6px;font-size:12.5px;color:var(--text-2);">${c.text}</div>
+    </div>`).join('');
+}
+renderDemoComments();
+
+goIdx(0);
+</script>
+</body>
+</html>
