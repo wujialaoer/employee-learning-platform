@@ -1,4 +1,4 @@
-import type { QuizSummary } from '@/api/quizzes'
+export interface QuizSummary { id: string; title: string; enabled: boolean }
 
 export type CourseStatus = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'OFFLINE'
 export type CourseSensitivity = 'NORMAL' | 'SENSITIVE'

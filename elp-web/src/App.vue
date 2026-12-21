@@ -31,6 +31,9 @@ const isLoginPage = computed(() => route.name === 'login')
 const isFocusPage = computed(
   () => route.path.endsWith('/learn') || route.path.endsWith('/preview'),
 )
+const showSidebar = computed(
+  () => userStore.isAuthenticated && !isLoginPage.value && !isFocusPage.value,
+)
 const displayName = computed(
   () => userStore.user?.displayName || userStore.user?.username || '',
 )
@@ -189,171 +192,236 @@ async function handleLogout(): Promise<void> {
 </script>
 
 <template>
-  <el-container
+  <div
     class="app-shell"
-    :class="{ 'app-shell--focus': isFocusPage }"
+    :class="{
+      'app-shell--sidebar': showSidebar,
+      'app-shell--focus': isFocusPage,
+      'app-shell--login': isLoginPage,
+    }"
   >
-    <el-header class="app-header" height="64px">
-      <div class="header-inner">
-        <RouterLink class="brand" :to="brandTarget" aria-label="企业员工学习平台首页">
-          <span class="brand-mark" aria-hidden="true">学</span>
-          <span class="brand-copy">
-            <strong>企业员工学习平台</strong>
-            <small>ENTERPRISE LEARNING</small>
-          </span>
-        </RouterLink>
+    <!-- 左侧分组导航栏（登录页与专注学习/预览页自动隐藏） -->
+    <aside v-if="showSidebar" class="app-sidebar" aria-label="主导航">
+      <RouterLink class="sidebar-brand" :to="brandTarget" aria-label="企业员工学习平台首页">
+        <span class="brand-mark" aria-hidden="true">学</span>
+        <span class="brand-copy">
+          <strong>企业员工学习平台</strong>
+          <small>ENTERPRISE LEARNING</small>
+        </span>
+      </RouterLink>
 
-        <nav v-if="userStore.isAuthenticated && !isFocusPage" class="header-nav" aria-label="主导航">
+      <nav class="sidebar-nav">
+        <div v-if="learnerNav.length" class="sidebar-group">
+          <div class="sidebar-group-title">学习中心</div>
           <RouterLink
             v-for="item in learnerNav"
             :key="item.path"
             :to="item.path"
-            class="nav-link"
+            class="sidebar-link"
             :class="{ active: isActive(item.path) }"
             :aria-current="isActive(item.path) ? 'page' : undefined"
           >
             {{ item.label }}
           </RouterLink>
+        </div>
 
+        <div v-if="lecturerNav.length" class="sidebar-group">
+          <div class="sidebar-group-title">教学管理</div>
           <RouterLink
             v-for="item in lecturerNav"
             :key="item.path"
             :to="item.path"
-            class="nav-link"
+            class="sidebar-link"
             :class="{ active: isActive(item.path) }"
             :aria-current="isActive(item.path) ? 'page' : undefined"
           >
             {{ item.label }}
           </RouterLink>
+        </div>
 
+        <div v-if="adminNav.length" class="sidebar-group">
+          <div class="sidebar-group-title">平台管理</div>
           <RouterLink
             v-for="item in adminNav"
             :key="item.path"
             :to="item.path"
-            class="nav-link"
+            class="sidebar-link"
             :class="{ active: isActive(item.path) }"
             :aria-current="isActive(item.path) ? 'page' : undefined"
           >
             {{ item.label }}
           </RouterLink>
-        </nav>
+        </div>
+      </nav>
 
-        <div class="header-actions">
-          <form
-            v-if="userStore.isAuthenticated && userStore.hasPermission(PERMISSIONS.courseLearn) && !isFocusPage"
-            class="header-search"
-            role="search"
-            @submit.prevent="submitSearch"
+      <div class="sidebar-footer">
+        <el-dropdown
+          :key="route.path"
+          trigger="click"
+          placement="top-start"
+          @command="handleAccountCommand"
+          @visible-change="handleAccountVisibleChange"
+        >
+          <button
+            type="button"
+            class="account-trigger sidebar-account"
+            aria-label="打开账号菜单"
+            aria-haspopup="menu"
+            :aria-expanded="accountMenuOpen ? 'true' : 'false'"
           >
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8" />
-              <path d="m16 16 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            </svg>
-            <label class="sr-only" for="global-course-search">搜索课程</label>
-            <input
-              id="global-course-search"
-              v-model="search.keyword"
-              name="keyword"
-              type="search"
-              placeholder="搜索课程"
-              autocomplete="off"
-            />
-          </form>
+            <span class="avatar" aria-hidden="true">{{ displayInitial }}</span>
+            <span class="account-copy">
+              <strong>{{ displayName }}</strong>
+              <small>{{ roleNames.join(' · ') || '企业学员' }}</small>
+            </span>
+            <span class="chevron" aria-hidden="true">⌄</span>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu class="account-menu">
+              <el-dropdown-item command="/change-password">
+                <span class="menu-item-title">修改密码</span>
+                <span class="menu-item-desc">更新当前账号登录密码</span>
+              </el-dropdown-item>
+              <el-dropdown-item divided command="logout" :disabled="loggingOut">
+                <span class="menu-item-title menu-item-danger">退出账号</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+    </aside>
 
-          <el-dropdown
-            v-if="userStore.isAuthenticated && notificationItems.length"
-            trigger="click"
-            placement="bottom-end"
-            @command="navigate"
-          >
-            <button type="button" class="header-icon-button" aria-label="待办与通知" aria-haspopup="menu">
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item
-                  v-for="item in notificationItems"
-                  :key="item.path"
-                  :command="item.path"
-                >
-                  {{ item.label }}
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-
+    <!-- 右侧主工作区 -->
+    <div class="app-workspace">
+      <header class="app-header">
+        <div class="header-inner">
           <RouterLink
-            v-if="userStore.hasPermission(PERMISSIONS.courseAudit)"
-            class="header-approval"
-            to="/admin/course-audits"
+            v-if="!showSidebar"
+            class="brand"
+            :to="brandTarget"
+            aria-label="企业员工学习平台首页"
           >
-            待办审批
+            <span class="brand-mark" aria-hidden="true">学</span>
+            <span class="brand-copy">
+              <strong>企业员工学习平台</strong>
+              <small>ENTERPRISE LEARNING</small>
+            </span>
           </RouterLink>
 
-          <el-dropdown
-            v-if="userStore.isAuthenticated"
-            :key="route.path"
-            trigger="click"
-            placement="bottom-end"
-            @command="handleAccountCommand"
-            @visible-change="handleAccountVisibleChange"
-          >
-            <button
-              type="button"
-              class="account-trigger"
-              aria-label="打开账号菜单"
-              aria-haspopup="menu"
-              :aria-expanded="accountMenuOpen ? 'true' : 'false'"
+          <el-breadcrumb v-if="showSidebar" class="workspace-crumb" separator="/">
+            <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+            <el-breadcrumb-item>{{ roleLabel }}</el-breadcrumb-item>
+            <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
+          </el-breadcrumb>
+
+          <div class="header-actions">
+            <form
+              v-if="showSidebar && userStore.hasPermission(PERMISSIONS.courseLearn)"
+              class="header-search"
+              role="search"
+              @submit.prevent="submitSearch"
             >
-              <span class="avatar" aria-hidden="true">{{ displayInitial }}</span>
-              <span class="account-copy">
-                <strong>{{ displayName }}</strong>
-                <small>{{ roleNames.join(' · ') || '企业学员' }}</small>
-              </span>
-              <span class="chevron" aria-hidden="true">⌄</span>
-            </button>
-            <template #dropdown>
-              <el-dropdown-menu class="account-menu">
-                <el-dropdown-item command="/change-password">
-                  <span class="menu-item-title">修改密码</span>
-                  <span class="menu-item-desc">更新当前账号登录密码</span>
-                </el-dropdown-item>
-                <el-dropdown-item divided command="logout" :disabled="loggingOut">
-                  <span class="menu-item-title menu-item-danger">退出账号</span>
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-          <RouterLink v-else class="header-login" to="/login">登录</RouterLink>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8" />
+                <path d="m16 16 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <label class="sr-only" for="global-course-search">搜索课程</label>
+              <input
+                id="global-course-search"
+                v-model="search.keyword"
+                name="keyword"
+                type="search"
+                placeholder="搜索课程"
+                autocomplete="off"
+              />
+            </form>
+
+            <el-dropdown
+              v-if="userStore.isAuthenticated && notificationItems.length"
+              trigger="click"
+              placement="bottom-end"
+              @command="navigate"
+            >
+              <button type="button" class="header-icon-button" aria-label="待办与通知" aria-haspopup="menu">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="item in notificationItems"
+                    :key="item.path"
+                    :command="item.path"
+                  >
+                    {{ item.label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+
+            <RouterLink
+              v-if="userStore.hasPermission(PERMISSIONS.courseAudit)"
+              class="header-approval"
+              to="/admin/course-audits"
+            >
+              待办审批
+            </RouterLink>
+
+            <el-dropdown
+              v-if="!showSidebar && userStore.isAuthenticated"
+              :key="`top-${route.path}`"
+              trigger="click"
+              placement="bottom-end"
+              @command="handleAccountCommand"
+              @visible-change="handleAccountVisibleChange"
+            >
+              <button
+                type="button"
+                class="account-trigger"
+                aria-label="打开账号菜单"
+                aria-haspopup="menu"
+                :aria-expanded="accountMenuOpen ? 'true' : 'false'"
+              >
+                <span class="avatar" aria-hidden="true">{{ displayInitial }}</span>
+                <span class="account-copy">
+                  <strong>{{ displayName }}</strong>
+                  <small>{{ roleNames.join(' · ') || '企业学员' }}</small>
+                </span>
+                <span class="chevron" aria-hidden="true">⌄</span>
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu class="account-menu">
+                  <el-dropdown-item command="/change-password">
+                    <span class="menu-item-title">修改密码</span>
+                    <span class="menu-item-desc">更新当前账号登录密码</span>
+                  </el-dropdown-item>
+                  <el-dropdown-item divided command="logout" :disabled="loggingOut">
+                    <span class="menu-item-title menu-item-danger">退出账号</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            <RouterLink v-else-if="!userStore.isAuthenticated" class="header-login" to="/login">登录</RouterLink>
+          </div>
         </div>
-      </div>
-    </el-header>
+      </header>
 
-    <div class="app-subbar">
-      <el-breadcrumb separator="/">
-        <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
-        <el-breadcrumb-item>{{ roleLabel }}</el-breadcrumb-item>
-        <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
-      </el-breadcrumb>
-      <span class="app-subbar-note">内部培训 · 权限隔离 · 过程留痕</span>
+      <main
+        class="app-main"
+        :class="{ 'app-main--login': isLoginPage, 'app-main--focus': isFocusPage }"
+      >
+        <router-view />
+      </main>
+
+      <footer class="app-footer">
+        <div class="footer-inner">
+          <span class="footer-brand"><b>企业员工学习平台</b><span aria-hidden="true">·</span><span>让学习成为持续向前的力量</span></span>
+          <span class="footer-meta">仅限企业内部使用 · 数据安全 · 合规可追溯</span>
+          <span class="footer-version">版本 V2.5</span>
+        </div>
+      </footer>
     </div>
-
-    <div
-      class="app-main"
-      :class="{ 'app-main--login': isLoginPage, 'app-main--focus': isFocusPage }"
-    >
-      <router-view />
-    </div>
-
-    <el-footer class="app-footer" height="40px">
-      <div class="footer-inner">
-        <span class="footer-brand"><b>企业员工学习平台</b><span aria-hidden="true">·</span><span>让学习成为持续向前的力量</span></span>
-        <span class="footer-meta">仅限企业内部使用 · 数据安全 · 合规可追溯</span>
-        <span class="footer-version">版本 V2.5</span>
-      </div>
-    </el-footer>
     <el-backtop v-if="!isLoginPage" :right="28" :bottom="28" />
-  </el-container>
+  </div>
 </template>

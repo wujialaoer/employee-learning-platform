@@ -93,13 +93,13 @@ async function handleSuccess(result: LoginResult): Promise<void> {
   justify-content: center;
   overflow: hidden;
   padding: 0 clamp(36px, 6vw, 88px);
-  background: linear-gradient(160deg, #16264f 0%, #101d3f 55%, #0a1530 100%);
+  background: linear-gradient(155deg, #0f766e 0%, #115e59 55%, #0f172a 100%);
   color: #fff;
 }
 
 .brand-star {
   position: absolute;
-  color: #9fb4e6;
+  color: #99f6e4;
   opacity: 0.55;
 }
 
@@ -119,7 +119,7 @@ async function handleSuccess(result: LoginResult): Promise<void> {
 
 .brand-eyebrow {
   margin: 0;
-  color: #9fb4e6;
+  color: #99f6e4;
   font-size: 12px;
   letter-spacing: 3px;
 }
@@ -135,7 +135,7 @@ async function handleSuccess(result: LoginResult): Promise<void> {
 
 .brand-lead {
   margin: 0;
-  color: #c6cee0;
+  color: #ccfbf1;
   font-size: 13px;
   line-height: 1.9;
 }
@@ -155,8 +155,8 @@ async function handleSuccess(result: LoginResult): Promise<void> {
   width: 92px;
   height: 108px;
   border-radius: 12px;
-  background: #3b6ef0;
-  box-shadow: 12px 12px 0 rgb(255 255 255 / 8%);
+  background: #14b8a6;
+  box-shadow: 12px 12px 0 rgb(255 255 255 / 10%);
   color: #fff;
 }
 
@@ -166,7 +166,7 @@ async function handleSuccess(result: LoginResult): Promise<void> {
 }
 
 .brand-vertical {
-  color: #7f93c7;
+  color: #99f6e4;
   font-size: 12px;
   letter-spacing: 6px;
   writing-mode: vertical-rl;
@@ -179,9 +179,9 @@ async function handleSuccess(result: LoginResult): Promise<void> {
   justify-content: center;
   width: 132px;
   height: 132px;
-  border: 1px solid rgb(255 255 255 / 16%);
+  border: 1px solid rgb(255 255 255 / 20%);
   border-radius: 50%;
-  color: #7f93c7;
+  color: #99f6e4;
 }
 
 .brand-ring svg {

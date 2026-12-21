@@ -3,7 +3,6 @@ import type { ApiEnvelope } from '@/api/types'
 import type {
   StatisticsOverviewData,
   StatisticsQuery,
-  StatisticsTrendData,
 } from './types'
 
 function unwrapData<T>(envelope: ApiEnvelope<T> | undefined): T {
@@ -36,15 +35,3 @@ export async function getStatisticsOverview(query: StatisticsQuery = {}): Promis
   return data
 }
 
-export async function getStatisticsTrends(query: StatisticsQuery = {}): Promise<StatisticsTrendData> {
-  const params = new URLSearchParams()
-  appendQuery(params, query)
-  params.set('interval', 'day')
-  const response = await apiClient.get<ApiEnvelope<StatisticsTrendData>>(
-    '/management/statistics/trends',
-    { params },
-  )
-  const data = unwrapData(response.data)
-  if (!Array.isArray(data?.items)) throw new ApiError('统计趋势响应格式不正确', 'INVALID_RESPONSE')
-  return data
-}

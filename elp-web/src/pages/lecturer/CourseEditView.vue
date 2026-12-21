@@ -339,7 +339,7 @@ onMounted(async () => {
     <header class="page-heading">
       <div class="page-heading-copy">
         <h1>{{ isCreate ? '创建课程' : '编辑课程' }}</h1>
-        <p class="muted">维护课程基本信息、章节与视频；封面和学习辅助由异步 Worker 处理。</p>
+        <p class="muted">维护课程基本信息、章节与视频；封面由平台自动提取，不支持手动上传自定义图片。</p>
       </div>
       <div class="page-actions">
         <el-button @click="goList">返回课程列表</el-button>
@@ -804,39 +804,6 @@ onMounted(async () => {
   color: var(--elp-surface);
 }
 
-.quiz-panel :deep(.quiz-settings) {
-  gap: 16px;
-}
-
-.quiz-panel :deep(.heading h2),
-.quiz-panel :deep(.questions-heading h3),
-.quiz-panel :deep(.question-heading h4) {
-  color: var(--elp-navy);
-}
-
-.quiz-panel :deep(.muted),
-.quiz-panel :deep(.status) {
-  color: var(--elp-muted);
-}
-
-.quiz-panel :deep(.error) {
-  color: var(--elp-danger);
-}
-
-.quiz-panel :deep(.config-form),
-.quiz-panel :deep(.question-item) {
-  border-color: var(--elp-border);
-  border-radius: 14px;
-  background: var(--elp-surface-soft);
-}
-
-.quiz-panel :deep(.config-form input[type='text']),
-.quiz-panel :deep(.config-form textarea) {
-  border-color: var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface);
-  color: var(--elp-text);
-}
 
 @media (max-width: 1000px) {
   .course-identity {
