@@ -139,9 +139,11 @@ def statistics_overview(
                   AND vp.completed_at >= :from AND vp.completed_at < :to
               ) completed_videos) AS completed_video_count,
              (SELECT COUNT(*) FROM course_ratings r JOIN scoped_courses s ON s.id=r.course_id
-               WHERE r.created_at >= :from AND r.created_at < :to) AS rating_count,
+               WHERE r.created_at >= :from AND r.created_at < :to
+                 AND NOT EXISTS (SELECT 1 FROM course_comments c WHERE c.course_id=r.course_id AND c.user_id=r.user_id AND c.parent_id IS NULL AND c.moderation_status='HIDDEN')) AS rating_count,
              (SELECT AVG(r.rating) FROM course_ratings r JOIN scoped_courses s ON s.id=r.course_id
-               WHERE r.created_at >= :from AND r.created_at < :to) AS average_rating
+               WHERE r.created_at >= :from AND r.created_at < :to
+                 AND NOT EXISTS (SELECT 1 FROM course_comments c WHERE c.course_id=r.course_id AND c.user_id=r.user_id AND c.parent_id IS NULL AND c.moderation_status='HIDDEN')) AS average_rating
             """
             ),
             params,
@@ -326,10 +328,11 @@ def _rankings(db: Session, cte: str, params: dict[str, Any]) -> list[CourseRanki
              GROUP BY vp.course_id
             ) v ON v.course_id=s.id
             LEFT JOIN (
-             SELECT course_id, COUNT(*) AS rating_count, AVG(rating) AS average_rating
-             FROM course_ratings
-             WHERE created_at >= :from AND created_at < :to
-             GROUP BY course_id
+             SELECT r.course_id, COUNT(*) AS rating_count, AVG(r.rating) AS average_rating
+             FROM course_ratings r
+             WHERE r.created_at >= :from AND r.created_at < :to
+               AND NOT EXISTS (SELECT 1 FROM course_comments c WHERE c.course_id=r.course_id AND c.user_id=r.user_id AND c.parent_id IS NULL AND c.moderation_status='HIDDEN')
+             GROUP BY r.course_id
             ) r ON r.course_id=s.id
             ORDER BY learner_count DESC, s.id ASC LIMIT 10
             """

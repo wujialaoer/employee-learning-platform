@@ -22,7 +22,6 @@ import type {
 } from '@/api/management/types'
 import ChapterVideoTab from '@/components/course/ChapterVideoTab.vue'
 import CourseBasicForm from '@/components/course/CourseBasicForm.vue'
-import QuizSettingsTab from '@/components/quiz/QuizSettingsTab.vue'
 import { PERMISSIONS } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
 
@@ -460,19 +459,13 @@ onMounted(async () => {
             <ChapterVideoTab :course="detail" @changed="handleCurriculumChanged" />
           </section>
         </el-tab-pane>
-
-        <el-tab-pane v-if="detail.capabilities.canManageQuiz" label="测验设置">
-          <section class="surface-panel tab-panel quiz-panel">
-            <QuizSettingsTab :course="detail" />
-          </section>
-        </el-tab-pane>
       </el-tabs>
 
       <section v-else class="surface-panel tab-panel basic-panel create-panel">
         <div class="panel-heading">
           <div>
             <h2>课程基本信息</h2>
-            <p>创建草稿后，可继续维护章节、视频与测验设置。</p>
+            <p>创建草稿后，可继续维护章节与视频。</p>
           </div>
         </div>
         <CourseBasicForm

@@ -1,4 +1,4 @@
-"""课程独立评分查询与更新。"""
+"""课程评分查询与更新（严格对齐任务书 1210：隐藏评价不计入平均评分，恢复后重新计入）。"""
 
 from __future__ import annotations
 
@@ -14,6 +14,18 @@ from app.schemas.rating import RatingData, RatingSummary, SaveRatingRequest
 from app.services.course_catalog import require_learn_permission
 from app.services.permissions import permissions_for_roles
 from app.services.session import AuthError, CurrentSession
+
+# 隐藏评价联动口径：当某用户在该课程下存在被管理员隐藏的根评价（moderation_status='HIDDEN'）时，
+# 其评分暂不进入公开平均评分与评分分布；恢复为 VISIBLE 后自动重新计入。
+_VISIBLE_RATING_FILTER = (
+    " AND NOT EXISTS ("
+    "   SELECT 1 FROM course_comments c"
+    "   WHERE c.course_id = r.course_id"
+    "     AND c.user_id = r.user_id"
+    "     AND c.parent_id IS NULL"
+    "     AND c.moderation_status = 'HIDDEN'"
+    " )"
+)
 
 
 def _published_course(
@@ -38,15 +50,19 @@ def get_rating(db: Session, current: CurrentSession, course_id: str) -> RatingDa
     _published_course(db, current, course_id)
     summary_row = db.execute(
         text(
-            "SELECT COUNT(*) AS rating_count, AVG(rating) AS average_rating"
-            " FROM course_ratings WHERE course_id = :course_id"
+            "SELECT COUNT(*) AS rating_count, AVG(r.rating) AS average_rating"
+            " FROM course_ratings r"
+            " WHERE r.course_id = :course_id"
+            + _VISIBLE_RATING_FILTER
         ),
         {"course_id": course_id},
     ).mappings().one()
     distribution_rows = db.execute(
         text(
-            "SELECT rating, COUNT(*) AS count FROM course_ratings"
-            " WHERE course_id = :course_id GROUP BY rating"
+            "SELECT r.rating, COUNT(*) AS count FROM course_ratings r"
+            " WHERE r.course_id = :course_id"
+            + _VISIBLE_RATING_FILTER
+            + " GROUP BY r.rating"
         ),
         {"course_id": course_id},
     ).mappings().all()

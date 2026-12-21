@@ -7,21 +7,16 @@ import { loginLocation } from '@/api/auth/redirect'
 import { isSessionLost } from '@/api/auth/auth'
 import { describeManagementError, listCourses } from '@/api/management/courses'
 import type { CategoryData, CourseListData } from '@/api/management/types'
-import { getStatisticsOverview, getStatisticsTrends } from '@/api/statistics/overview'
-import type { StatisticsOverviewData, StatisticsTrendData } from '@/api/statistics/types'
+import { getStatisticsOverview } from '@/api/statistics/overview'
+import type { StatisticsOverviewData } from '@/api/statistics/types'
 import { getAdminCourseStatistics } from '@/api/statistics/admin'
 import type { CourseStatisticsListData } from '@/api/statistics/admin'
-import AdminTrendChart from '@/components/statistics/AdminTrendChart.vue'
-import CourseLearnersDrawer from '@/components/statistics/CourseLearnersDrawer.vue'
-import LearnerCourseDrawer from '@/components/statistics/LearnerCourseDrawer.vue'
 import LearningOverview from '@/components/statistics/LearningOverview.vue'
-import QuizStatisticsPanel from '@/components/statistics/QuizStatisticsPanel.vue'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const userStore = useUserStore()
 const overview = ref<StatisticsOverviewData | null>(null)
-const trends = ref<StatisticsTrendData | null>(null)
 const courseStats = ref<CourseStatisticsListData | null>(null)
 const categories = ref<CategoryData[]>([])
 const courseOptions = ref<Array<{ id: string; title: string }>>([])
@@ -40,10 +35,6 @@ const filters = reactive({
 const sort = ref<'learnerCount' | 'completedLearnerCount' | 'completedVideoCount' | 'averageRating'>('learnerCount')
 const page = ref(1)
 const pageSize = ref(20)
-const drawerOpen = ref(false)
-const drawerCourse = ref({ id: '', title: '' })
-const learnerDrawerOpen = ref(false)
-const selectedLearner = ref({ id: '', name: '' })
 let overviewRequestGeneration = 0
 let courseStatsRequestGeneration = 0
 
@@ -69,15 +60,15 @@ function commonQuery() {
 
 async function loadAllCourseOptions(): Promise<CourseListData['items']> {
   const items: CourseListData['items'] = []
-  let page = 1
+  let currentPage = 1
   let totalPages = 1
   do {
-    const data = await listCourses({ page, pageSize: 100 })
+    const data = await listCourses({ page: currentPage, pageSize: 100 })
     items.push(...data.items)
     totalPages = data.totalPages || Math.ceil(data.total / data.pageSize)
-    page += 1
+    currentPage += 1
     if (data.items.length === 0) break
-  } while (page <= totalPages)
+  } while (currentPage <= totalPages)
   return items
 }
 
@@ -132,14 +123,9 @@ async function loadAll(): Promise<void> {
   errorMessage.value = ''
   statusText.value = '正在加载管理员统计……'
   try {
-    const query = commonQuery()
-    const [overviewData, trendData] = await Promise.all([
-      getStatisticsOverview(query),
-      getStatisticsTrends(query),
-    ])
+    const overviewData = await getStatisticsOverview(commonQuery())
     if (generation !== overviewRequestGeneration) return
     overview.value = overviewData
-    trends.value = trendData
     statusText.value = `统计区间：${overviewData.dateRange.from} 至 ${overviewData.dateRange.to}`
     await loadCourseStats()
   } catch (error) {
@@ -171,16 +157,6 @@ function resetFilters(): void {
   void loadAll()
 }
 
-function openLearners(courseId: string, title: string): void {
-  drawerCourse.value = { id: courseId, title }
-  drawerOpen.value = true
-}
-
-function openLearnerDetail(learnerId: string, learnerName: string): void {
-  selectedLearner.value = { id: learnerId, name: learnerName }
-  learnerDrawerOpen.value = true
-}
-
 onMounted(() => {
   void loadOptions()
   void loadAll()
@@ -192,7 +168,7 @@ onMounted(() => {
     <header class="page-heading">
       <div class="page-heading-copy">
         <h1>学习统计</h1>
-        <p class="muted">平台全量口径与讲师统计一致；不展示完成百分比。</p>
+        <p class="muted">管理员查看全量课程学习人数、学习次数与完成人数；不展示完成百分比。</p>
       </div>
       <div class="page-actions">
         <el-button :loading="loading" @click="loadAll">刷新</el-button>
@@ -251,16 +227,12 @@ onMounted(() => {
         <LearningOverview :metrics="overview.metrics" :distribution="overview.learningStatusDistribution" />
       </section>
 
-      <section class="table-panel trend-panel" aria-label="学习人数趋势与明细">
-        <AdminTrendChart :items="trends?.items ?? []" />
-      </section>
-
       <section class="table-panel course-statistics-panel" aria-labelledby="course-statistics-title">
         <div class="table-toolbar">
           <div class="panel-heading table-heading">
             <div>
               <h2 id="course-statistics-title">课程统计与排行</h2>
-              <p>按当前筛选区间汇总，可进入课程查看学员明细。</p>
+              <p>按当前筛选区间汇总课程学习人数、完成人数与公开平均评分。</p>
             </div>
           </div>
           <el-select
@@ -295,9 +267,6 @@ onMounted(() => {
             <el-table-column label="平均评分" min-width="110">
               <template #default="{ row }">{{ row.averageRating === null ? '暂无' : row.averageRating.toFixed(1) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="120" fixed="right">
-              <template #default="{ row }"><el-button link type="primary" @click="openLearners(row.courseId, row.courseTitle)">学员明细</el-button></template>
-            </el-table-column>
           </el-table>
         </div>
         <div v-if="courseStats && courseStats.total > 0" class="table-footer table-pagination">
@@ -307,221 +276,29 @@ onMounted(() => {
           />
         </div>
       </section>
-
-      <section class="table-panel" aria-labelledby="course-comparison-title">
-        <div class="table-toolbar">
-          <div class="panel-heading table-heading">
-            <div>
-              <h2 id="course-comparison-title">课程完成人数对比</h2>
-              <p>对比当前区间与上一等长区间的完成人数。</p>
-            </div>
-          </div>
-        </div>
-        <div v-if="overview.completedCourseComparison.length === 0" class="page-empty page-empty--inset">
-          <strong>当前区间暂无完成对比</strong>
-          <p>筛选区间内产生完成记录后，这里会显示对比数据。</p>
-        </div>
-        <div v-else class="table-scroll">
-          <el-table :data="overview.completedCourseComparison" stripe aria-label="课程完成人数对比">
-            <el-table-column prop="courseTitle" label="课程" min-width="220" />
-            <el-table-column prop="completedLearnerCount" label="当前区间完成人数" min-width="170" />
-            <el-table-column prop="previousCompletedLearnerCount" label="上一等长区间完成人数" min-width="190" />
-          </el-table>
-        </div>
-      </section>
     </template>
-
-    <section class="quiz-panel table-panel" aria-label="测验统计">
-      <QuizStatisticsPanel scope="ALL_COURSES" :course-options="courseOptions" />
-    </section>
-
-    <CourseLearnersDrawer
-      v-model="drawerOpen"
-      :course-id="drawerCourse.id"
-      :course-title="drawerCourse.title"
-      @view-learner="openLearnerDetail"
-    />
-    <LearnerCourseDrawer
-      v-model="learnerDrawerOpen"
-      :user-id="selectedLearner.id"
-      :learner-name="selectedLearner.name"
-      :course-options="courseOptions"
-      :category-options="categories"
-    />
   </main>
 </template>
 
 <style scoped>
-.admin-statistics {
-  min-width: 0;
-}
-
-.page-eyebrow {
-  display: block;
-  margin-bottom: 7px;
-  color: var(--elp-primary);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 2px;
-}
-
-.page-status {
-  min-height: 20px;
-  margin: 0;
-  color: var(--elp-muted);
-  font-size: 13px;
-}
-
-.filter-panel {
-  padding: 16px 20px;
-}
-
-.state-panel,
-.overview-panel {
-  padding: 20px;
-}
-
-.filter-panel :deep(.el-form) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.filter-grid {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-width: 0;
-}
-
-.filter-grid :deep(.el-form-item) {
-  min-width: 0;
-  margin: 0;
-}
-
-.filter-grid :deep(.el-input),
-.filter-grid :deep(.el-select) {
-  width: 160px;
-}
-
-.filter-grid :deep(.el-input__wrapper),
-.filter-grid :deep(.el-select__wrapper) {
-  min-height: 32px;
-}
-
-.filter-actions {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-left: auto;
-}
-
-.options-error {
-  margin-top: 16px;
-}
-
-.full-width {
-  width: 160px;
-}
-
-.overview-panel {
-  padding: 0;
-}
-
-.overview-panel :deep(.learning-overview) {
-  padding: 16px 20px;
-}
-
-.trend-panel {
-  padding: 0;
-  overflow: hidden;
-}
-
-.trend-panel :deep(.admin-trend) {
-  min-width: 0;
-}
-
-.trend-panel :deep(.admin-trend h2) {
-  color: var(--elp-navy);
-}
-
-.trend-panel :deep(.admin-trend .empty),
-.trend-panel :deep(.admin-trend .date) {
-  color: var(--elp-muted);
-}
-
-.trend-panel :deep(.admin-trend .track) {
-  background: var(--elp-border);
-}
-
-.trend-panel :deep(.admin-trend .bar) {
-  background: var(--elp-primary);
-}
-
-.table-heading {
-  margin-bottom: 0;
-}
-
-.sort-select {
-  width: 200px;
-  max-width: 100%;
-}
-
-.panel-message,
-.table-skeleton {
-  padding: 20px;
-}
-
-.page-empty--inset {
-  margin: 20px;
-  border: 0;
-  background: var(--elp-surface-soft);
-}
-
-.table-scroll {
-  width: 100%;
-  min-width: 0;
-  overflow-x: auto;
-}
-
-.table-pagination :deep(.el-pagination) {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px 4px;
-}
-
-.quiz-panel {
-  min-width: 0;
-  overflow: hidden;
-}
-
-@media (max-width: 760px) {
-  .page-heading {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .page-actions {
-    width: 100%;
-  }
-}
-
-@media (max-width: 680px) {
-  .filter-panel,
-  .state-panel {
-    padding: 16px;
-  }
-
-  .filter-actions {
-    justify-content: flex-start;
-    margin-left: 0;
-  }
-
-  .sort-select {
-    width: 100%;
-  }
-}
+.admin-statistics { min-width: 0; }
+.page-status { min-height: 20px; margin: 0; color: var(--elp-muted); font-size: 13px; }
+.filter-panel { padding: 16px 20px; }
+.state-panel, .overview-panel { padding: 20px; }
+.filter-panel :deep(.el-form) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.filter-grid { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.filter-grid :deep(.el-form-item) { min-width: 0; margin: 0; }
+.filter-grid :deep(.el-input), .filter-grid :deep(.el-select) { width: 160px; }
+.filter-grid :deep(.el-input__wrapper), .filter-grid :deep(.el-select__wrapper) { min-height: 32px; }
+.filter-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.options-error { margin-top: 16px; }
+.full-width { width: 160px; }
+.overview-panel { padding: 0; }
+.overview-panel :deep(.learning-overview) { padding: 16px 20px; }
+.table-heading { margin-bottom: 0; }
+.sort-select { width: 200px; max-width: 100%; }
+.panel-message, .table-skeleton { padding: 20px; }
+.page-empty--inset { margin: 20px; border: 0; background: var(--elp-surface-soft); }
+.table-scroll { width: 100%; min-width: 0; overflow-x: auto; }
+.table-pagination :deep(.el-pagination) { flex-wrap: wrap; justify-content: flex-end; gap: 8px 4px; }
 </style>

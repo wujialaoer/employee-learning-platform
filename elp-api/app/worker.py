@@ -11,11 +11,9 @@ from app.core.logging import configure_logging
 from app.db.session import SessionLocal, is_transient_db_error
 from app.models.media_job import MediaJob
 from app.services.idempotency import cleanup_expired_keys
-from app.services.media.assistance import process_assistance_job
 from app.services.media.covers import process_cover_job
 from app.services.media.metadata import process_metadata_job
-from app.services.media.transcription import process_transcription_job
-from app.services.media_queue import claim_job, fail_job, is_sensitive_job
+from app.services.media_queue import claim_job, fail_job
 from app.services.object_cleanup import cleanup_expired_uploads, cleanup_orphan_objects
 from app.services.worker_heartbeat import clear_heartbeat, write_heartbeat
 
@@ -23,23 +21,16 @@ logger = logging.getLogger(__name__)
 
 
 def run_job(db: Session, settings: Settings, job: MediaJob) -> None:
-    """分发单个已领取任务；处理器内任何未捕获异常都不得穿透主循环杀死进程。
+    """分发单个已领取任务；仅保留核心链路所需的视频元数据与自动封面任务。
 
     回滚后尝试把任务收敛为可重试失败（``PROCESSOR_CRASHED``），保证其余任务
     继续消费；失败收敛自身出错时再次回滚并记录，不向外抛出。
     """
     try:
-        if is_sensitive_job(db, job):
-            fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
-            return
         if job.type == "VIDEO_METADATA":
             process_metadata_job(db, settings, job)
         elif job.type == "COVER_EXTRACT":
             process_cover_job(db, settings, job)
-        elif job.type == "ASR":
-            process_transcription_job(db, settings, job)
-        elif job.type == "LEARNING_ASSIST":
-            process_assistance_job(db, settings, job)
         else:
             fail_job(db, job.id, "PROCESSOR_NOT_REGISTERED", permanent=True)
     except Exception:

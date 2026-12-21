@@ -91,10 +91,6 @@ function goMyLearning(): void {
   void router.push('/my-learning')
 }
 
-function goQuizCenter(): void {
-  void router.push('/quizzes')
-}
-
 onMounted(() => {
   void loadDashboard()
 })
@@ -109,7 +105,6 @@ onMounted(() => {
       </div>
       <div class="page-actions">
         <el-button @click="goMyLearning">我的学习</el-button>
-        <el-button v-if="userStore.hasPermission(PERMISSIONS.quizTake)" @click="goQuizCenter">测验中心</el-button>
       </div>
     </header>
 

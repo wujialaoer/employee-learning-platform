@@ -1,4 +1,4 @@
-"""讲师与管理员统计概况、趋势接口。"""
+"""讲师与管理员学习统计概况接口（严格按任务书 1210 移除趋势接口）。"""
 
 from typing import Annotated
 
@@ -8,19 +8,13 @@ from fastapi.responses import JSONResponse
 from app.core import security
 from app.core.responses import success_response
 from app.schemas.common import Envelope
-from app.schemas.statistics import (
-    StatisticsOverviewData,
-    StatisticsQuery,
-    StatisticsTrendData,
-    TrendQuery,
-)
+from app.schemas.statistics import StatisticsOverviewData, StatisticsQuery
 from app.services.session import CurrentSession, DatabaseDependency, get_current_session
-from app.services.statistics.dashboards import statistics_overview, statistics_trends
+from app.services.statistics.dashboards import statistics_overview
 
 router = APIRouter(tags=["statistics"])
 CurrentSessionDependency = Annotated[CurrentSession, Depends(get_current_session)]
 OverviewQuery = Annotated[StatisticsQuery, Query()]
-TrendQueryDependency = Annotated[TrendQuery, Query()]
 
 
 def _success[T](request: Request, data: T) -> JSONResponse:
@@ -42,16 +36,3 @@ def read_statistics_overview(
     query: OverviewQuery,
 ) -> JSONResponse:
     return _success(request, statistics_overview(db, current, query))
-
-
-@router.get(
-    "/management/statistics/trends",
-    response_model=Envelope[StatisticsTrendData],
-)
-def read_statistics_trends(
-    request: Request,
-    current: CurrentSessionDependency,
-    db: DatabaseDependency,
-    query: TrendQueryDependency,
-) -> JSONResponse:
-    return _success(request, statistics_trends(db, current, query))

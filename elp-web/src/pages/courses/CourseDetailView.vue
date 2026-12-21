@@ -9,7 +9,6 @@ import type { CourseDetailData, LearningAction } from '@/api/courses/types'
 import { describeManagementError } from '@/api/management/courses'
 import CourseComments from '@/components/course/CourseComments.vue'
 import CourseDirectory from '@/components/course/CourseDirectory.vue'
-import QuizEntryLink from '@/components/quiz/QuizEntryLink.vue'
 import { PERMISSIONS } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
 
@@ -233,12 +232,6 @@ onMounted(() => {
         </div>
       </section>
 
-      <QuizEntryLink
-        class="detail-quiz"
-        :course-id="detail.course.id"
-        :show="detail.quiz !== null && detail.viewerCapabilities.canTakeQuiz"
-      />
-
       <div class="ui-cols detail-layout">
         <div class="ui-stack detail-main">
           <section class="ui-card directory-card" aria-label="课程章节目录">
@@ -260,27 +253,6 @@ onMounted(() => {
             <div class="ui-card-h"><h2 id="course-intro-title">课程介绍</h2></div>
             <div class="ui-card-b">
               <p class="course-summary">{{ detail.course.summary }}</p>
-            </div>
-          </section>
-
-          <section class="ui-card assist-card" aria-labelledby="assist-title">
-            <div class="ui-card-h">
-              <h2 id="assist-title">学习辅助状态</h2>
-              <el-tag size="small" type="info">{{ detail.course.sensitivity === 'SENSITIVE' ? '敏感课程' : '普通课程' }}</el-tag>
-            </div>
-            <div class="ui-card-b">
-              <template v-if="detail.course.sensitivity !== 'SENSITIVE'">
-                <div class="assist-row">
-                  <span>课程摘要与预置问答</span>
-                  <el-tag size="small" :type="assistTag(detail.learningAssist.status).type">
-                    {{ assistTag(detail.learningAssist.status).label }}
-                  </el-tag>
-                </div>
-                <p class="ui-hint">在播放学习页查看课程摘要、预置问答，并使用实时 AI 问答。</p>
-              </template>
-              <p v-else class="ui-note warn">
-                敏感课程已禁用学习辅助和 AI 生成入口：不调用外部 AI、不生成内容、不写 AI 日志。
-              </p>
             </div>
           </section>
         </div>

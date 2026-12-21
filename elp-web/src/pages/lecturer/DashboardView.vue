@@ -310,11 +310,6 @@ onMounted(() => {
                 <span class="quick-copy"><strong>教学统计</strong><small>分析课程学习数据</small></span>
               </el-button>
             </PermissionGate>
-            <PermissionGate :permission="PERMISSIONS.quizTake">
-              <el-button class="quick-action" @click="goQuizCenter">
-                <span class="quick-copy"><strong>测验中心</strong><small>查看与参与测验</small></span>
-              </el-button>
-            </PermissionGate>
           </div>
         </section>
       </div>

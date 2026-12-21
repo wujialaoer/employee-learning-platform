@@ -1,4 +1,4 @@
-"""课程统计列表、单课程统计与学员明细接口。"""
+"""课程统计列表接口（严格按任务书 1210 移除单课程明细与学员明细接口）。"""
 
 from typing import Annotated
 
@@ -9,25 +9,15 @@ from app.core import security
 from app.core.responses import success_response
 from app.schemas.common import Envelope
 from app.schemas.course_statistics import (
-    CourseStatisticsDetailData,
     CourseStatisticsListData,
     CourseStatisticsQuery,
-    LearnerStatisticsListData,
-    LearnerStatisticsQuery,
 )
-from app.schemas.statistics import StatisticsQuery
 from app.services.session import CurrentSession, DatabaseDependency, get_current_session
-from app.services.statistics.courses import (
-    get_course_statistics,
-    list_course_learners,
-    list_course_statistics,
-)
+from app.services.statistics.courses import list_course_statistics
 
 router = APIRouter(tags=["statistics"])
 CurrentSessionDependency = Annotated[CurrentSession, Depends(get_current_session)]
 CourseStatisticsListQuery = Annotated[CourseStatisticsQuery, Query()]
-LearnerListQuery = Annotated[LearnerStatisticsQuery, Query()]
-DetailQuery = Annotated[StatisticsQuery, Query()]
 
 
 def _success[T](request: Request, data: T) -> JSONResponse:
@@ -49,31 +39,3 @@ def read_course_statistics(
     query: CourseStatisticsListQuery,
 ) -> JSONResponse:
     return _success(request, list_course_statistics(db, current, query))
-
-
-@router.get(
-    "/management/statistics/courses/{courseId}",
-    response_model=Envelope[CourseStatisticsDetailData],
-)
-def read_course_statistics_detail(
-    request: Request,
-    courseId: str,  # noqa: N803
-    current: CurrentSessionDependency,
-    db: DatabaseDependency,
-    query: DetailQuery,
-) -> JSONResponse:
-    return _success(request, get_course_statistics(db, current, courseId, query))
-
-
-@router.get(
-    "/management/statistics/courses/{courseId}/learners",
-    response_model=Envelope[LearnerStatisticsListData],
-)
-def read_course_learners(
-    request: Request,
-    courseId: str,  # noqa: N803
-    current: CurrentSessionDependency,
-    db: DatabaseDependency,
-    query: LearnerListQuery,
-) -> JSONResponse:
-    return _success(request, list_course_learners(db, current, courseId, query))

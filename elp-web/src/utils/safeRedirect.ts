@@ -32,7 +32,7 @@ export type { InternalRedirectLocation } from '@/api/auth/redirect'
  * 强制改密期间仍然放行的站内路径（API §3.3、前端规划 §4.6）。
  * `/403`、`/404` 是公开状态页，不在本清单；由路由元数据单独声明。
  */
-export const FORCED_CHANGE_ALLOW_PATHS: readonly string[] = [CHANGE_PASSWORD_PATH, '/profile']
+export const FORCED_CHANGE_ALLOW_PATHS: readonly string[] = [CHANGE_PASSWORD_PATH]
 
 /**
  * 目标已经在状态页包装里时取出真正的业务目标：

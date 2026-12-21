@@ -58,9 +58,6 @@ const pageTitle = computed(() => {
     'course-detail': '课程详情',
     'course-learning': '课程学习',
     'my-learning': '我的学习',
-    'quiz-center': '测验中心',
-    'quiz-attempt': '在线答题',
-    profile: '个人中心',
     'lecturer-dashboard': '教学工作台',
     'lecturer-courses': '我的课程',
     'lecturer-course-create': '新建课程',
@@ -73,7 +70,6 @@ const pageTitle = computed(() => {
     'admin-courses': '全部课程',
     'admin-categories': '分类管理',
     'admin-statistics': '学习统计',
-    'admin-users': '用户管理',
   }
   return titles[String(route.name)] || '企业员工学习平台'
 })
@@ -83,11 +79,7 @@ const learnerNav = computed<NavItem[]>(() =>
     { path: '/employee/dashboard', label: '学习工作台' },
     { path: '/courses', label: '课程中心' },
     { path: '/my-learning', label: '我的学习' },
-    { path: '/quizzes', label: '测验中心' },
-  ].filter((item) => {
-    if (item.path === '/quizzes') return userStore.hasPermission(PERMISSIONS.quizTake)
-    return userStore.hasPermission(PERMISSIONS.courseLearn)
-  }),
+  ].filter(() => userStore.hasPermission(PERMISSIONS.courseLearn)),
 )
 
 const lecturerNav = computed<NavItem[]>(() =>
@@ -119,7 +111,6 @@ const adminNav = computed<NavItem[]>(() =>
     { path: '/admin/courses', label: '全部课程' },
     { path: '/admin/categories', label: '分类管理' },
     { path: '/admin/statistics', label: '学习统计' },
-    { path: '/admin/users', label: '用户管理' },
   ].filter((item) => {
     if (item.path === '/admin/dashboard') {
       return userStore.hasAnyPermission([PERMISSIONS.courseAudit, PERMISSIONS.statsAll])
@@ -136,9 +127,6 @@ const adminNav = computed<NavItem[]>(() =>
     if (item.path === '/admin/statistics') {
       return userStore.hasPermission(PERMISSIONS.statsAll)
     }
-    if (item.path === '/admin/users') {
-      return userStore.hasPermission(PERMISSIONS.userManage)
-    }
     return false
   }),
 )
@@ -147,9 +135,6 @@ const notificationItems = computed<NavItem[]>(() => {
   const items: NavItem[] = []
   if (userStore.hasPermission(PERMISSIONS.courseAudit)) {
     items.push({ path: '/admin/course-audits', label: '课程审核' })
-  }
-  if (userStore.hasPermission(PERMISSIONS.quizTake)) {
-    items.push({ path: '/quizzes', label: '测验中心' })
   }
   if (userStore.hasPermission(PERMISSIONS.courseLearn)) {
     items.push({ path: '/my-learning', label: '我的学习' })
@@ -331,10 +316,6 @@ async function handleLogout(): Promise<void> {
             </button>
             <template #dropdown>
               <el-dropdown-menu class="account-menu">
-                <el-dropdown-item command="/profile">
-                  <span class="menu-item-title">进入个人中心</span>
-                  <span class="menu-item-desc">查看资料与账号安全</span>
-                </el-dropdown-item>
                 <el-dropdown-item command="/change-password">
                   <span class="menu-item-title">修改密码</span>
                   <span class="menu-item-desc">更新当前账号登录密码</span>

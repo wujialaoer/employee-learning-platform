@@ -10,11 +10,8 @@ import type { LearningSessionData } from '@/api/learning/session'
 import { loginLocation } from '@/api/auth/redirect'
 import { isSessionLost } from '@/api/auth/auth'
 import ChapterDirectory from '@/components/learning/ChapterDirectory.vue'
-import AiQuestionDrawer from '@/components/learning/AiQuestionDrawer.vue'
-import LearningAssistPanel from '@/components/learning/LearningAssistPanel.vue'
 import VideoPlayer from '@/components/learning/VideoPlayer.vue'
 import type { PlaybackSample } from '@/components/learning/VideoPlayer.vue'
-import QuizEntryLink from '@/components/quiz/QuizEntryLink.vue'
 import CourseComments from '@/components/course/CourseComments.vue'
 import CourseRatingPanel from '@/components/course/CourseRatingPanel.vue'
 import { useProgressSync } from '@/composables/useProgressSync'
@@ -54,8 +51,6 @@ const switching = ref(false)
 const playing = ref(false)
 const errorMessage = ref('')
 const canRetryLoad = ref(false)
-const aiDrawerOpen = ref(false)
-const activePanel = ref<'directory' | 'assist'>('directory')
 const syncMessage = ref('正在准备进度同步……')
 const progressBridge = ref<ProgressBridge | null>(null)
 const latestSample = ref<PlaybackSample>({ positionSec: 0, watchedDeltaSec: 0 })
@@ -71,9 +66,7 @@ const currentChapter = computed(
     chapter.videos.some((video) => video.id === currentVideoId.value),
   ) ?? null,
 )
-const canUseLearningAssist = computed(() => detail.value?.course.sensitivity === 'NORMAL')
 
-// 学习进度同步条：状态胶囊配色（文案来自同步器，不在此改写）
 type SyncTagType = 'ok' | 'run' | 'err' | 'info'
 
 function syncPillClass(status: string): string {
@@ -85,6 +78,7 @@ function syncPillClass(status: string): string {
   }
   return classes[status] ?? 'info'
 }
+
 const completedCount = computed(
   () => detail.value?.chapters.flatMap((chapter) => chapter.videos)
     .filter((video) => video.status === 'COMPLETED').length ?? 0,
@@ -239,18 +233,6 @@ async function switchVideo(videoId: string, seekSec?: number): Promise<void> {
   }
 }
 
-async function seekToSource(videoId: string, startSec: number): Promise<void> {
-  if (!detail.value || !Number.isFinite(startSec) || startSec < 0) return
-  if (videoId === currentVideoId.value) {
-    await saveCurrent('seek')
-    initialPosition.value = startSec
-    playerKey.value += 1
-    latestSample.value = { positionSec: startSec, watchedDeltaSec: 0 }
-    return
-  }
-  await switchVideo(videoId, startSec)
-}
-
 function continueLastPosition(): void {
   if (!session.value?.playback.resumePositionSec) return
   initialPosition.value = session.value.playback.resumePositionSec
@@ -262,18 +244,12 @@ function openDetail(): void {
   if (courseId.value) void router.push(`/courses/${courseId.value}`)
 }
 
-watch(canUseLearningAssist, (allowed) => {
-  if (!allowed) activePanel.value = 'directory'
-})
-
 watch(
   () => route.params.courseId,
   () => {
     courseId.value = typeof route.params.courseId === 'string' ? route.params.courseId : ''
     detail.value = null
     session.value = null
-    aiDrawerOpen.value = false
-    activePanel.value = 'directory'
     currentVideoId.value = ''
     void loadLearningPage()
   },
@@ -295,8 +271,6 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="learning-page">
-    <!-- 设计稿 07-课程播放学习页：左栏 = 视频标题行 + 播放器 + 测验条 + 当前课程（含评分）+ 评论区；
-         右栏 = 同一组 Tab 的「章节目录 / AI 学习」；底部 = 学习进度同步条；右下角 = 实时 AI 问答入口 -->
     <header class="page-heading sr-only">
       <div class="page-heading-copy">
         <h1>{{ detail?.course.title ?? '课程学习' }}</h1>
@@ -351,12 +325,6 @@ onBeforeUnmount(() => {
           </p>
         </section>
 
-        <QuizEntryLink
-          class="learn-quiz"
-          :course-id="courseId"
-          :show="detail.quiz !== null && detail.viewerCapabilities.canTakeQuiz"
-        />
-
         <section class="ui-card learn-course" aria-labelledby="lesson-overview-title">
           <div class="ui-card-h">
             <h2 id="lesson-overview-title">当前课程</h2>
@@ -399,92 +367,19 @@ onBeforeUnmount(() => {
         </section>
       </div>
 
-      <aside class="ui-stack learning-side-panel" aria-label="课程目录与学习辅助">
+      <aside class="ui-stack learning-side-panel" aria-label="课程章节目录">
         <section class="ui-card side-card">
-          <div
-            class="ui-tabs rail side-panel-tabs"
-            :class="{ 'single-tab': !canUseLearningAssist }"
-            role="tablist"
-            aria-label="学习侧栏"
-          >
-            <button
-              id="learn-tab-directory"
-              type="button"
-              class="ui-tb"
-              :class="{ on: activePanel === 'directory' }"
-              role="tab"
-              aria-controls="learn-panel-directory"
-              :aria-selected="activePanel === 'directory' ? 'true' : 'false'"
-              @click="activePanel = 'directory'"
-            >章节目录</button>
-            <button
-              v-if="canUseLearningAssist"
-              id="learn-tab-assist"
-              type="button"
-              class="ui-tb"
-              :class="{ on: activePanel === 'assist' }"
-              role="tab"
-              aria-controls="learn-panel-assist"
-              :aria-selected="activePanel === 'assist' ? 'true' : 'false'"
-              @click="activePanel = 'assist'"
-            >AI 学习</button>
-          </div>
-
+          <div class="ui-card-h"><h2>章节目录</h2></div>
           <div class="side-panel-body">
-            <div
-              id="learn-panel-directory"
-              v-show="activePanel === 'directory'"
-              role="tabpanel"
-              aria-labelledby="learn-tab-directory"
-            >
-              <ChapterDirectory
-                :chapters="detail.chapters"
-                :selected-video-id="currentVideoId"
-                @select="switchVideo($event)"
-              />
-            </div>
-            <div
-              v-if="canUseLearningAssist"
-              id="learn-panel-assist"
-              v-show="activePanel === 'assist'"
-              role="tabpanel"
-              aria-labelledby="learn-tab-assist"
-              class="assist-panel-slot"
-            >
-              <slot
-                name="learning-assist"
-                :course-id="courseId"
-                :course-title="detail.course.title"
-                :sensitivity="detail.course.sensitivity"
-              >
-                <LearningAssistPanel
-                  :course-id="courseId"
-                  @seek="seekToSource"
-                />
-              </slot>
-            </div>
+            <ChapterDirectory
+              :chapters="detail.chapters"
+              :selected-video-id="currentVideoId"
+              @select="switchVideo($event)"
+            />
           </div>
         </section>
       </aside>
     </div>
-
-    <AiQuestionDrawer
-      v-if="detail && session && detail.course.sensitivity === 'NORMAL'"
-      v-model="aiDrawerOpen"
-      :course-id="courseId"
-      :course-title="detail.course.title"
-    />
-
-    <button
-      v-if="detail && session && canUseLearningAssist && !aiDrawerOpen"
-      type="button"
-      class="ai-launcher ui-fab"
-      aria-label="打开实时 AI 问答"
-      aria-haspopup="dialog"
-      @click="aiDrawerOpen = true"
-    >
-      <span aria-hidden="true">AI</span>
-    </button>
 
     <section class="ui-card sync-slot" aria-label="进度同步">
       <slot name="progress-sync" v-bind="syncContext">
@@ -510,182 +405,29 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 设计稿 07-课程播放学习页：两栏（主栏 + 372px 侧栏）、底部同步条 */
-.learning-page {
-  min-width: 0;
-}
-
-.learning-page > * + * {
-  margin-top: 16px;
-}
-
-.error-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.error-row .error {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.learn-layout {
-  grid-template-columns: minmax(0, 1fr) 372px;
-}
-
-.learn-main > * + * {
-  margin-top: 16px;
-}
-
-/* 视频区：章节提示 + 标题行（完成数 + 课程详情）+ 播放器 + 保存提示 */
-.player-shell {
-  min-width: 0;
-}
-
-.chapter-hint {
-  margin: 0 0 6px;
-}
-
-.video-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.video-heading h2 {
-  min-width: 0;
-  margin: 0;
-  color: var(--elp-heading);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.video-heading .el-button + .el-button,
-.video-heading .el-tag + .el-button {
-  margin-left: 0;
-}
-
-.continue-note {
-  margin-top: 12px;
-}
-
-.player-shell :deep(.learning-player) {
-  margin-top: 12px;
-}
-
-.player-footnote {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 0;
-}
-
-.save-indicator {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--elp-success);
-}
-
-.save-indicator.is-saving {
-  background: var(--elp-primary);
-  animation: save-pulse 1.2s ease-in-out infinite;
-}
-
-/* 当前课程卡：事实 + 简介 + 评分 */
-.lesson-meta {
-  margin-top: 0;
-}
-
-.lesson-summary {
-  margin: 14px 0 0;
-  color: var(--elp-text-secondary);
-  font-size: 13px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.learn-rating {
-  display: block;
-  padding-top: 14px;
-  margin-top: 14px;
-  border-top: 1px solid var(--elp-hairline);
-}
-
-/* 侧栏：同一组 Tab（章节目录 / AI 学习） */
-.learning-side-panel {
-  min-width: 0;
-}
-
-.side-card {
-  overflow: hidden;
-}
-
-/* 学习进度同步条 */
-.sync-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
-}
-
-.sync-bar strong {
-  color: var(--elp-heading);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.sync-bar .ui-hint {
-  margin: 0;
-}
-
-/* 右下角实时 AI 问答入口 */
-.ai-launcher {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.ai-launcher:focus-visible {
-  outline: 3px solid var(--elp-primary);
-  outline-offset: 3px;
-}
-
-@keyframes save-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@media (max-width: 1120px) {
-  .learn-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .video-heading {
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 640px) {
-  .sync-bar {
-    flex-wrap: wrap;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .save-indicator.is-saving {
-    animation: none;
-  }
-}
+.learning-page { min-width: 0; }
+.learning-page > * + * { margin-top: 16px; }
+.error-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.error-row .error { margin: 0; white-space: pre-wrap; }
+.learn-layout { grid-template-columns: minmax(0, 1fr) 372px; }
+.learn-main > * + * { margin-top: 16px; }
+.player-shell { min-width: 0; }
+.chapter-hint { margin: 0 0 6px; }
+.video-heading { display: flex; align-items: center; gap: 12px; }
+.video-heading h2 { min-width: 0; margin: 0; color: var(--elp-heading); font-size: 17px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.continue-note { margin-top: 12px; }
+.player-shell :deep(.learning-player) { margin-top: 12px; }
+.player-footnote { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.save-indicator { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--elp-success); }
+.save-indicator.is-saving { background: var(--elp-primary); animation: save-pulse 1.2s ease-in-out infinite; }
+.lesson-meta { margin-top: 0; }
+.lesson-summary { margin: 14px 0 0; color: var(--elp-text-secondary); font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.learn-rating { display: block; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--elp-hairline); }
+.learning-side-panel { min-width: 0; }
+.side-card { overflow: hidden; }
+.sync-bar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+.sync-bar strong { color: var(--elp-heading); font-size: 13px; white-space: nowrap; }
+@keyframes save-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (max-width: 1120px) { .learn-layout { grid-template-columns: minmax(0, 1fr); } .video-heading { flex-wrap: wrap; } }
+@media (max-width: 640px) { .sync-bar { flex-wrap: wrap; } }
 </style>
