@@ -1,4 +1,4 @@
-import type { QuizSummary } from '@/api/quizzes'
+export interface QuizSummary { id: string; title: string; enabled: boolean }
 
 export type CourseSort = 'latest' | 'recentlyLearned' | 'rating'
 export type LearningAction = 'START' | 'CONTINUE' | 'REVIEW'

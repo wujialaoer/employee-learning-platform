@@ -5,64 +5,66 @@
  * 结构类见同目录 ui.css（统一 ui- 前缀，避免与各组件 scoped 类名撞车）；页头沿用既有 .page-heading。
  */
 :root {
-  /* 主色 */
-  --elp-primary: #2563eb;
-  --elp-primary-dark: #1d4ed8;
-  --elp-primary-soft: #eef4ff;
-  --elp-primary-border: #bcd3fb;
+  /* 主色（清新青绿） */
+  --elp-primary: #0f766e;
+  --elp-primary-dark: #0d645d;
+  --elp-primary-soft: #f0fdfa;
+  --elp-primary-border: #99f6e4;
+  --elp-accent-blue: #2563eb;
+  --elp-accent-blue-soft: #eff6ff;
 
-  /* 页脚与登录左栏的深蓝 */
-  --elp-ink: #101d3f;
-  --elp-ink-deep: #0a1530;
-  --elp-ink-text: #c6cee0;
-  --elp-ink-muted: #8d98b3;
+  /* 兼容旧变量名：登录左栏等深色区域使用 */
+  --elp-ink: #0f172a;
+  --elp-ink-deep: #134e4a;
+  --elp-ink-text: #475569;
+  --elp-ink-muted: #64748b;
   /* 兼容旧变量名：页脚与登录页仍使用 */
   --elp-navy: var(--elp-ink);
   --elp-navy-deep: var(--elp-ink-deep);
 
-  /* 中性色 */
-  --elp-bg: #f6f7f9;
+  /* 中性色（雾白画布 + 纯白卡片） */
+  --elp-bg: #f7fafc;
   --elp-surface: #ffffff;
-  --elp-surface-soft: #fafbfc;
-  --elp-canvas-soft: #fbfcfd;
-  --elp-text: #1f2329;
-  --elp-text-secondary: #5c6470;
+  --elp-surface-soft: #f1f5f9;
+  --elp-canvas-soft: #f8fafc;
+  --elp-text: #0f172a;
+  --elp-text-secondary: #475569;
   --elp-muted: #64748b;
   --elp-placeholder: #94a3b8;
   --elp-heading: var(--elp-text);
 
   /* 描边：卡片 / 控件 / 标题下 / 行间 */
-  --elp-border: #e9ecf0;
-  --elp-border-control: #e7eaee;
-  --elp-border-strong: #c9cfd8;
-  --elp-hairline: #f0f2f5;
-  --elp-hairline-row: #f4f5f7;
+  --elp-border: #e2e8f0;
+  --elp-border-control: #e2e8f0;
+  --elp-border-strong: #cbd5e1;
+  --elp-hairline: #eef2f6;
+  --elp-hairline-row: #f1f5f9;
 
   /* 状态色：标签文字 / 浅底 / 描边 / 提示条底 */
-  --elp-success: #1a9e55;
-  --elp-success-soft: #e8f6ee;
-  --elp-success-border: #b9e3c9;
-  --elp-success-bg: #f3fbf6;
-  --elp-warning: #c26a00;
-  --elp-warning-soft: #fff3e6;
-  --elp-warning-border: #f6d7a8;
-  --elp-warning-bg: #fffaf2;
-  --elp-warning-button: #fff7ec;
-  --elp-danger: #d93025;
-  --elp-danger-soft: #fdecec;
-  --elp-danger-border: #f3c9c5;
-  --elp-danger-bg: #fdf6f5;
-  --elp-neutral-soft: #f1f2f4;
+  --elp-success: #15803d;
+  --elp-success-soft: #f0fdf4;
+  --elp-success-border: #bbf7d0;
+  --elp-success-bg: #f0fdf4;
+  --elp-warning: #b45309;
+  --elp-warning-soft: #fffbeb;
+  --elp-warning-border: #fde68a;
+  --elp-warning-bg: #fffbeb;
+  --elp-warning-button: #fffbeb;
+  --elp-danger: #b91c1c;
+  --elp-danger-soft: #fef2f2;
+  --elp-danger-border: #fecaca;
+  --elp-danger-bg: #fef2f2;
+  --elp-neutral-soft: #f1f5f9;
   --elp-accent: #e5484d;
 
-  /* 圆角与阴影：扁平卡片不加阴影 */
-  --elp-radius: 10px;
+  /* 圆角与轻盈阴影 */
+  --elp-radius: 12px;
   --elp-radius-md: 8px;
-  --elp-radius-sm: 6px;
-  --elp-radius-lg: 12px;
-  --elp-shadow: none;
-  --elp-shadow-soft: none;
-  --elp-shadow-float: 0 8px 24px rgb(15 23 42 / 8%);
+  --elp-radius-sm: 8px;
+  --elp-radius-lg: 16px;
+  --elp-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  --elp-shadow-soft: 0 4px 16px rgb(15 23 42 / 4%);
+  --elp-shadow-float: 0 10px 28px rgb(15 23 42 / 8%);
   --elp-mask: rgb(15 23 42 / 28%);
 
   /* 尺寸 */
@@ -78,10 +80,10 @@
 
   /* Element Plus 变量映射 */
   --el-color-primary: var(--elp-primary);
-  --el-color-primary-light-3: #6d94f0;
-  --el-color-primary-light-5: #92b1f5;
+  --el-color-primary-light-3: #2dd4bf;
+  --el-color-primary-light-5: #5eead4;
   --el-color-primary-light-7: var(--elp-primary-border);
-  --el-color-primary-light-8: #dbeafe;
+  --el-color-primary-light-8: #ccfbf1;
   --el-color-primary-light-9: var(--elp-primary-soft);
   --el-color-primary-dark-2: var(--elp-primary-dark);
   --el-color-success: var(--elp-success);
@@ -196,13 +198,13 @@ textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid rgb(37 99 235 / 55%);
+  outline: 2px solid rgb(15 118 110 / 48%);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: #dbeafe;
-  color: #172554;
+  background: #ccfbf1;
+  color: #134e4a;
 }
 
 #app {
@@ -253,11 +255,12 @@ summary:focus-visible,
   height: 30px;
   place-items: center;
   border-radius: 8px;
-  background: var(--elp-primary);
+  background: linear-gradient(135deg, #0f766e, #14b8a6);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
   line-height: 1;
+  box-shadow: 0 2px 8px rgb(15 118 110 / 22%);
 }
 
 .brand-copy {
@@ -312,6 +315,16 @@ summary:focus-visible,
 
 .nav-link.active {
   font-weight: 600;
+  background: linear-gradient(180deg, transparent 0%, #f0fdfa 100%);
+}
+
+.nav-divider {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--elp-border);
 }
 
 .nav-link.active::after {
@@ -543,8 +556,9 @@ summary:focus-visible,
 .app-footer {
   flex: none;
   padding: 0;
-  background: linear-gradient(90deg, var(--elp-ink), var(--elp-ink-deep));
-  color: var(--elp-ink-text);
+  border-top: 1px solid var(--elp-border);
+  background: var(--elp-surface);
+  color: var(--elp-muted);
 }
 
 .footer-inner {
@@ -565,8 +579,8 @@ summary:focus-visible,
 }
 
 .footer-brand b {
-  color: #fff;
-  font-weight: 500;
+  color: var(--elp-text);
+  font-weight: 600;
 }
 
 .footer-meta {

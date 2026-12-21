@@ -215,6 +215,12 @@ async function handleLogout(): Promise<void> {
             {{ item.label }}
           </RouterLink>
 
+          <span
+            v-if="learnerNav.length && lecturerNav.length"
+            class="nav-divider"
+            aria-hidden="true"
+          />
+
           <RouterLink
             v-for="item in lecturerNav"
             :key="item.path"
@@ -225,6 +231,12 @@ async function handleLogout(): Promise<void> {
           >
             {{ item.label }}
           </RouterLink>
+
+          <span
+            v-if="(learnerNav.length || lecturerNav.length) && adminNav.length"
+            class="nav-divider"
+            aria-hidden="true"
+          />
 
           <RouterLink
             v-for="item in adminNav"
