@@ -160,7 +160,7 @@ async function submit(): Promise<void> {
       </span>
       <div>
         <h3 id="upload-title">上传视频</h3>
-        <p>文件将由服务端签名后单次直传，平台不会接收 MinIO 长期密钥。</p>
+        <p>文件将由服务端签名后单次直传至私有 Silo 对象存储，平台不会暴露长期密钥。</p>
       </div>
     </div>
 

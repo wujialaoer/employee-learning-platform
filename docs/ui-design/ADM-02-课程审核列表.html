@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>课程审核列表 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>平台工作台</a>
+    <a class="on">课程审核</a>
+    <a>全部课程</a>
+    <a>分类管理</a>
+    <a>评价管理</a>
+    <a>学习统计</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar adm">周</div>
+    <div><div class="nm">周管理</div><div class="rl">管理员</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 管理员工作台 / <b>课程审核列表</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>课程审核列表</h1>
+      <p>查询待审核及历史审核课程，点击进入审核详情预览视频并执行通过、驳回或下架。</p>
+    </div>
+    <span style="font-size:13px;color:#c26a00;font-weight:500;">当前待审核：3 门</span>
+  </div>
+
+  <div class="fbar">
+    <input class="input" style="width:200px;height:32px;" placeholder="搜索课程名称">
+    <select class="sel" style="width:120px;height:32px;"><option>全部讲师</option><option>李老师</option><option>王老师</option><option>陈老师</option><option>赵老师</option></select>
+    <select class="sel" style="width:120px;height:32px;"><option>全部分类</option><option>合规风控</option><option>信息安全</option><option>岗位技能</option><option>职业素养</option></select>
+    <select class="sel" style="width:130px;height:32px;"><option>全部状态</option><option selected>待审核</option><option>已发布</option><option>已驳回</option><option>已下架</option></select>
+    <input class="input" style="width:150px;height:32px;" placeholder="提交时间范围">
+    <div class="sp"></div>
+    <button class="btn">重置</button>
+    <button class="btn p">筛选</button>
+  </div>
+
+  <div class="card">
+    <table class="tbl">
+      <tr>
+        <th>课程名称</th>
+        <th>授课讲师</th>
+        <th>分类</th>
+        <th>当前版本</th>
+        <th>提交时间</th>
+        <th>审核状态</th>
+        <th>最近审核时间</th>
+        <th>操作</th>
+      </tr>
+      <tr>
+        <td><div style="font-weight:600;">项目管理基础方法</div><div class="sub">3 章 · 6 个有效视频</div></td>
+        <td>李老师</td>
+        <td>岗位技能</td>
+        <td><span class="badge ver">v3</span></td>
+        <td>2026-12-20 16:20</td>
+        <td><span class="tag o"><span class="dot"></span>待审核</span></td>
+        <td>—</td>
+        <td><button class="btn p sm">进入审核</button></td>
+      </tr>
+      <tr>
+        <td><div style="font-weight:600;">数据脱敏与日志审计实践</div><div class="sub">2 章 · 5 个有效视频</div></td>
+        <td>王老师</td>
+        <td>信息安全</td>
+        <td><span class="badge ver">v1</span></td>
+        <td>2026-12-20 11:08</td>
+        <td><span class="tag o"><span class="dot"></span>待审核</span></td>
+        <td>—</td>
+        <td><button class="btn p sm">进入审核</button></td>
+      </tr>
+      <tr>
+        <td><div style="font-weight:600;">新员工报销与差旅制度</div><div class="sub">2 章 · 3 个有效视频</div></td>
+        <td>陈老师</td>
+        <td>新员工</td>
+        <td><span class="badge ver">v2</span></td>
+        <td>2026-12-19 15:42</td>
+        <td><span class="tag o"><span class="dot"></span>待审核</span></td>
+        <td>—</td>
+        <td><button class="btn p sm">进入审核</button></td>
+      </tr>
+      <tr>
+        <td><div style="font-weight:600;">合同审查与违约条款拆解</div><div class="sub">2 章 · 4 个有效视频</div></td>
+        <td>李老师</td>
+        <td>合规风控</td>
+        <td><span class="badge ver">v2</span></td>
+        <td>2026-12-16 15:30</td>
+        <td><span class="tag r"><span class="dot"></span>已驳回</span></td>
+        <td>2026-12-18 11:05</td>
+        <td><button class="btn sm">查看详情</button></td>
+      </tr>
+      <tr>
+        <td><div style="font-weight:600;">供应链合规与采购审查</div><div class="sub">3 章 · 8 个有效视频</div></td>
+        <td>王老师</td>
+        <td>合规风控</td>
+        <td><span class="badge ver">v2</span></td>
+        <td>2026-12-15 10:10</td>
+        <td><span class="tag g"><span class="dot"></span>已发布</span></td>
+        <td>2026-12-16 09:30</td>
+        <td><button class="btn sm">查看详情</button></td>
+      </tr>
+    </table>
+    <div class="pager" style="padding:14px 20px;">
+      <span style="margin-right:auto;color:#64748b;">共 22 条审核记录</span>
+      <span class="pg">‹</span>
+      <span class="pg on">1</span>
+      <span class="pg">2</span>
+      <span class="pg">3</span>
+      <span class="pg">›</span>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

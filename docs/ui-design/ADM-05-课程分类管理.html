@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>课程分类管理 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>平台工作台</a>
+    <a>课程审核</a>
+    <a>全部课程</a>
+    <a class="on">分类管理</a>
+    <a>评价管理</a>
+    <a>学习统计</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar adm">周</div>
+    <div><div class="nm">周管理</div><div class="rl">管理员</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 管理员工作台 / <b>课程分类管理</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>课程分类管理</h1>
+      <p>支持新增、编辑名称、调整排序与启用/停用（不提供删除分类）；停用后仅从筛选与新建选项移除，已有课程保留原关联。</p>
+    </div>
+    <button class="btn p">+ 新增分类</button>
+  </div>
+
+  <div class="cols" style="grid-template-columns:1fr 380px;">
+    <section class="card">
+      <div class="card-h">
+        <h2>全部分类列表</h2>
+        <span style="font-size:12px;color:#64748b;">编辑与启停携带分类 version 乐观锁</span>
+      </div>
+      <table class="tbl">
+        <tr>
+          <th>分类名称</th>
+          <th class="num">排序值</th>
+          <th>状态</th>
+          <th class="num">关联课程数</th>
+          <th>版本</th>
+          <th>创建时间</th>
+          <th>操作</th>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">合规风控</td>
+          <td class="num">10</td>
+          <td><span class="tag g"><span class="dot"></span>已启用</span></td>
+          <td class="num">7</td>
+          <td><span class="badge ver">v2</span></td>
+          <td>2026-11-26</td>
+          <td><div class="ops"><a class="link">编辑</a><a class="link" style="color:#c26a00;">停用</a></div></td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">信息安全</td>
+          <td class="num">20</td>
+          <td><span class="tag g"><span class="dot"></span>已启用</span></td>
+          <td class="num">5</td>
+          <td><span class="badge ver">v1</span></td>
+          <td>2026-11-26</td>
+          <td><div class="ops"><a class="link">编辑</a><a class="link" style="color:#c26a00;">停用</a></div></td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">职业素养</td>
+          <td class="num">30</td>
+          <td><span class="tag g"><span class="dot"></span>已启用</span></td>
+          <td class="num">5</td>
+          <td><span class="badge ver">v1</span></td>
+          <td>2026-11-26</td>
+          <td><div class="ops"><a class="link">编辑</a><a class="link" style="color:#c26a00;">停用</a></div></td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">岗位技能</td>
+          <td class="num">40</td>
+          <td><span class="tag g"><span class="dot"></span>已启用</span></td>
+          <td class="num">5</td>
+          <td><span class="badge ver">v2</span></td>
+          <td>2026-11-26</td>
+          <td><div class="ops"><a class="link">编辑</a><a class="link" style="color:#c26a00;">停用</a></div></td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">新员工</td>
+          <td class="num">50</td>
+          <td><span class="tag g"><span class="dot"></span>已启用</span></td>
+          <td class="num">3</td>
+          <td><span class="badge ver">v1</span></td>
+          <td>2026-11-26</td>
+          <td><div class="ops"><a class="link">编辑</a><a class="link" style="color:#c26a00;">停用</a></div></td>
+        </tr>
+        <tr class="dim">
+          <td>历史专题（已停用）</td>
+          <td class="num">90</td>
+          <td><span class="tag n">已停用</span></td>
+          <td class="num">1</td>
+          <td><span class="badge ver">v3</span></td>
+          <td>2026-11-26</td>
+          <td><div class="ops"><a class="link">编辑</a><a class="link" style="color:#1a9e55;">启用</a></div></td>
+        </tr>
+      </table>
+    </section>
+
+    <aside class="stack">
+      <section class="dialog">
+        <div class="dg-h">
+          <span>示例：新增 / 编辑分类弹窗</span>
+          <span class="badge ver">version = 2</span>
+        </div>
+        <div class="dg-b">
+          <div class="frm">
+            <div class="row" style="grid-template-columns:80px 1fr;">
+              <label>分类名称</label>
+              <input class="input" value="合规风控">
+            </div>
+            <div class="row" style="grid-template-columns:80px 1fr;">
+              <label>排序值</label>
+              <input class="input" value="10">
+            </div>
+            <div class="row" style="grid-template-columns:80px 1fr;">
+              <label>启用状态</label>
+              <div style="display:flex;align-items:center;gap:8px;"><span class="sw on"></span><span style="font-size:13px;">启用（学员筛选与讲师新建可见）</span></div>
+            </div>
+          </div>
+          <p class="hint" style="margin-top:12px;">停用分类须二次确认；为保持历史课程数据完整性，系统不提供物理删除分类功能。</p>
+        </div>
+        <div class="dg-f">
+          <button class="btn sm">取消</button>
+          <button class="btn p sm">保存分类</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

@@ -17,12 +17,6 @@ dependencies = [
   "uvicorn[standard]==0.54.0",
 ]
 
-[project.optional-dependencies]
-local-asr = [
-  "mlx-whisper>=0.4.3",
-  "modelscope>=1.40.3",
-]
-
 [dependency-groups]
 dev = [
   "boto3-stubs[s3]==1.44.12",

@@ -1,4 +1,4 @@
-"""管理员评论查询、隐藏/恢复与不可变处置记录。"""
+"""管理员评价查询、隐藏/恢复与不可变处置记录（1222 核心闭环）。"""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from app.schemas.comment_moderation import (
     ModerationRequest,
 )
 from app.schemas.course import naive_utc
+from app.services.comments import build_reply_trees
 from app.services.course_catalog import iso_utc
 from app.services.idempotency import (
     recover_concurrent_claim,
@@ -44,7 +45,9 @@ def list_admin_comments(
     params: dict[str, object] = {}
     if query.keyword:
         clauses.append(
-            "(c.content LIKE :keyword ESCAPE '!' OR course.title LIKE :keyword ESCAPE '!')"
+            "(c.content LIKE :keyword ESCAPE '!'"
+            " OR course.title LIKE :keyword ESCAPE '!'"
+            " OR u.display_name LIKE :keyword ESCAPE '!')"
         )
         escaped = query.keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_")
         params["keyword"] = f"%{escaped}%"
@@ -66,32 +69,42 @@ def list_admin_comments(
             text(
                 "SELECT COUNT(*) FROM course_comments c"
                 " JOIN courses course ON course.id = c.course_id"
+                " JOIN users u ON u.id = c.user_id"
                 + where
             ),
             params,
         ).scalar_one()
     )
     statement = (
-        "SELECT c.id, c.course_id, course.title AS course_title, c.user_id, u.display_name,"
-        " c.content, c.moderation_status, c.moderation_version, c.version, c.created_at"
+        "SELECT c.id, c.course_id, course.title AS course_title, course.lecturer_id,"
+        " c.user_id, u.display_name, c.content, c.moderation_status, c.moderation_version,"
+        " c.version, c.created_at, r.rating AS user_rating"
         " FROM course_comments c JOIN courses course ON course.id = c.course_id"
         " JOIN users u ON u.id = c.user_id"
+        " LEFT JOIN course_ratings r ON r.course_id = c.course_id AND r.user_id = c.user_id"
         + where
         + " ORDER BY c.created_at DESC, c.id DESC LIMIT :limit OFFSET :offset"
     )
     params["limit"] = query.pageSize
     params["offset"] = (query.page - 1) * query.pageSize
     rows = db.execute(text(statement), params).mappings().all()
+    root_ids = [str(row["id"]) for row in rows]
+    lecturer_by_root = {str(row["id"]): str(row["lecturer_id"]) for row in rows}
+    replies = build_reply_trees(db, root_ids, lecturer_by_root)
     items: list[AdminCommentItem] = []
     for row in rows:
         created_at = iso_utc(row["created_at"])
         assert created_at is not None
+        rating = row.get("user_rating")
+        comment_id = str(row["id"])
         items.append(
             AdminCommentItem(
-                id=str(row["id"]),
+                id=comment_id,
                 course={"id": str(row["course_id"]), "title": str(row["course_title"])},
                 user=CommentUser(id=str(row["user_id"]), displayName=str(row["display_name"])),
+                rating=None if rating is None else int(rating),
                 content=str(row["content"]),
+                replies=replies[comment_id],
                 moderationStatus=str(row["moderation_status"]),
                 moderationVersion=int(row["moderation_version"]),
                 version=int(row["version"]),

@@ -5,20 +5,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { decideCourseAudit, getCourseAudit, submitOfflineCourse } from '@/api/admin/course-audit'
 import { changeCourseStatus } from '@/api/admin/course-status'
 import { ApiError } from '@/api/client'
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import { newIdempotencyKey } from '@/api/management/courses'
 import type { CoursePreviewData } from '@/api/management/preview'
 import CoursePreviewDirectory from '@/components/course/CoursePreviewDirectory.vue'
 import CoursePreviewHeader from '@/components/course/CoursePreviewHeader.vue'
 import CoursePreviewPlayer from '@/components/course/CoursePreviewPlayer.vue'
-import { useUserStore } from '@/stores/user'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { COURSE_STATUS_LABELS } from '@/constants/course'
+import { formatDateTime } from '@/utils/format'
 
 type AuditAction = 'APPROVE' | 'REJECT' | 'OFFLINE' | 'REPUBLISH' | 'SUBMIT'
 
 const route = useRoute()
 const router = useRouter()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const courseId = ref('')
 const preview = ref<CoursePreviewData | null>(null)
 const selectedVideoId = ref('')
@@ -61,13 +61,7 @@ const auditActionLabels: Record<string, string> = {
   ...actionLabels,
   EDIT: '下架编辑',
 }
-const statusLabels: Record<CoursePreviewData['status'], string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
+const statusLabels = COURSE_STATUS_LABELS
 
 function newKey(): string {
   return newIdempotencyKey()
@@ -94,11 +88,7 @@ async function loadPreview(preserveFeedback = false): Promise<void> {
     selectInitialVideo(data)
     if (!preserveFeedback) statusText.value = '审核详情已加载；操作会按当前版本再次校验。'
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation(`/admin/courses/${courseId.value}/audit`))
-      return
-    }
+    if (await handleSessionLost(error, `/admin/courses/${courseId.value}/audit`)) return
     if (error instanceof ApiError && error.code === 'COURSE_NOT_FOUND') {
       await router.replace('/404')
       return
@@ -168,11 +158,7 @@ async function submitAction(): Promise<void> {
     await loadPreview(true)
   } catch (error) {
     action.value = null
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation(`/admin/courses/${courseId.value}/audit`))
-      return
-    }
+    if (await handleSessionLost(error, `/admin/courses/${courseId.value}/audit`)) return
     if (error instanceof ApiError) {
       if (error.code === 'COURSE_NOT_READY') {
         validationErrors.value = error.errors?.length
@@ -197,14 +183,7 @@ async function submitAction(): Promise<void> {
   }
 }
 
-function formatTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(date)
-}
+const formatTime = formatDateTime
 
 watch(
   () => route.params.courseId,
@@ -227,7 +206,7 @@ onMounted(() => {
     <header class="page-heading">
       <div class="page-heading-copy">
         <h1>课程审核详情</h1>
-        <p class="muted">预览不写入学习进度；学习辅助处理中或失败不影响课程审核。</p>
+        <p class="muted">预览不写入学习进度；审核通过前将按当前版本重新校验发布条件。</p>
       </div>
       <div class="page-actions">
         <el-button @click="router.push('/admin/course-audits')">返回审核列表</el-button>

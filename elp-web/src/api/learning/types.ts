@@ -16,14 +16,12 @@ export interface MyLearningItem {
   cover: CourseCoverData
   lecturer: { id: string; displayName: string }
   category: { id: string; name: string }
-  sensitivity: 'NORMAL' | 'SENSITIVE'
   status: 'IN_PROGRESS' | 'COMPLETED'
   completedVideoCount: number
   totalVideoCount: number
   lastLearnedAt: string
   nextVideoId: string | null
   action: LearningAction
-  learningAssist: { status: 'DISABLED' | 'PENDING' | 'PROCESSING' | 'READY' | 'EMPTY' | 'FAILED' }
 }
 
 export interface LearningSummaryData {
@@ -43,6 +41,7 @@ export interface MyLearningQuery {
   tab?: 'learning' | 'completed'
   keyword?: string
   categoryId?: string
+  sort?: 'recent_desc' | 'recent_asc'
   page?: number
   pageSize?: number
 }

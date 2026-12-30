@@ -86,7 +86,7 @@ async function openAccountMenu(): Promise<void> {
 async function chooseLogout(): Promise<void> {
   await openAccountMenu()
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (node) => node.textContent?.includes('退出账号'),
+    (node) => node.textContent?.includes('退出登录'),
   )
   if (!item) throw new Error('missing logout menu item')
   item.click()
@@ -118,7 +118,8 @@ describe('App shell authentication and navigation', () => {
     expect(host?.querySelector('.header-login')?.getAttribute('href')).toBe('/login')
     expect(host?.querySelector('.app-subbar')?.textContent).toContain('公开页面')
     expect(host?.querySelector('.app-subbar')?.textContent).toContain('登录')
-    expect(host?.querySelector('.app-footer')?.textContent).toContain('版本 V2.5')
+    expect(host?.querySelector('.app-subbar')?.textContent).toContain('内部培训 · 权限隔离 · 过程留痕')
+    expect(host?.querySelector('.app-footer')?.textContent).toContain('仅限企业内部使用')
   })
 
   it('filters lecturer dashboard by its own route permission for administrator-only accounts', async () => {
@@ -127,20 +128,19 @@ describe('App shell authentication and navigation', () => {
       'course:audit',
       'category:manage',
       'review:moderate',
-      'course:reply:own',
       'stats:all',
-      'user:manage',
     ])
     expect(navLinkByText('我的课程')).toBeDefined()
     expect(navLinkByText('教学工作台')).toBeUndefined()
-    expect(navLinkByText('课程评论')).toBeUndefined()
-    expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
+    expect(navLinkByText('评价管理')).toBeDefined()
+    expect(host?.querySelector('.header-search')).toBeNull()
+    expect(host?.querySelector('.header-approval')).toBeNull()
   })
 
   it('filters each administrator destination by the matching route permission', async () => {
-    await mountApp(['user:manage', 'review:moderate'])
-    expect(navLinkByText('用户管理')).toBeDefined()
-    expect(navLinkByText('评论管理')).toBeUndefined()
+    await mountApp(['review:moderate'])
+    expect(navLinkByText('评价管理')?.getAttribute('href')).toBe('/admin/comments')
+    expect(navLinkByText('用户管理')).toBeUndefined()
     expect(navLinkByText('平台工作台')).toBeUndefined()
     expect(navLinkByText('全部课程')).toBeUndefined()
     expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()

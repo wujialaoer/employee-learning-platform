@@ -152,29 +152,11 @@ def test_real_ffprobe_writes_ready_and_triggers_downstream_jobs(
     downstream = db.execute(
         text(
             "SELECT type, status FROM media_jobs WHERE course_id = :course_id"
-            " AND type IN ('COVER_EXTRACT', 'LEARNING_ASSIST') ORDER BY type"
+            " ORDER BY type"
         ),
         {"course_id": seeded["courseId"]},
     ).all()
-    assert downstream == [("COVER_EXTRACT", "PENDING"), ("LEARNING_ASSIST", "PENDING")]
-    asr_rows = db.execute(
-        text(
-            "SELECT j.video_id, j.content_version, j.status FROM media_jobs j"
-            " WHERE j.type = 'ASR' AND j.video_id IN ("
-            "   SELECT v.id FROM videos v JOIN course_chapters ch ON ch.id = v.chapter_id"
-            "   WHERE ch.course_id = :course_id)"
-        ),
-        {"course_id": seeded["courseId"]},
-    ).all()
-    assert len(asr_rows) == 2
-    assert {row[0] for row in asr_rows} == {
-        db.execute(
-            text("SELECT id FROM videos WHERE chapter_id = :chapter_id AND sort_order = 1"),
-            {"chapter_id": seeded["chapterId"]},
-        ).scalar_one(),
-        seeded["videoId"],
-    }
-    assert all(row[2] == "PENDING" for row in asr_rows)
+    assert downstream == [("COVER_EXTRACT", "PENDING")]
     assert list(Path(settings.worker_temp_dir).iterdir()) == []
 
     process_metadata_job(db, settings, job)
@@ -186,28 +168,17 @@ def test_real_ffprobe_writes_ready_and_triggers_downstream_jobs(
     )
 
 
-def test_sensitive_course_never_enqueues_asr_or_assist(db: Session) -> None:
+def test_schedule_refresh_only_enqueues_cover_extract(db: Session) -> None:
     seeded = seed_course(
         db,
         lecturer_id=user_id_of(db, LECTURER_A),
         category_id=seed_category(db),
-        sensitivity="SENSITIVE",
         with_curriculum=True,
     )
     schedule_refresh_jobs(db, seeded["courseId"])
     db.commit()
-    assert (
-        db.execute(
-            text("SELECT COUNT(*) FROM media_jobs WHERE type IN ('ASR', 'LEARNING_ASSIST')"),
-        ).scalar_one()
-        == 0
-    )
-    assert (
-        db.execute(
-            text("SELECT COUNT(*) FROM media_jobs WHERE type = 'COVER_EXTRACT'")
-        ).scalar_one()
-        == 1
-    )
+    rows = db.execute(text("SELECT type, status FROM media_jobs")).all()
+    assert rows == [("COVER_EXTRACT", "PENDING")]
 
 
 def test_ready_metadata_is_frozen_by_database(db: Session) -> None:

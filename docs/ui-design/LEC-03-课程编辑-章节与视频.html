@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>课程编辑 · 章节与视频 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+<style>
+  .quota { display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: #f8fafc; border: 1px solid #e9ecf0; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+  .chap-box { border: 1px solid #e9ecf0; border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+  .chap-hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #fafbfc; border-bottom: 1px solid #f0f2f5; }
+  .chap-hd b { font-size: 14px; }
+  .chap-hd .sp { flex: 1; }
+  .up-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #f5f9ff; border-top: 1px solid #e0ebff; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>教学工作台</a>
+    <a class="on">我的课程</a>
+    <a>评价与回复</a>
+    <a>课程统计</a>
+    <a>课程中心</a>
+    <a>我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar lec">李</div>
+    <div><div class="nm">李老师</div><div class="rl">讲师</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 讲师工作台 / 我的课程 / <b>课程编辑（章节与视频）</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>编辑课程 · 合同审查与违约条款拆解</h1>
+      <p>维护章节与视频结构；视频经 Silo presigned POST 单次直传，元数据由 Worker 异步提取后只读冻结。</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <span class="tag r"><span class="dot"></span>已驳回</span>
+      <span class="badge ver">课程版本 v2</span>
+      <button class="btn">返回我的课程</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <span class="tb">1. 基本信息</span>
+      <span class="tb on">2. 章节与视频</span>
+      <span class="tb">3. 预览与审核</span>
+    </div>
+
+    <div class="card-b" style="padding:20px;">
+      <div class="quota">
+        <b>Silo 对象存储配额</b>
+        <span style="color:#5c6470;">已用 <b>1.42 GB</b> / 配额上限 <b>5.00 GB</b>（来自上传初始化响应 <code>usedBytes / quotaBytes</code>）</span>
+        <div style="flex:1;"></div>
+        <button class="btn p sm">+ 新增章节</button>
+      </div>
+
+      <section class="chap-box">
+        <div class="chap-hd">
+          <b>第一章 · 合同主体与核心条款审查</b>
+          <span class="badge ver">章节 v2</span>
+          <span class="tag g">已启用</span>
+          <div class="sp"></div>
+          <span style="font-size:12px;color:#64748b;">排序：10</span>
+          <button class="btn sm">编辑章节</button>
+          <button class="btn sm">停用</button>
+          <button class="btn d sm">删除</button>
+        </div>
+        <table class="tbl">
+          <tr>
+            <th style="width:28%;">视频标题（可编辑）</th>
+            <th>排序 / 状态</th>
+            <th>处理状态</th>
+            <th>只读元数据（时长 / 分辨率 / 大小）</th>
+            <th>操作</th>
+          </tr>
+          <tr>
+            <td><div style="font-weight:500;">1.1 合同主体资质核验要点</div><div class="sub">raw/ct-01.mp4 · 视频 v1</div></td>
+            <td>10 · <span class="tag g">启用</span></td>
+            <td><span class="tag g">✓ READY</span></td>
+            <td>1120 秒 / 1920 × 1080 / 54.2 MB</td>
+            <td><div class="ops"><a class="link">编辑标题</a><a class="link">停用</a><a class="link" style="color:#d93025;">删除</a></div></td>
+          </tr>
+          <tr>
+            <td><div style="font-weight:500;">1.2 标的交付与验收条款审查</div><div class="sub">raw/ct-02.mp4 · 视频 v1</div></td>
+            <td>20 · <span class="tag g">启用</span></td>
+            <td><span class="tag g">✓ READY</span></td>
+            <td>1285 秒 / 1920 × 1080 / 62.8 MB</td>
+            <td><div class="ops"><a class="link">编辑标题</a><a class="link">停用</a><a class="link" style="color:#d93025;">删除</a></div></td>
+          </tr>
+        </table>
+      </section>
+
+      <section class="chap-box">
+        <div class="chap-hd">
+          <b>第二章 · 违约责任与争议解决</b>
+          <span class="badge ver">章节 v3</span>
+          <span class="tag g">已启用</span>
+          <div class="sp"></div>
+          <span style="font-size:12px;color:#64748b;">排序：20</span>
+          <button class="btn sm">编辑章节</button>
+          <button class="btn sm">停用</button>
+          <button class="btn d sm">删除</button>
+        </div>
+        <table class="tbl">
+          <tr>
+            <th style="width:28%;">视频标题（可编辑）</th>
+            <th>排序 / 状态</th>
+            <th>处理状态</th>
+            <th>只读元数据（时长 / 分辨率 / 大小）</th>
+            <th>操作</th>
+          </tr>
+          <tr>
+            <td><div style="font-weight:500;">2.1 违约金上限与举证规则</div><div class="sub">raw/ct-03.mp4 · 视频 v1</div></td>
+            <td>10 · <span class="tag g">启用</span></td>
+            <td><span class="tag g">✓ READY</span></td>
+            <td>980 秒 / 1920 × 1080 / 48.1 MB</td>
+            <td><div class="ops"><a class="link">编辑标题</a><a class="link">停用</a><a class="link" style="color:#d93025;">删除</a></div></td>
+          </tr>
+          <tr>
+            <td><div style="font-weight:500;">2.2 典型违约条款对比案例（新上传）</div><div class="sub">raw/ct-04.mp4 · Worker 异步提取中</div></td>
+            <td>20 · <span class="tag g">启用</span></td>
+            <td><span class="tag o"><span class="dot"></span>PROCESSING</span></td>
+            <td style="color:#64748b;">等待 Worker 提取时长、分辨率与自动封面…</td>
+            <td><div class="ops"><a class="link">刷新状态</a><a class="link" style="color:#d93025;">删除</a></div></td>
+          </tr>
+        </table>
+
+        <div class="up-row">
+          <span class="tag b">Silo 直传中</span>
+          <span><b>ct-05-case.mp4</b>（51.4 MB · presigned POST FormData 单次直传）</span>
+          <div class="up-bar"><i style="width:68%"></i></div>
+          <span style="font-variant-numeric:tabular-nums;color:#2563eb;font-weight:600;">68%</span>
+          <button class="btn sm">取消</button>
+        </div>
+
+        <div style="padding:14px 16px;">
+          <div class="up">
+            点击选择 <b>MP4 视频文件</b> 上传至本章节（仅支持 <code>video/mp4</code>，按后端签发策略直传私有 Silo <code>raw/</code> 前缀；不支持分片或断点续传）
+          </div>
+        </div>
+      </section>
+
+      <div class="note">
+        <b>结构约束提示</b>：视频成为 <code>READY</code> 后时长与分辨率只读冻结，如需修正请重新上传；若课程已产生学习记录，结构将冻结（增删/启停返回 <code>409 COURSE_HAS_LEARNING_HISTORY</code>），仅允许调整标题与排序。
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

@@ -1,11 +1,11 @@
-"""讲师本人课程评论管理与多条回复。"""
+"""讲师本人课程评价管理与全员无限多层/多条相互回复（1222 核心闭环）。"""
 
 from __future__ import annotations
 
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import bindparam, text
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -17,24 +17,27 @@ from app.schemas.management_comment import (
     ManagementCommentListData,
     ManagementCommentQuery,
 )
+from app.services.comments import build_reply_trees
 from app.services.course_catalog import iso_utc, require_learn_permission
 from app.services.media_cleanup import write_operation_log
 from app.services.permissions import permissions_for_roles
 from app.services.session import AuthError, CurrentSession
 
 _SELECT = """
-SELECT c.id, c.course_id, course.title AS course_title, c.user_id, u.display_name,
-       c.content, c.moderation_status, c.version, c.created_at
+SELECT c.id, c.course_id, course.title AS course_title, course.lecturer_id,
+       c.user_id, u.display_name, c.content, c.moderation_status, c.version,
+       c.created_at, r.rating AS user_rating
   FROM course_comments c
   JOIN courses course ON course.id = c.course_id
   JOIN users u ON u.id = c.user_id
+  LEFT JOIN course_ratings r ON r.course_id = c.course_id AND r.user_id = c.user_id
 """
 
 
 def _require_management_permission(current: CurrentSession) -> None:
     permissions = permissions_for_roles(role.code for role in current.user.roles)
     if "course:reply:own" not in permissions:
-        raise AuthError(403, "FORBIDDEN", "Comment reply permission is required")
+        raise AuthError(403, "FORBIDDEN", "Comment reply management permission is required")
 
 
 def _require_reply_permission(current: CurrentSession) -> None:
@@ -43,39 +46,15 @@ def _require_reply_permission(current: CurrentSession) -> None:
         raise AuthError(403, "FORBIDDEN", "Comment reply permission is required")
 
 
-def _reply_map(db: Session, comment_ids: list[str]) -> dict[str, list[CommentReply]]:
-    if not comment_ids:
-        return {}
-    rows = db.execute(
-        text(
-            "SELECT c.id, c.parent_id, c.user_id, u.display_name, c.content, c.created_at"
-            " FROM course_comments c JOIN users u ON u.id = c.user_id"
-            " WHERE c.parent_id IN :ids ORDER BY c.created_at ASC, c.id ASC"
-        ).bindparams(bindparam("ids", expanding=True)),
-        {"ids": comment_ids},
-    ).mappings().all()
-    result: dict[str, list[CommentReply]] = {comment_id: [] for comment_id in comment_ids}
-    for row in rows:
-        created_at = iso_utc(row["created_at"])
-        assert created_at is not None
-        result[str(row["parent_id"])].append(
-            CommentReply(
-                id=str(row["id"]),
-                user=CommentUser(id=str(row["user_id"]), displayName=str(row["display_name"])),
-                content=str(row["content"]),
-                createdAt=created_at,
-            )
-        )
-    return result
-
-
-def _item(db: Session, row: Any, replies: list[CommentReply]) -> ManagementCommentItem:
+def _item(row: Any, replies: list[CommentReply]) -> ManagementCommentItem:
     created_at = iso_utc(row["created_at"])
     assert created_at is not None
+    rating = row.get("user_rating")
     return ManagementCommentItem(
         id=str(row["id"]),
         course={"id": str(row["course_id"]), "title": str(row["course_title"])},
         user=CommentUser(id=str(row["user_id"]), displayName=str(row["display_name"])),
+        rating=None if rating is None else int(rating),
         content=str(row["content"]),
         moderationStatus=str(row["moderation_status"]),
         version=int(row["version"]),
@@ -122,14 +101,36 @@ def list_management_comments(
         ),
         {**params, "limit": query.pageSize, "offset": (query.page - 1) * query.pageSize},
     ).mappings().all()
-    replies = _reply_map(db, [str(row["id"]) for row in rows])
+    root_ids = [str(row["id"]) for row in rows]
+    lecturer_by_root = {str(row["id"]): str(row["lecturer_id"]) for row in rows}
+    replies = build_reply_trees(db, root_ids, lecturer_by_root)
     return ManagementCommentListData(
-        items=[_item(db, row, replies[str(row["id"])]) for row in rows],
+        items=[_item(row, replies[str(row["id"])]) for row in rows],
         total=total,
         page=query.page,
         pageSize=query.pageSize,
         totalPages=(total + query.pageSize - 1) // query.pageSize if total else 0,
     )
+
+
+def _root_is_visible(db: Session, start_id: str) -> bool:
+    """沿 parent_id 向上回溯至根评论，确保不能对已隐藏根评论下的节点继续公开回复。"""
+    current_id: str | None = start_id
+    for _ in range(128):
+        if current_id is None:
+            return False
+        row = db.execute(
+            text(
+                "SELECT parent_id, moderation_status FROM course_comments WHERE id = :id"
+            ),
+            {"id": current_id},
+        ).mappings().first()
+        if row is None:
+            return False
+        if row["parent_id"] is None:
+            return str(row["moderation_status"]) == "VISIBLE"
+        current_id = str(row["parent_id"])
+    return False
 
 
 def create_comment_reply(
@@ -141,18 +142,19 @@ def create_comment_reply(
 ) -> CommentReply:
     require_learn_permission(current)
     _require_reply_permission(current)
-    comment = db.execute(
+    # 1222 / D-073：允许回复根评论或任意层级的已有回复（不再限制 c.parent_id IS NULL）。
+    target = db.execute(
         text(
-            "SELECT c.id, c.course_id FROM course_comments c"
+            "SELECT c.id, c.course_id, course.lecturer_id FROM course_comments c"
             " JOIN courses course ON course.id = c.course_id"
-            " WHERE c.id = :comment_id AND c.parent_id IS NULL"
-            " AND course.status = 'PUBLISHED' FOR UPDATE"
+            " WHERE c.id = :comment_id AND course.status = 'PUBLISHED' FOR UPDATE"
         ),
         {"comment_id": comment_id},
     ).mappings().first()
-    if comment is None:
+    if target is None or not _root_is_visible(db, comment_id):
         raise AuthError(404, "NOT_FOUND", "Comment not found")
     reply_id = str(uuid4())
+    lecturer_id = str(target["lecturer_id"])
     try:
         db.execute(
             text(
@@ -163,7 +165,7 @@ def create_comment_reply(
             ),
             {
                 "id": reply_id,
-                "course_id": str(comment["course_id"]),
+                "course_id": str(target["course_id"]),
                 "user_id": current.user.id,
                 "parent_id": comment_id,
                 "content": payload.content,
@@ -184,7 +186,7 @@ def create_comment_reply(
         raise
     row = db.execute(
         text(
-            "SELECT c.id, c.user_id, u.display_name, c.content, c.created_at"
+            "SELECT c.id, c.parent_id, c.user_id, u.display_name, c.content, c.created_at"
             " FROM course_comments c JOIN users u ON u.id = c.user_id WHERE c.id = :id"
         ),
         {"id": reply_id},
@@ -193,7 +195,10 @@ def create_comment_reply(
     assert created_at is not None
     return CommentReply(
         id=str(row["id"]),
+        parentId=str(row["parent_id"]),
         user=CommentUser(id=str(row["user_id"]), displayName=str(row["display_name"])),
         content=str(row["content"]),
+        isLecturerReply=(str(row["user_id"]) == lecturer_id),
+        replies=[],
         createdAt=created_at,
     )

@@ -151,7 +151,7 @@ describe('admin course audit management', () => {
     mock.onPost(DECISION_URL).reply(200, ok(rejected))
     const root = await mount(CourseAuditView, '/admin/courses/course-1/audit')
     await until(() => root.textContent?.includes('审核操作') === true, () => root.textContent ?? '')
-    expect(root.textContent).toContain('生成失败')
+    expect(root.textContent).not.toContain('学习辅助')
     button(root, '驳回课程')?.click()
     await nextTick()
     const dialog = root.querySelector('[role="dialog"]')!

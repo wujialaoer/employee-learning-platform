@@ -364,35 +364,6 @@ def test_empty_course_and_pending_cover_are_not_ready(db: Session, actors: Actor
     assert {"NO_ENABLED_CHAPTERS", "COURSE_COVER_PENDING"} <= codes
 
 
-def test_failed_learning_assistance_does_not_block_review(
-    db: Session, actors: ActorFactory
-) -> None:
-    lecturer = actors.login(LECTURER_A)
-    admin = actors.login(ADMIN)
-    seeded = seed_audit_course(db)
-    db.execute(
-        text(
-            "INSERT INTO learning_assist_contents"
-            " (course_id,status,source_version,failure_reason,version)"
-            " VALUES (:id,'FAILED',0,' provider unavailable ',0)"
-        ),
-        {"id": seeded["courseId"]},
-    )
-    db.commit()
-    submitted = lecturer.client.post(
-        submit_url(seeded["courseId"]),
-        json={"version": seeded["version"]},
-        headers=lecturer.headers({"Idempotency-Key": str(uuid4())}),
-    )
-    assert submitted.status_code == 200, submitted.text
-    approved = admin.client.post(
-        decision_url(seeded["courseId"]),
-        json={"action": "APPROVE", "version": seeded["version"]},
-        headers=admin.headers({"Idempotency-Key": str(uuid4())}),
-    )
-    assert approved.status_code == 200, approved.text
-
-
 def test_approval_revalidates_current_readiness(
     db: Session, actors: ActorFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -654,10 +625,10 @@ def test_audit_detail_reuses_full_course_preview(db: Session, actors: ActorFacto
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     assert data["id"] == seeded["courseId"]
-    assert data["sensitivity"] == "NORMAL"
+    assert "sensitivity" not in data
+    assert "learningAssist" not in data
     assert data["version"] == seeded["version"]
     assert data["chapters"] and data["videos"]
-    assert data["learningAssist"]["status"] in {"PENDING", "PROCESSING", "READY", "EMPTY", "FAILED"}
     assert data["auditRecords"] == []
 
 

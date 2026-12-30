@@ -15,9 +15,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.api.v1._http import request_id_of as _request_id
+from app.api.v1._http import success_json as _json
 from app.core import security
 from app.core.config import Settings
-from app.core.responses import success_response
 from app.schemas.common import Envelope
 from app.services.course_access import load_visible_course, resolve_access
 from app.services.cover_tokens import CoverToken, verify_cover_token
@@ -53,18 +54,6 @@ _PLACEHOLDER = (
 class CoverRefreshData(BaseModel):
     jobId: str
     status: str
-
-
-def _request_id(request: Request) -> str:
-    return str(getattr(request.state, "request_id", "") or security.random_token())
-
-
-def _json[T](data: T, request_id: str, status_code: int = 200) -> JSONResponse:
-    return JSONResponse(
-        content=success_response(data, request_id).model_dump(mode="json"),
-        status_code=status_code,
-        headers={"Cache-Control": "no-store"},
-    )
 
 
 def _s3(settings: Settings) -> Any:

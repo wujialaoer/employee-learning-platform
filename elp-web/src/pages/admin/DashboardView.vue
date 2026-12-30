@@ -3,14 +3,16 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { getAdminDashboard } from '@/api/admin/dashboard'
-import type { AdminAuditRecord, AdminDashboardData } from '@/api/admin/dashboard'
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
+import type { AdminDashboardData } from '@/api/admin/dashboard'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { AUDIT_ACTION_LABELS, COURSE_STATUS_LABELS } from '@/constants/course'
 import { PERMISSIONS } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
+import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
 const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const dashboard = ref<AdminDashboardData | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
@@ -19,21 +21,8 @@ const displayName = computed(
   () => userStore.user?.displayName || userStore.user?.username || '管理员',
 )
 
-const actionLabels: Record<AdminAuditRecord['action'], string> = {
-  SUBMIT: '提交审核',
-  APPROVE: '审核通过',
-  REJECT: '审核驳回',
-  OFFLINE: '下架',
-  REPUBLISH: '重新上架',
-  EDIT: '下架编辑',
-}
-const statusLabels: Record<string, string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
+const actionLabels = AUDIT_ACTION_LABELS
+const statusLabels: Record<string, string> = COURSE_STATUS_LABELS
 /** 状态分布条的展示行：宽度为相对最大值的数量占比，不是课程完成百分比。 */
 const distributionRows = computed(() => {
   const distribution = dashboard.value?.learningStatusDistribution
@@ -56,11 +45,7 @@ async function loadDashboard(): Promise<void> {
     dashboard.value = await getAdminDashboard()
     statusText.value = '平台工作台数据已更新。'
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/admin/dashboard'))
-      return
-    }
+    if (await handleSessionLost(error, '/admin/dashboard')) return
     errorMessage.value = error instanceof Error ? error.message : '工作台加载失败'
     statusText.value = '工作台加载失败，请重试。'
   } finally {
@@ -68,19 +53,7 @@ async function loadDashboard(): Promise<void> {
   }
 }
 
-function formatTime(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
+const formatTime = formatDateTime
 
 onMounted(() => {
   void loadDashboard()
@@ -190,25 +163,28 @@ onMounted(() => {
             </div>
             <div v-else class="table-scroll">
               <el-table :data="dashboard.recentAuditRecords" stripe>
-                <el-table-column prop="courseTitle" label="课程" min-width="200" />
-                <el-table-column label="动作" width="110">
+                <el-table-column prop="courseTitle" label="课程" min-width="180" />
+                <el-table-column label="讲师" min-width="100">
+                  <template #default="{ row }">{{ row.lecturer?.displayName || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="动作" width="100">
                   <template #default="{ row }">{{ actionLabels[row.action] }}</template>
                 </el-table-column>
-                <el-table-column label="操作人" min-width="120">
-                  <template #default="{ row }">{{ row.operator.displayName }}</template>
-                </el-table-column>
-                <el-table-column label="状态变化" min-width="170">
+                <el-table-column label="状态变化" min-width="160">
                   <template #default="{ row }">
                     {{ statusLabels[row.fromStatus] ?? '—' }} → {{ statusLabels[row.toStatus] }}
                   </template>
                 </el-table-column>
-                <el-table-column label="时间" min-width="170">
+                <el-table-column label="版本" width="80">
+                  <template #default="{ row }">{{ row.courseVersion !== undefined ? `v${row.courseVersion}` : '—' }}</template>
+                </el-table-column>
+                <el-table-column label="时间" min-width="160">
                   <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
                 </el-table-column>
-                <el-table-column label="操作" width="100" fixed="right">
+                <el-table-column label="操作" width="90" fixed="right">
                   <template #default="{ row }">
                     <el-button link type="primary" @click="router.push(`/admin/courses/${row.courseId}/audit`)">
-                      查看详情
+                      详情
                     </el-button>
                   </template>
                 </el-table-column>
@@ -261,6 +237,34 @@ onMounted(() => {
               <span class="shortcut-copy">
                 <strong>分类管理</strong>
                 <small>维护分类名称与启停状态</small>
+              </span>
+              <span class="ui-sp"></span>
+              <span class="ui-link shortcut-arrow" aria-hidden="true">→</span>
+            </button>
+            <button
+              v-if="userStore.hasPermission(PERMISSIONS.reviewModerate)"
+              type="button"
+              class="ui-lrow shortcut-item"
+              @click="router.push('/admin/comments')"
+            >
+              <span class="ui-ic" aria-hidden="true">评</span>
+              <span class="shortcut-copy">
+                <strong>评价管理</strong>
+                <small>隐藏或恢复课程评价内容</small>
+              </span>
+              <span class="ui-sp"></span>
+              <span class="ui-link shortcut-arrow" aria-hidden="true">→</span>
+            </button>
+            <button
+              v-if="userStore.hasPermission(PERMISSIONS.statsAll)"
+              type="button"
+              class="ui-lrow shortcut-item"
+              @click="router.push('/admin/statistics')"
+            >
+              <span class="ui-ic" aria-hidden="true">统</span>
+              <span class="shortcut-copy">
+                <strong>学习统计</strong>
+                <small>查看全平台学习与评价数据</small>
               </span>
               <span class="ui-sp"></span>
               <span class="ui-link shortcut-arrow" aria-hidden="true">→</span>

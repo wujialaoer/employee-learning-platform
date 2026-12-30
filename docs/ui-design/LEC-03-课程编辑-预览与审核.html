@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>课程编辑 · 预览与审核 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+<style>
+  .chk { display: grid; gap: 10px; font-size: 13px; }
+  .chk li { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px dashed #f0f2f5; }
+  .chk li:last-child { border-bottom: 0; padding-bottom: 0; }
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>教学工作台</a>
+    <a class="on">我的课程</a>
+    <a>评价与回复</a>
+    <a>课程统计</a>
+    <a>课程中心</a>
+    <a>我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar lec">李</div>
+    <div><div class="nm">李老师</div><div class="rl">讲师</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 讲师工作台 / 我的课程 / <b>课程编辑（预览与审核）</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>编辑课程 · 合同审查与违约条款拆解</h1>
+      <p>核对自动封面、视频处理状态与历次审核记录，确认满足发布条件后提交审核。</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <span class="tag r"><span class="dot"></span>已驳回</span>
+      <span class="badge ver">课程版本 v2</span>
+      <button class="btn">按学员视角预览</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <span class="tb">1. 基本信息</span>
+      <span class="tb">2. 章节与视频</span>
+      <span class="tb on">3. 预览与审核</span>
+    </div>
+
+    <div class="card-b" style="padding:20px;">
+      <div class="cols" style="grid-template-columns:1fr 360px;">
+        <div class="stack">
+          <section class="card">
+            <div class="card-h">
+              <h2>视频与自动封面状态核对</h2>
+              <span class="tag g">✓ 封面 READY</span>
+            </div>
+            <table class="tbl">
+              <tr><th>所属章节</th><th>视频标题</th><th>处理状态</th><th>时长 / 分辨率</th></tr>
+              <tr><td>第一章</td><td>1.1 合同主体资质核验要点</td><td><span class="tag g">✓ READY</span></td><td>1120 秒 / 1920 × 1080</td></tr>
+              <tr><td>第一章</td><td>1.2 标的交付与验收条款审查</td><td><span class="tag g">✓ READY</span></td><td>1285 秒 / 1920 × 1080</td></tr>
+              <tr><td>第二章</td><td>2.1 违约金上限与举证规则</td><td><span class="tag g">✓ READY</span></td><td>980 秒 / 1920 × 1080</td></tr>
+              <tr><td>第二章</td><td>2.2 典型违约条款对比案例</td><td><span class="tag g">✓ READY</span></td><td>1064 秒 / 1920 × 1080</td></tr>
+            </table>
+          </section>
+
+          <section class="card">
+            <div class="card-h">
+              <h2>审核历史记录（只读追加）</h2>
+              <span style="font-size:12px;color:#64748b;">驳回原因纯文本展示</span>
+            </div>
+            <table class="tbl">
+              <tr><th>动作</th><th>操作人</th><th>状态变化</th><th>版本</th><th>原因</th><th>时间</th></tr>
+              <tr><td>驳回</td><td>周管理</td><td>待审核 → 已驳回</td><td>v2</td><td>第二章缺少实际违约条款对比案例视频，请补充完整后重新提交审核。</td><td>2026-12-18 11:05</td></tr>
+              <tr><td>提交审核</td><td>李老师</td><td>草稿 → 待审核</td><td>v2</td><td>—</td><td>2026-12-16 15:30</td></tr>
+            </table>
+          </section>
+        </div>
+
+        <aside class="stack">
+          <section class="card">
+            <div class="card-h">
+              <h2>提交前发布条件检查</h2>
+              <span class="tag g">✓ 全部满足</span>
+            </div>
+            <div class="card-b">
+              <ul class="chk">
+                <li><span style="color:#1a9e55;font-weight:600;">✓</span><span>课程基本信息完整（标题、简介、分类、讲师）</span></li>
+                <li><span style="color:#1a9e55;font-weight:600;">✓</span><span>至少包含 1 个启用章节（当前 2 章）</span></li>
+                <li><span style="color:#1a9e55;font-weight:600;">✓</span><span>每个启用章节至少含 1 个启用且 READY 视频</span></li>
+                <li><span style="color:#1a9e55;font-weight:600;">✓</span><span>无启用中的 UPLOADING / PROCESSING / FAILED 视频</span></li>
+                <li><span style="color:#1a9e55;font-weight:600;">✓</span><span>封面状态为 READY 或 PLACEHOLDER</span></li>
+              </ul>
+              <div style="margin-top:16px;display:grid;gap:10px;">
+                <button class="btn p" style="width:100%;height:36px;">重新提交审核</button>
+                <button class="btn" style="width:100%;">进入全屏预览模式</button>
+              </div>
+              <p class="hint" style="margin-top:10px;">提交时携带当前课程 <code>version = 2</code> 与 <code>Idempotency-Key</code>；进入「待审核」后课程内容将锁定只读，直至审核通过或驳回。</p>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

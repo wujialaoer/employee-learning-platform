@@ -462,30 +462,23 @@ describe('lecturer course pages', () => {
       title: '新课程',
       categoryId: CATEGORY.id,
       summary: '新课程简介',
-      sensitivity: 'NORMAL',
     })
   })
 
-  it('shows quiz settings for managers even when published course content is read-only', async () => {
+  it('shows strictly three tabs (basic, chapters/videos, preview/audit) with zero quiz tab', async () => {
     const managed = {
       ...DETAIL,
-      status: 'PUBLISHED' as const,
-      capabilities: { ...DETAIL.capabilities, canEdit: false, canManageQuiz: true },
+      status: 'DRAFT' as const,
+      capabilities: { ...DETAIL.capabilities, canEdit: true, canSubmit: true },
     }
     mock.onGet(CATEGORIES_URL).reply(200, envelope([CATEGORY]))
     mock.onGet(`${COURSES_URL}/${COURSE_ID}`).reply(200, envelope(managed))
-    mock.onGet(`${COURSES_URL}/${COURSE_ID}/quiz`).reply(200, envelope({
-      id: 'quiz-1', courseId: COURSE_ID, enabled: false, title: '课程测验', description: null,
-      version: 0, questionCount: 0, totalScore: 0, questions: [],
-    }))
     const root = await openPage(CourseEditView, `/lecturer/courses/${COURSE_ID}/edit`)
     await waitStatus('课程资料已加载')
-    expect(root.textContent).toContain('测验设置')
-    const tab = [...root.querySelectorAll<HTMLElement>('[role="tab"]')].find((node) => node.textContent?.includes('测验设置'))
-    expect(tab).toBeDefined()
-    tab?.click()
-    await until(() => root.textContent?.includes('测验配置独立于课程审核') === true, () => root.textContent ?? '')
-    expect(mock.history.get.some((entry) => entry.url === `${COURSES_URL}/${COURSE_ID}/quiz`)).toBe(true)
+    const tabs = [...root.querySelectorAll<HTMLElement>('[role="tab"]')].map((n) => n.textContent?.trim())
+    expect(tabs).toEqual(['基本信息', '章节与视频', '预览与审核'])
+    expect(root.textContent).not.toContain('测验设置')
+    expect(root.textContent).not.toContain('敏感性')
   })
 
   it('keeps the edit draft on version conflict and submits the reloaded version', async () => {

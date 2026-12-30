@@ -25,6 +25,7 @@ export async function getMyLearning(query: MyLearningQuery = {}): Promise<MyLear
   if (query.tab) params.set('tab', query.tab)
   if (query.keyword?.trim()) params.set('keyword', query.keyword.trim())
   if (query.categoryId) params.set('categoryId', query.categoryId)
+  if (query.sort) params.set('sort', query.sort)
   if (query.page) params.set('page', String(query.page))
   if (query.pageSize) params.set('pageSize', String(query.pageSize))
   const response = await apiClient.get<ApiEnvelope<MyLearningListData>>('/me/learning/courses', { params })

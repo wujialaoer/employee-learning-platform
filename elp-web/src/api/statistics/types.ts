@@ -1,3 +1,5 @@
+import type { CategoryRef, CourseStatus } from '@/api/management/types'
+
 export interface LecturerRef {
   id: string
   displayName: string
@@ -19,11 +21,14 @@ export interface LearningStatusDistribution {
   completedCount: number
 }
 
-export interface CourseRanking {
+export interface CourseStatisticsItem {
   courseId: string
   courseTitle: string
+  category: CategoryRef
+  status: CourseStatus
   lecturer: LecturerRef
   learnerCount: number
+  learningSessionCount: number
   inProgressLearnerCount: number
   completedLearnerCount: number
   completedVideoCount: number
@@ -31,35 +36,18 @@ export interface CourseRanking {
   averageRating: number | null
 }
 
-export interface CompletedCourseComparison {
-  courseId: string
-  courseTitle: string
-  completedLearnerCount: number
-  previousCompletedLearnerCount: number
-}
-
 export interface StatisticsOverviewData {
   scope: 'OWN_COURSES' | 'ALL_COURSES'
-  dateRange: { from: string; to: string }
+  dateRange: { from: string | null; to: string }
   metrics: StatisticsMetrics
   learningStatusDistribution: LearningStatusDistribution
-  courseRankings: CourseRanking[]
-  completedCourseComparison: CompletedCourseComparison[]
   commentSummary: { visibleCount: number; hiddenCount: number }
 }
 
-export interface StatisticsTrendItem {
-  date: string
-  learnerCount: number
-  learningSessionCount: number
-  completedVideoCount: number
-}
-
-export interface StatisticsTrendData {
-  items: StatisticsTrendItem[]
-}
+export type StatisticsRange = '30d' | '90d' | 'all'
 
 export interface StatisticsQuery {
+  range?: StatisticsRange
   dateFrom?: string
   dateTo?: string
   courseId?: string

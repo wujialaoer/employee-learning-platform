@@ -72,7 +72,6 @@ async function submit(): Promise<void> {
     title,
     categoryId: props.modelValue.categoryId,
     summary,
-    sensitivity: props.modelValue.sensitivity,
   }
   if (props.mode === 'create') {
     const payload: CreateCoursePayload = { ...base }
@@ -138,17 +137,6 @@ async function submit(): Promise<void> {
         :disabled="submitting"
         @input="updateField('summary', $event)"
       />
-    </el-form-item>
-
-    <el-form-item label="课程敏感性">
-      <el-radio-group
-        :model-value="modelValue.sensitivity"
-        :disabled="submitting"
-        @change="updateField('sensitivity', $event)"
-      >
-        <el-radio value="NORMAL">普通</el-radio>
-        <el-radio value="SENSITIVE">敏感</el-radio>
-      </el-radio-group>
     </el-form-item>
 
     <el-form-item v-if="allowLecturerAssignment" label="讲师账号 ID" :error="errors.lecturerId">

@@ -56,7 +56,6 @@ ROLE_SEEDS = {
 
 # 清理顺序无关（先关外键检查），覆盖全部 canonical 业务表，视图不受 TRUNCATE 影响。
 CLEANUP_TABLES = (
-    "ai_question_logs",
     "course_audit_records",
     "course_categories",
     "course_chapters",
@@ -66,21 +65,16 @@ CLEANUP_TABLES = (
     "course_ratings",
     "courses",
     "idempotency_keys",
-    "learning_assist_contents",
     "learning_sessions",
     "media_jobs",
     "operation_logs",
     "progress_events",
-    "quiz_answers",
-    "quiz_attempts",
-    "quiz_options",
-    "quiz_questions",
-    "quizzes",
     "roles",
     "sessions",
     "user_roles",
     "users",
     "video_progress",
+    "videos",
 )
 
 

@@ -5,8 +5,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
-from app.core import security
-from app.core.responses import success_response
+from app.api.v1._http import request_id_of as _request_id
+from app.api.v1._http import success_json as _success_json
 from app.schemas.common import Envelope
 from app.schemas.learning_dashboard import (
     LearningDashboardData,
@@ -20,18 +20,6 @@ from app.services.session import CurrentSession, DatabaseDependency, get_current
 router = APIRouter(tags=["learning"])
 CurrentSessionDependency = Annotated[CurrentSession, Depends(get_current_session)]
 MyLearningQueryDependency = Annotated[MyLearningQuery, Query()]
-_NO_STORE = {"Cache-Control": "no-store"}
-
-
-def _request_id(request: Request) -> str:
-    return str(getattr(request.state, "request_id", "") or security.random_token())
-
-
-def _success_json[T](data: T, request_id: str) -> JSONResponse:
-    return JSONResponse(
-        content=success_response(data, request_id).model_dump(mode="json"),
-        headers=_NO_STORE,
-    )
 
 
 @router.get("/me/learning/dashboard", response_model=Envelope[LearningDashboardData])

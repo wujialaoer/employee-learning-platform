@@ -1,26 +1,25 @@
-# 企业员工学习平台 —— 统一构建文件
+# ==============================================================================
+# 企业员工学习平台 —— 统一多阶段构建文件（任务书 1222 核心闭环）
 #
-# 单一 Dockerfile 多 target，替代原 preparation/deploy/{web,api,worker}/Dockerfile：
-#   web           Nginx 静态托管 + 反向代理（构建阶段用 Node.js）
-#   api           FastAPI 服务与 alembic 迁移入口
-#   worker        异步媒体 Worker（含 FFmpeg）
-#   database      MariaDB 官方镜像 + 仓库内 my.cnf（避免运行时 bind mount 配置文件）
-#   storage-init  Silo/mc 对象存储初始化脚本
+# 包含 5 个构建目标（与根目录 podman-compose.yml 一一对应）：
+#   web           Vue 3 构建产物 + Nginx 静态托管与 API 反向代理
+#   api           FastAPI 核心服务与 Alembic 数据库迁移入口
+#   worker        异步媒体 Worker（FFmpeg 提取视频元数据与首帧封面）
+#   database      MariaDB 13.0.2 + 仓库内 UTC/utf8mb4 参数配置
+#   storage-init  Silo/mc 对象存储私有 Bucket 与最小权限策略初始化
 #
-# 用法：podman-compose up -d --build（compose 已按服务声明 target）。
-# 基础镜像全部走 Docker Hub：本机 Podman Machine 无法访问 ghcr.io，且 MinIO 官方镜像已停更。
-# 所有配置与脚本在构建期 COPY 进镜像，因此容器运行时不再挂载仓库内文件——
-# macOS 的 libkrun Machine 只共享显式声明的宿主目录，bind 仓库路径会直接报 statfs 失败。
+# 说明：所有运行配置文件均在构建期 COPY 进镜像，容器运行时不挂载仓库源码路径，
+# 确保在 macOS / Linux / Windows 任意新设备上均可直接 `podman-compose up -d --build`。
+# ==============================================================================
 
 ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim-bookworm
 ARG NODE_IMAGE=docker.io/library/node:26-alpine
 ARG NGINX_IMAGE=docker.io/library/nginx:stable-alpine-slim
-ARG UV_IMAGE=docker.io/astral/uv:0.13.10
+ARG UV_IMAGE=docker.io/astral/uv:latest
 ARG MARIADB_IMAGE=docker.io/library/mariadb:13.0.2
-# 与 podman-compose.yml 的 SILO_IMAGE / SILO_MC_IMAGE 同步固定；升级对象存储时一起改。
 ARG MC_IMAGE=docker.io/pgsty/mc:latest
 
-## ---------- 前端构建：类型检查 + Vite 产物 ----------
+## ---------- 1. 前端构建阶段：TypeScript 类型检查 + Vite 生产分包构建 ----------
 FROM ${NODE_IMAGE} AS web-build
 
 WORKDIR /app
@@ -30,10 +29,10 @@ COPY elp-web/ ./
 RUN npm run type-check
 RUN npm run build
 
-## ---------- uv 二进制来源（仅用于 COPY --from）----------
+## ---------- 2. uv 二进制来源（供 Python 阶段 COPY --from） ----------
 FROM ${UV_IMAGE} AS uv-bin
 
-## ---------- Python 运行时基线：api 与 worker 共享同一依赖层 ----------
+## ---------- 3. Python 公共运行时基线（api 与 worker 共享依赖层） ----------
 FROM ${PYTHON_IMAGE} AS py-base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -51,70 +50,54 @@ COPY --from=uv-bin /uv /uvx /bin/
 
 WORKDIR /app
 COPY elp-api/pyproject.toml elp-api/uv.lock ./
-# 容器直接从 /app 导入源码，不安装项目包，避免构建时额外拉取 hatchling。
+# 锁文件精确安装生产依赖，不安装项目包自身，避免构建期额外拉取构建后端。
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY elp-api/ /app/
-COPY preparation/deploy/common/ /app/deploy/common/
-
-RUN groupadd --system app \
+COPY deploy/common/wait_for_dependencies.py /app/deploy/common/wait_for_dependencies.py
+COPY deploy/common/entrypoint.sh /usr/local/bin/elp-entrypoint
+RUN chmod 0755 /usr/local/bin/elp-entrypoint \
+    && groupadd --system app \
     && useradd --system --gid app --home-dir /app app
-
-## ---------- API ----------
-FROM py-base AS api
-
-COPY preparation/deploy/api/entrypoint.sh /usr/local/bin/api-entrypoint
-COPY preparation/deploy/api/migrate.sh /usr/local/bin/migrate
-COPY preparation/database /app/preparation/database
-
-ENV PATH="/app/.venv/bin:$PATH" \
-    ELP_SQL_BASELINE_DIR=/app/preparation/database
-
-RUN chmod 0755 /usr/local/bin/api-entrypoint /usr/local/bin/migrate
-
-USER app
-EXPOSE 8000
-CMD ["/usr/local/bin/api-entrypoint"]
-
-## ---------- Worker：在 api 基线上加 FFmpeg ----------
-FROM py-base AS worker
-
-# MLX/ModelScope 属于宿主原生可选路径，镜像默认不装，避免拖入 PyTorch/CUDA。
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY preparation/deploy/worker/entrypoint.sh /usr/local/bin/worker-entrypoint
 
 ENV PATH="/app/.venv/bin:$PATH"
 
-RUN chmod 0755 /usr/local/bin/worker-entrypoint \
+## ---------- 4. API 与 Alembic 迁移镜像 ----------
+FROM py-base AS api
+
+COPY database /app/database
+ENV ELP_SQL_BASELINE_DIR=/app/database
+
+USER app
+EXPOSE 8000
+ENTRYPOINT ["/usr/local/bin/elp-entrypoint"]
+CMD ["api"]
+
+## ---------- 5. 异步媒体 Worker 镜像（仅执行 VIDEO_METADATA 与 COVER_EXTRACT） ----------
+FROM py-base AS worker
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
     && install -d -o app -g app /tmp/elp-worker
 
 USER app
-CMD ["/usr/local/bin/worker-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/elp-entrypoint"]
+CMD ["worker"]
 
-## ---------- Web：静态产物 + Nginx 配置内置 ----------
+## ---------- 6. Web 前端镜像（Nginx 静态托管 + API 反向代理） ----------
 FROM ${NGINX_IMAGE} AS web
 
-# 演示环境用 nginx.conf；生产把 NGINX_CONF 设为 nginx-tls.conf 并同时提供证书目录。
-ARG NGINX_CONF=nginx.conf
-
 COPY --from=web-build /app/dist /usr/share/nginx/html
-COPY preparation/deploy/nginx/${NGINX_CONF} /etc/nginx/nginx.conf
-COPY preparation/deploy/web/tls-guard.sh /docker-entrypoint.d/00-tls-guard.sh
+COPY deploy/nginx/nginx.conf /etc/nginx/nginx.conf
 
-# busybox wget 用于 compose 健康探针；配置占位符守卫只在 TLS 配置上生效。
-RUN chmod 0755 /docker-entrypoint.d/00-tls-guard.sh
-
-## ---------- 数据库：官方镜像 + 仓库内参数文件 ----------
+## ---------- 7. MariaDB 数据库镜像（内置 my.cnf） ----------
 FROM ${MARIADB_IMAGE} AS database
 
-COPY preparation/deploy/mariadb/my.cnf /etc/mysql/mariadb.conf.d/elp.cnf
+COPY deploy/mariadb/my.cnf /etc/mysql/mariadb.conf.d/elp.cnf
 
-## ---------- 对象存储初始化：Silo 客户端 + 幂等脚本 ----------
+## ---------- 8. 对象存储初始化镜像（Silo mc + 幂等初始化脚本） ----------
 FROM ${MC_IMAGE} AS storage-init
 
-COPY preparation/deploy/minio/init.sh /init/minio-init.sh
-
+COPY deploy/minio/init.sh /init/minio-init.sh
 ENTRYPOINT ["/bin/sh", "/init/minio-init.sh"]

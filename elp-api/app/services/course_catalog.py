@@ -1,4 +1,4 @@
-"""学员课程中心查询：已发布过滤、个人学习状态和无百分比响应。"""
+"""学员课程中心查询：已发布过滤、个人学习状态和无百分比响应（1222 核心闭环）。"""
 
 from __future__ import annotations
 
@@ -18,8 +18,6 @@ from app.schemas.course_catalog import (
     CourseListQuery,
     LearnerCapabilities,
     LearningAction,
-    LearningAssistData,
-    LearningAssistStatus,
     LearningStatus,
     LearningSummary,
 )
@@ -27,19 +25,11 @@ from app.services.cover_tokens import signed_cover_url
 from app.services.permissions import permissions_for_roles
 from app.services.session import AuthError, CurrentSession
 
-_ALLOWED_ASSIST: tuple[LearningAssistStatus, ...] = (
-    "PENDING",
-    "PROCESSING",
-    "READY",
-    "EMPTY",
-    "FAILED",
-)
-
 _CATALOG_SELECT = """
 SELECT vc.course_id, vc.title, vc.summary, vc.lecturer_id, vc.lecturer_name,
        vc.category_id, vc.category_name, vc.cover_status, vc.cover_object_key,
        vc.published_at, vc.valid_video_count, vc.total_duration_sec,
-       vc.learner_count, vc.rating_count, vc.average_rating, c.sensitivity,
+       vc.learner_count, vc.rating_count, vc.average_rating,
        c.version AS course_version, c.source_video_id,
        (SELECT clr.status FROM course_learning_records clr
          WHERE clr.user_id = :user_id AND clr.course_id = vc.course_id) AS learning_status,
@@ -57,10 +47,7 @@ SELECT vc.course_id, vc.title, vc.summary, vc.lecturer_id, vc.lecturer_name,
            AND vp.course_id = vc.course_id AND vp.video_id = v.id
          WHERE ch.course_id = vc.course_id AND ch.enabled = 1 AND v.enabled = 1
            AND v.status = 'READY' AND (vp.id IS NULL OR vp.status <> 'COMPLETED')
-         ORDER BY ch.sort_order, v.sort_order, v.id LIMIT 1) AS next_video_id,
-       (SELECT lac.status FROM learning_assist_contents lac
-         WHERE lac.course_id = vc.course_id) AS assist_status,
-       (SELECT q.enabled FROM quizzes q WHERE q.course_id = vc.course_id) AS quiz_enabled
+         ORDER BY ch.sort_order, v.sort_order, v.id LIMIT 1) AS next_video_id
   FROM v_course_catalog vc
   JOIN courses c ON c.id = vc.course_id
  WHERE c.status = 'PUBLISHED'
@@ -84,13 +71,6 @@ def require_learn_permission(current: CurrentSession) -> None:
         raise AuthError(403, "FORBIDDEN", "Course learning permission is required")
 
 
-def assist_data(sensitivity: str, stored: object) -> LearningAssistData:
-    if sensitivity == "SENSITIVE":
-        return LearningAssistData(status="DISABLED")
-    status = str(stored) if stored is not None else "PENDING"
-    return LearningAssistData(status=status if status in _ALLOWED_ASSIST else "PENDING")
-
-
 def cover_data(
     status: str,
     *,
@@ -100,7 +80,7 @@ def cover_data(
     course_version: int,
 ) -> CourseCoverData:
     return CourseCoverData(
-        status=status,
+        status=cast("Any", status),
         url=signed_cover_url(
             status=status,
             course_id=course_id,
@@ -156,16 +136,10 @@ def _filters(query: CourseListQuery) -> tuple[list[str], dict[str, object]]:
     return clauses, params
 
 
-def _catalog_item(
-    row: Any,
-    can_interact: bool,
-    can_take_quiz: bool,
-) -> CourseCatalogItem:
-    quiz_enabled = bool(row["quiz_enabled"])
+def _catalog_item(row: Any, can_interact: bool) -> CourseCatalogItem:
     return CourseCatalogItem(
         id=str(row["course_id"]),
         title=str(row["title"]),
-        sensitivity=str(row["sensitivity"]),
         summary=str(row["summary"]),
         category=CategorySummary(id=str(row["category_id"]), name=str(row["category_name"])),
         lecturer={"id": str(row["lecturer_id"]), "displayName": str(row["lecturer_name"])},
@@ -183,15 +157,13 @@ def _catalog_item(
         learnerCount=int(row["learner_count"] or 0),
         averageRating=None if row["average_rating"] is None else float(row["average_rating"]),
         ratingCount=int(row["rating_count"] or 0),
-        quizEnabled=quiz_enabled,
         learning=learning_summary(row),
-        learningAssist=assist_data(str(row["sensitivity"]), row["assist_status"]),
         capabilities=LearnerCapabilities(
             canLearn=True,
             canViewDetail=True,
             canRate=can_interact,
             canComment=can_interact,
-            canTakeQuiz=quiz_enabled and can_take_quiz,
+            canReplyComments=can_interact,
         ),
     )
 
@@ -220,15 +192,9 @@ def list_course_catalog(
     params["offset"] = (query.page - 1) * query.pageSize
     rows = db.execute(text(statement), params).mappings().all()
     permissions = permissions_for_roles(role.code for role in current.user.roles)
+    can_interact = "review:create" in permissions
     return CourseListData(
-        items=[
-            _catalog_item(
-                row,
-                can_interact="review:create" in permissions,
-                can_take_quiz="quiz:take" in permissions,
-            )
-            for row in rows
-        ],
+        items=[_catalog_item(row, can_interact=can_interact) for row in rows],
         total=total,
         page=query.page,
         pageSize=query.pageSize,

@@ -46,8 +46,8 @@ function fromQuery(fullPath: string): Record<string, string> {
  * 2. `/login` 已登录或可恢复会话时按服务端 `homePath` 分流（强制改密期间进改密页）；
  * 3. 公开状态页（`/403`、`/404`、`/network-error`）直接放行；
  * 4. 受保护路由先恢复服务端会话，未登录进入 `/login?redirect={安全站内路径}`；
- * 5. `mustChangePassword=true` 时除 `/change-password`、`/profile` 与状态页外统一跳改密页；
- * 6. 未匹配路由进入 `/404`；已注册 P1 路由仍执行权限与强制改密检查；
+ * 5. `mustChangePassword=true` 时除 `/change-password` 与公开状态页外统一跳改密页；
+ * 6. 未匹配路由进入 `/404`；
  * 7. 已登录但权限代码并集不满足路由元数据时进入 `/403`。
  *
  * 守卫只做展示层分流，不替代后端“角色 + 资源归属 + 状态”校验；

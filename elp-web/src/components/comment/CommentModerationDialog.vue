@@ -39,10 +39,10 @@ function submit(): void {
   <el-form class="moderation-dialog" label-position="top" @submit.prevent="submit">
     <p class="ui-note info">
       {{ action === 'HIDE'
-        ? '隐藏后不进入公开列表与公开回复展示，不物理删除，处置记录只追加。'
-        : '恢复后重新进入公开列表与公开回复展示，处置记录只追加。' }}
+        ? '隐藏后该评价及其下多层回复仅管理端可见，不进入公开列表，且该用户在本课程的评分不计入平均评分；不物理删除，处置记录只追加。'
+        : '恢复后该评价及其下回复重新进入公开列表，且该用户评分重新计入平均评分，处置记录只追加。' }}
     </p>
-    <p class="moderation-version">处置版本：{{ version }}</p>
+    <p class="moderation-version">处置版本：v{{ version }}</p>
     <el-form-item label="处置原因（必填）">
       <el-input
         id="moderation-reason"
@@ -56,7 +56,7 @@ function submit(): void {
       />
     </el-form-item>
     <el-checkbox v-model="confirmed" class="confirm" :disabled="submitting">
-      确认{{ label }}，并理解该操作会立即影响公开评论列表，不影响课程评分。
+      确认{{ label }}，并理解该操作会立即更新公开评论列表与课程评分统计。
     </el-checkbox>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="actions">

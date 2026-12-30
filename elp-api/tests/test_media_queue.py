@@ -18,8 +18,6 @@ from app.services.media_queue import (
     claim_job,
     complete_job,
     fail_job,
-    is_sensitive_job,
-    lock_ai_job,
     recover_expired_leases,
 )
 from tests.test_courses_support import (
@@ -56,12 +54,11 @@ def settings() -> Settings:
     return Settings(app_env="test", media_job_lease_seconds=60)
 
 
-def seed_course_with_video(db: Session, *, sensitivity: str = "NORMAL") -> dict[str, str]:
+def seed_course_with_video(db: Session) -> dict[str, str]:
     seeded = seed_course(
         db,
         lecturer_id=user_id_of(db, LECTURER_A),
         category_id=seed_category(db),
-        sensitivity=sensitivity,
         with_curriculum=True,
     )
     return {"courseId": seeded["courseId"], "videoId": seeded["videoId"]}
@@ -175,12 +172,6 @@ def test_terminal_status_cannot_be_resurrected(db: Session, settings: Settings) 
         db.commit()
 
 
-def test_sensitive_course_blocks_ai_job_before_execution(db: Session) -> None:
-    sensitive = seed_course_with_video(db, sensitivity="SENSITIVE")
-    job = MediaJob(type="ASR", course_id=None, video_id=sensitive["videoId"])
-    assert is_sensitive_job(db, job) is True
-
-
 def test_cancelled_job_ignores_late_complete_and_fail(db: Session, settings: Settings) -> None:
     seeded = seed_course_with_video(db)
     job_id = seed_media_job(
@@ -232,32 +223,12 @@ def test_stale_attempt_cannot_complete_fail_or_lock_reclaimed_job(
 
     assert complete_job(db, job_id) is False
     assert fail_job(db, job_id, "late", permanent=True) is False
-    assert lock_ai_job(db, first) == (False, False)
     db.rollback()
     row = db.execute(
         text("SELECT status, attempt_count, last_error FROM media_jobs WHERE id = :job_id"),
         {"job_id": job_id},
     ).one()
     assert tuple(row) == ("RUNNING", 2, "WORKER_LEASE_EXPIRED")
-
-
-def test_assist_claim_waits_for_active_asr(db: Session, settings: Settings) -> None:
-    seeded = seed_course_with_video(db)
-    asr_id = seed_media_job(
-        db,
-        course_id=seeded["courseId"],
-        job_type="ASR",
-        video_id=seeded["videoId"],
-    )
-    assist_id = seed_media_job(db, course_id=seeded["courseId"], job_type="LEARNING_ASSIST")
-
-    claimed = claim_job(db, settings)
-    assert claimed is not None and claimed.id == asr_id
-    assert claim_job(db, settings) is None
-    cancel_job(db, asr_id)
-
-    claimed = claim_job(db, settings)
-    assert claimed is not None and claimed.id == assist_id
 
 
 def test_run_job_isolates_processor_crash(

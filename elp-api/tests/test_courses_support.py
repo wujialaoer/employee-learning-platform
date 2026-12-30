@@ -75,11 +75,6 @@ USER_ROLES: dict[str, tuple[str, ...]] = {
 # 因此只在 fixture 内配合 FOREIGN_KEY_CHECKS 使用；业务代码的分类启用校验仍走参数化 SQL，
 # 任何测试都不依赖该开关，也不得用它绕过课程约束。
 CLEANUP_TABLES = (
-    "quiz_answers",
-    "quiz_options",
-    "quiz_questions",
-    "quiz_attempts",
-    "quizzes",
     "course_comment_moderation_records",
     "course_comments",
     "course_ratings",
@@ -87,8 +82,6 @@ CLEANUP_TABLES = (
     "video_progress",
     "learning_sessions",
     "course_learning_records",
-    "learning_assist_contents",
-    "ai_question_logs",
     "media_jobs",
     "idempotency_keys",
     "operation_logs",
@@ -334,7 +327,6 @@ def seed_course(
     title: str = "示例课程",
     summary: str = "课程简介",
     status: str = "DRAFT",
-    sensitivity: str = "NORMAL",
     submitted_at: datetime | None = None,
     video_status: str = "READY",
     with_curriculum: bool | None = None,
@@ -349,11 +341,11 @@ def seed_course(
     db.execute(
         text(
             "INSERT INTO courses (id, lecturer_id, category_id, title, summary, status,"
-            " sensitivity, approved_version, version, cover_status, cover_object_key,"
+            " approved_version, version, cover_status, cover_object_key,"
             " source_video_id, submitted_at, reviewed_at, rejection_reason, published_at,"
             " created_at, updated_at)"
             " VALUES (:id, :lecturer_id, :category_id, :title, :summary, 'DRAFT',"
-            " :sensitivity, NULL, 0, 'PENDING', NULL, NULL, NULL, NULL, NULL, NULL,"
+            " NULL, 0, 'PENDING', NULL, NULL, NULL, NULL, NULL, NULL,"
             " :created_at, :updated_at)"
         ),
         {
@@ -362,7 +354,6 @@ def seed_course(
             "category_id": category_id,
             "title": title,
             "summary": summary,
-            "sensitivity": sensitivity,
             "created_at": now - timedelta(minutes=10),
             "updated_at": now - timedelta(minutes=10),
         },
@@ -380,7 +371,6 @@ def seed_course(
         "chapterId": curriculum["chapterId"],
         "videoId": curriculum["videoId"],
         "status": status,
-        "sensitivity": sensitivity,
         "version": course_version(db, course_id),
     }
 
@@ -659,50 +649,6 @@ def seed_comment_reply(db: Session, *, comment_id: str, lecturer_id: str) -> str
     return reply_id
 
 
-def seed_learning_assist(
-    db: Session,
-    *,
-    course_id: str,
-    status: str = "READY",
-    source_version: int = 1,
-) -> None:
-    ready_like = status in {"READY", "EMPTY"}
-    db.execute(
-        text(
-            "INSERT INTO learning_assist_contents (course_id, status, summary,"
-            " predefined_qa_json, source_version, generated_at, failure_reason, version,"
-            " created_at, updated_at)"
-            " VALUES (:course_id, :status, :summary, NULL, :source_version, :generated_at,"
-            " :failure_reason, 0, :now, :now)"
-        ),
-        {
-            "course_id": course_id,
-            "status": status,
-            "summary": "课程摘要" if status == "READY" else None,
-            "source_version": source_version,
-            "generated_at": naive_now() if ready_like else None,
-            "failure_reason": "生成失败" if status == "FAILED" else None,
-            "now": naive_now(),
-        },
-    )
-    db.commit()
-
-
-def seed_ai_question_log(db: Session, *, course_id: str, user_id: str) -> str:
-    log_id = str(uuid4())
-    db.execute(
-        text(
-            "INSERT INTO ai_question_logs (id, user_id, course_id, question, answer,"
-            " citations_json, degraded, status, created_at)"
-            " VALUES (:id, :user_id, :course_id, '示例问题', '示例回答', NULL, 0, 'SUCCESS',"
-            " :now)"
-        ),
-        {"id": log_id, "user_id": user_id, "course_id": course_id, "now": naive_now()},
-    )
-    db.commit()
-    return log_id
-
-
 def seed_media_job(
     db: Session,
     *,
@@ -714,7 +660,7 @@ def seed_media_job(
 ) -> str:
     """按 ``media_jobs`` 作用域约束插入任务；``FAILED`` 等终态由数据库禁止复活。"""
     job_id = str(uuid4())
-    if job_type in {"VIDEO_METADATA", "ASR"}:
+    if job_type == "VIDEO_METADATA":
         assert video_id is not None, f"{job_type} 任务必须绑定视频"
         job_course_id: str | None = None
         resource_id = video_id
@@ -723,8 +669,7 @@ def seed_media_job(
         job_course_id = course_id
         resource_id = course_id
     else:
-        job_course_id = course_id
-        resource_id = course_id
+        raise ValueError(f"unsupported job_type: {job_type}")
     now = naive_now()
     started = status in {"RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"}
     terminal = status in {"SUCCEEDED", "CANCELLED", "FAILED"}
@@ -800,14 +745,11 @@ def create_course(
     category_id: str,
     title: str = "示例课程",
     summary: str = "课程简介",
-    sensitivity: str | None = None,
     lecturer_id: str | None = None,
     idempotency_key: str | None = "course-create-key",
     extra_headers: Mapping[str, str] | None = None,
 ) -> Response:
     body: dict[str, Any] = {"title": title, "categoryId": category_id, "summary": summary}
-    if sensitivity is not None:
-        body["sensitivity"] = sensitivity
     if lecturer_id is not None:
         body["lecturerId"] = lecturer_id
     headers = actor.headers(extra_headers)

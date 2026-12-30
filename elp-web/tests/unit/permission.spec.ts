@@ -344,8 +344,8 @@ describe('safeRedirect reuses the auth whitelist for guard locations', () => {
     expect(location).toEqual({ path: '/change-password', query: { redirect: '/admin/dashboard' } })
   })
 
-  it('keeps the forced-change allowlist limited to the change-password and profile pages', () => {
-    expect(FORCED_CHANGE_ALLOW_PATHS).toEqual(['/change-password', '/profile'])
+  it('keeps the forced-change allowlist limited to the change-password page', () => {
+    expect(FORCED_CHANGE_ALLOW_PATHS).toEqual(['/change-password'])
   })
 })
 

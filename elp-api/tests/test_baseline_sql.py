@@ -86,5 +86,5 @@ def test_trigger_replacement_selection_rejects_missing_canonical_names() -> None
 
 
 def test_default_baseline_path_points_to_repository() -> None:
-    expected = Path(__file__).resolve().parents[2] / "preparation" / "database"
+    expected = Path(__file__).resolve().parents[2] / "database"
     assert resolve_baseline_dir() == expected

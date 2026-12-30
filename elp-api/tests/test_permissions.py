@@ -17,12 +17,11 @@ from app.models.user import User
 from app.services.auth import build_user_data
 from app.services.permissions import home_path_for_permissions, permissions_for_roles
 
-# API §3.1 权限代码清单；顺序即接口输出顺序。
+# API §3.1 权限代码清单（1222 收缩版：12 项核心权限）；顺序即接口输出顺序。
 PERMISSION_UNIVERSE: tuple[str, ...] = (
     "profile:self",
     "course:learn",
     "review:create",
-    "quiz:take",
     "course:create",
     "course:manage:own",
     "course:manage:all",
@@ -32,8 +31,6 @@ PERMISSION_UNIVERSE: tuple[str, ...] = (
     "review:moderate",
     "stats:own-courses",
     "stats:all",
-    "quiz:manage:own",
-    "user:manage",
 )
 
 # API §3.1 表格逐列核对结果：管理员 / 讲师 / 员工。
@@ -47,29 +44,24 @@ EXPECTED_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "review:moderate",
         "stats:own-courses",
         "stats:all",
-        "quiz:manage:own",
-        "user:manage",
     ),
     "lecturer": (
         "profile:self",
         "course:learn",
         "review:create",
-        "quiz:take",
         "course:create",
         "course:manage:own",
         "course:reply:own",
         "stats:own-courses",
-        "quiz:manage:own",
     ),
     "employee": (
         "profile:self",
         "course:learn",
         "review:create",
-        "quiz:take",
     ),
 }
 
-# 初始化演示账号的角色分配（preparation/database/init/02_default_accounts.example.sql）。
+# 初始化演示账号的角色分配（database/init/02_default_accounts.example.sql）。
 DEMO_ACCOUNT_ROLES: dict[str, tuple[str, ...]] = {
     "admin": ("admin",),
     "lecturer": ("lecturer",),
@@ -78,7 +70,7 @@ DEMO_ACCOUNT_ROLES: dict[str, tuple[str, ...]] = {
     "multi_role": ("lecturer", "employee"),
 }
 
-LEARNER_PERMISSIONS = ("course:learn", "review:create", "quiz:take")
+LEARNER_PERMISSIONS = ("course:learn", "review:create")
 
 ROLE_NAMES = {"admin": "管理员", "lecturer": "讲师", "employee": "员工", "guest": "访客"}
 

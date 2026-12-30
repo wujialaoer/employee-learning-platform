@@ -310,7 +310,6 @@ def _require_ready(db: Session, course: Course) -> None:
         title=course.title,
         categoryId=course.category_id,
         summary=course.summary,
-        sensitivity=course.sensitivity,
         coverStatus=course.cover_status,
         chapters=tuple(
             ReadinessChapter(

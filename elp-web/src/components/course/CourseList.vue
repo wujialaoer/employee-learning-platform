@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ManagementCourseItem } from '@/api/management/types'
+import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
 
 const props = withDefaults(
   defineProps<{
@@ -17,21 +18,8 @@ const emit = defineEmits<{
   preview: [courseId: string]
 }>()
 
-const statusLabels: Record<ManagementCourseItem['status'], string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
-
-const statusTypes: Record<ManagementCourseItem['status'], 'info' | 'warning' | 'success' | 'danger'> = {
-  DRAFT: 'info',
-  PENDING_REVIEW: 'warning',
-  PUBLISHED: 'success',
-  REJECTED: 'danger',
-  OFFLINE: 'info',
-}
+const statusLabels = COURSE_STATUS_LABELS
+const statusTypes = COURSE_STATUS_TAG_TYPES
 
 function formatDateTime(value: string | null): string {
   if (!value) return '—'
@@ -63,9 +51,6 @@ function formatDateTime(value: string | null): string {
       <div class="course-body">
         <div class="course-title-row">
           <h3>{{ course.courseTitle }}</h3>
-          <el-tag :type="course.sensitivity === 'SENSITIVE' ? 'warning' : 'info'" size="small">
-            {{ course.sensitivity === 'SENSITIVE' ? '敏感' : '普通' }}
-          </el-tag>
           <el-tag :type="statusTypes[course.status]" size="small">{{ statusLabels[course.status] }}</el-tag>
         </div>
 

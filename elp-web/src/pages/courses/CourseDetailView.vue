@@ -9,7 +9,7 @@ import type { CourseDetailData, LearningAction } from '@/api/courses/types'
 import { describeManagementError } from '@/api/management/courses'
 import CourseComments from '@/components/course/CourseComments.vue'
 import CourseDirectory from '@/components/course/CourseDirectory.vue'
-import QuizEntryLink from '@/components/quiz/QuizEntryLink.vue'
+import CourseRatingPanel from '@/components/course/CourseRatingPanel.vue'
 import { PERMISSIONS } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
 
@@ -49,16 +49,6 @@ const learningStatusLabels: Record<string, string> = {
   NOT_STARTED: '未开始',
   IN_PROGRESS: '学习中',
   COMPLETED: '已完成',
-}
-type TagType = 'primary' | 'success' | 'warning' | 'danger' | 'info'
-
-/* 学习辅助状态 → 标签：可用 / 生成中 / 暂无内容 / 生成失败 / 不可用 */
-function assistTag(status: string): { label: string; type: TagType } {
-  if (status === 'READY') return { label: '可用', type: 'success' }
-  if (status === 'PENDING' || status === 'PROCESSING') return { label: '生成中', type: 'warning' }
-  if (status === 'FAILED') return { label: '生成失败', type: 'danger' }
-  if (status === 'EMPTY') return { label: '暂无内容', type: 'info' }
-  return { label: '不可用', type: 'info' }
 }
 
 function formatDuration(value: number): string {
@@ -208,9 +198,6 @@ onMounted(() => {
             <div class="ov-title">
               <h1 id="course-title">{{ detail.course.title }}</h1>
               <el-tag size="small" type="info">{{ detail.course.category.name }}</el-tag>
-              <el-tag size="small" :type="detail.course.sensitivity === 'SENSITIVE' ? 'danger' : 'info'">
-                {{ detail.course.sensitivity === 'SENSITIVE' ? '敏感课程' : '普通课程' }}
-              </el-tag>
             </div>
             <div class="ov-meta">
               <span>视频数量 {{ detail.course.videoCount }}</span>
@@ -232,12 +219,6 @@ onMounted(() => {
           </div>
         </div>
       </section>
-
-      <QuizEntryLink
-        class="detail-quiz"
-        :course-id="detail.course.id"
-        :show="detail.quiz !== null && detail.viewerCapabilities.canTakeQuiz"
-      />
 
       <div class="ui-cols detail-layout">
         <div class="ui-stack detail-main">
@@ -263,24 +244,12 @@ onMounted(() => {
             </div>
           </section>
 
-          <section class="ui-card assist-card" aria-labelledby="assist-title">
-            <div class="ui-card-h">
-              <h2 id="assist-title">学习辅助状态</h2>
-              <el-tag size="small" type="info">{{ detail.course.sensitivity === 'SENSITIVE' ? '敏感课程' : '普通课程' }}</el-tag>
-            </div>
+          <section class="ui-card rating-card" aria-label="课程评分">
             <div class="ui-card-b">
-              <template v-if="detail.course.sensitivity !== 'SENSITIVE'">
-                <div class="assist-row">
-                  <span>课程摘要与预置问答</span>
-                  <el-tag size="small" :type="assistTag(detail.learningAssist.status).type">
-                    {{ assistTag(detail.learningAssist.status).label }}
-                  </el-tag>
-                </div>
-                <p class="ui-hint">在播放学习页查看课程摘要、预置问答，并使用实时 AI 问答。</p>
-              </template>
-              <p v-else class="ui-note warn">
-                敏感课程已禁用学习辅助和 AI 生成入口：不调用外部 AI、不生成内容、不写 AI 日志。
-              </p>
+              <CourseRatingPanel
+                :course-id="detail.course.id"
+                :can-rate="detail.viewerCapabilities.canRate"
+              />
             </div>
           </section>
         </div>
@@ -336,7 +305,7 @@ onMounted(() => {
   </main>
 </template>
 <style scoped>
-/* 设计稿 06-课程详情：操作行 + 概览卡 + 测验条 + 两栏（目录 / 介绍 / 学习辅助 | 讲师 / 事实）+ 评论区 */
+/* 设计稿 EMP-03 课程详情：操作行 + 概览卡 + 两栏（章节目录 / 课程简介 | 讲师 / 事实）+ 评分与评论区 */
 .course-detail {
   min-width: 0;
 }
@@ -443,10 +412,6 @@ onMounted(() => {
 
 .ov-ft .ui-hint {
   margin: 0;
-}
-
-.detail-quiz {
-  margin-top: 16px;
 }
 
 .directory-card :deep(.directory) {

@@ -214,7 +214,7 @@ def test_rating_rechecks_course_after_concurrent_offline(
     ) == 0
 
 
-def test_comments_are_unlimited_and_hidden_comments_are_owner_visible(
+def test_comments_are_unlimited_and_hidden_comments_are_not_in_public_list(
     actors: Any, db: Session
 ) -> None:
     employee = actors.login(EMPLOYEE)
@@ -241,8 +241,9 @@ def test_comments_are_unlimited_and_hidden_comments_are_owner_visible(
     assert employee_data["total"] == 3
     assert [item["id"] for item in employee_data["items"]] == list(reversed(created_ids))
     assert hidden not in [item["id"] for item in employee_data["items"]]
-    assert other_data["total"] == 4
-    assert hidden in [item["id"] for item in other_data["items"]]
+    # 1222 口径：隐藏评价仅管理端可见，作者本人在公开列表亦不可见。
+    assert other_data["total"] == 3
+    assert hidden not in [item["id"] for item in other_data["items"]]
 
 
 def test_nonpublished_course_and_missing_permission_are_rejected(

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>评价与回复管理 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>教学工作台</a>
+    <a>我的课程</a>
+    <a class="on">评价与回复</a>
+    <a>课程统计</a>
+    <a>课程中心</a>
+    <a>我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar lec">李</div>
+    <div><div class="nm">李老师</div><div class="rl">讲师</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 讲师工作台 / <b>评价与回复管理</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>评价与回复管理</h1>
+      <p>集中查看与回复本人名下课程的学员评价；本人回复自动标注“讲师回复”，支持多层多条纯文本回复。</p>
+    </div>
+    <span style="font-size:13px;color:#64748b;">待回复 4 条 · 共 38 条评价</span>
+  </div>
+
+  <div class="fbar">
+    <select class="sel" style="width:220px;height:32px;">
+      <option>全部本人课程</option>
+      <option>企业合规与风险管理</option>
+      <option>反商业贿赂与职业操守</option>
+      <option>跨部门协作与高效沟通</option>
+    </select>
+    <select class="sel" style="width:130px;height:32px;">
+      <option>全部回复状态</option>
+      <option>待回复</option>
+      <option>已回复</option>
+    </select>
+    <input class="input" style="width:160px;height:32px;" placeholder="评价日期范围">
+    <div class="sp"></div>
+    <button class="btn">重置</button>
+    <button class="btn p">筛选</button>
+  </div>
+
+  <div class="cols" style="grid-template-columns:1fr 380px;">
+    <section class="card">
+      <div class="card-h">
+        <h2>本人课程评价列表</h2>
+        <span style="font-size:12px;color:#64748b;">全员可相互回复 · 纯文本渲染</span>
+      </div>
+
+      <div class="cmt">
+        <div class="hd">
+          <div class="avatar">赵</div>
+          <div style="flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <b style="font-size:13px;">赵敏</b>
+              <span class="tag b">企业合规与风险管理</span>
+              <span class="stars">★★★★★★★★★<span class="off">★</span></span>
+              <span style="font-size:12px;color:#5c6470;">9 分</span>
+              <span class="tag o">待回复</span>
+            </div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">2026-12-21 10:15</div>
+          </div>
+          <button class="btn p sm">回复评价</button>
+        </div>
+        <div class="tx">请问第三章的合规风险报告模板，在涉及供应商联合整改时是由采购部还是业务发起部门牵头填报？</div>
+      </div>
+
+      <div class="cmt">
+        <div class="hd">
+          <div class="avatar">李</div>
+          <div style="flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <b style="font-size:13px;">李婷</b>
+              <span class="tag b">企业合规与风险管理</span>
+              <span class="stars">★★★★★★★★★★</span>
+              <span style="font-size:12px;color:#5c6470;">10 分</span>
+              <span class="tag g">已回复</span>
+            </div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">2026-12-20 14:02</div>
+          </div>
+          <button class="btn sm">继续回复</button>
+        </div>
+        <div class="tx">第二章案例很贴近实际业务，风险评估矩阵的讲解非常清楚，建议补充一个跨部门整改闭环的示例。</div>
+        <div class="rp-list">
+          <div class="rp">
+            <div class="rp-hd"><b>李老师</b><span class="badge lec">讲师回复</span><span>2026-12-20 15:18</span></div>
+            <div class="rp-tx">感谢建议，第三章 3.3 节已补充跨部门整改闭环的完整案例拆解，欢迎继续交流。</div>
+          </div>
+          <div class="rp nested">
+            <div class="rp-hd"><b>王强</b><span>回复 李老师</span><span>2026-12-20 16:05</span></div>
+            <div class="rp-tx">刚看完 3.3 节，职责分工表很实用，我们部门已经照着整理了季度自查清单。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cmt" style="background:#fafbfc;">
+        <div class="hd">
+          <div class="avatar" style="background:#f1f2f4;color:#64748b;">孙</div>
+          <div style="flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <b style="font-size:13px;color:#64748b;">孙浩</b>
+              <span class="tag n">跨部门协作与高效沟通</span>
+              <span class="tag r"><span class="dot"></span>已被管理员隐藏</span>
+            </div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">2026-12-15 18:30</div>
+          </div>
+        </div>
+        <div class="tx" style="color:#64748b;">该评价已被管理员执行隐藏处置：不在公开列表展示（其下回复一并隐藏），亦不计入课程平均评分。</div>
+      </div>
+    </section>
+
+    <aside class="stack">
+      <section class="dialog">
+        <div class="dg-h">
+          <span>示例：回复学员评价</span>
+          <span class="badge lec">将标注“讲师回复”</span>
+        </div>
+        <div class="dg-b">
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">回复对象：赵敏 · 《企业合规与风险管理》</div>
+          <div class="note" style="margin-bottom:12px;font-size:12px;">“请问第三章的合规风险报告模板，在涉及供应商联合整改时是由采购部还是业务发起部门牵头填报？”</div>
+          <textarea class="ta" rows="4" placeholder="输入纯文本回复内容…（支持多层多条回复，不限制条数）">通常由业务发起部门作为第一责任人发起报告并填写业务影响评估，采购部同步补充供应商准入与合同履约整改措施，两部门共同会签闭环。</textarea>
+          <div class="hint">提交期间按钮将自动禁用防止重复提交；失败时保留输入草稿。</div>
+        </div>
+        <div class="dg-f">
+          <button class="btn sm">取消</button>
+          <button class="btn p sm">发布讲师回复</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

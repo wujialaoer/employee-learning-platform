@@ -9,7 +9,6 @@ from app.services.course_access import DB_SIGNAL_ERRORS
 
 SCHEMA_SQL = (
     Path(__file__).resolve().parents[2]
-    / "preparation"
     / "database"
     / "schema"
     / "02_constraints_indexes.sql"

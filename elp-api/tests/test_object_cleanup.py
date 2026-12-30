@@ -158,7 +158,6 @@ def test_expired_upload_quota_waits_for_object_cleanup_confirmation(
     assert cleanup_orphan_objects(db, settings, client=client) == {
         "deleted": 1,
         "retry": 0,
-        "skippedDerived": 0,
     }
     assert used_bytes(db, lecturer_id) == before - 2048
     assert cleanup_orphan_objects(db, settings, client=client)["deleted"] == 0
@@ -255,7 +254,6 @@ def test_orphan_cleanup_deletes_known_logged_and_unreferenced_objects_safely(
         text("SELECT object_key FROM videos WHERE id = :video_id"),
         {"video_id": seeded["videoId"]},
     ).scalar_one()
-    derived = f"derived/{seeded['courseId']}/{seeded['videoId']}/transcript.json"
     write_operation_log(
         db,
         operator_id=lecturer_id,
@@ -266,7 +264,6 @@ def test_orphan_cleanup_deletes_known_logged_and_unreferenced_objects_safely(
             "rawObjectKey": f"raw/{lecturer_id}/deleted.mp4",
             "rawSizeBytes": 1024,
             "quotaOwnerId": lecturer_id,
-            "derivedObjectKeys": [derived],
             "retryable": True,
         },
         request_id="test-cleanup",
@@ -274,15 +271,13 @@ def test_orphan_cleanup_deletes_known_logged_and_unreferenced_objects_safely(
     db.commit()
     orphan_raw = f"raw/{lecturer_id}/orphan.mp4"
     orphan_cover = f"covers/{seeded['courseId']}/orphan.jpg"
-    unknown_derived = f"derived/{seeded['courseId']}/unknown.json"
-    client = FakeS3([str(known_raw), derived, orphan_raw, orphan_cover, unknown_derived])
+    client = FakeS3([str(known_raw), orphan_raw, orphan_cover])
 
     result = cleanup_orphan_objects(db, settings, client=client)
 
-    assert result == {"deleted": 4, "retry": 0, "skippedDerived": 1}
+    assert result == {"deleted": 3, "retry": 0}
     assert set(client.deleted) == {
         f"raw/{lecturer_id}/deleted.mp4",
-        derived,
         orphan_raw,
         orphan_cover,
     }
@@ -291,76 +286,8 @@ def test_orphan_cleanup_deletes_known_logged_and_unreferenced_objects_safely(
         db.execute(
             text("SELECT COUNT(*) FROM operation_logs WHERE action = 'OBJECT_CLEANUP_SUCCEEDED'")
         ).scalar_one()
-        == 4
+        == 3
     )
-
-
-def test_sensitive_cleanup_registration_deletes_only_known_derived_objects(
-    db: Session, settings: Settings
-) -> None:
-    seeded = seed_editable(db)
-    lecturer_id = user_id_of(db, LECTURER_A)
-    transcript = f"derived/{seeded['courseId']}/{seeded['videoId']}/transcript.json"
-    summary = f"derived/{seeded['courseId']}/summary.json"
-    unknown = f"derived/{seeded['courseId']}/unknown.json"
-    write_operation_log(
-        db,
-        operator_id=lecturer_id,
-        action="COURSE_SENSITIVE_CLEANUP",
-        target_type="course",
-        target_id=seeded["courseId"],
-        detail={"derivedObjectKeys": [transcript, summary], "retryable": True},
-        request_id="test-sensitive-cleanup",
-    )
-    db.commit()
-    client = FakeS3([transcript, unknown])
-
-    assert cleanup_orphan_objects(db, settings, client=client) == {
-        "deleted": 2,
-        "retry": 0,
-        "skippedDerived": 1,
-    }
-    assert set(client.deleted) == {transcript, summary}
-    assert cleanup_orphan_objects(db, settings, client=client)["deleted"] == 0
-
-
-def test_sensitive_cleanup_success_is_scoped_to_registration_generation(
-    db: Session, settings: Settings
-) -> None:
-    seeded = seed_editable(db)
-    lecturer_id = user_id_of(db, LECTURER_A)
-    derived = f"derived/{seeded['courseId']}/{seeded['videoId']}/transcript.json"
-    first_registration = utc_now() - timedelta(hours=3)
-    second_registration = utc_now() - timedelta(hours=1)
-
-    def register(created_at: datetime) -> None:
-        db.execute(
-            text(
-                "INSERT INTO operation_logs"
-                " (id, operator_id, action, target_type, target_id, detail_json, request_id,"
-                "  created_at)"
-                " VALUES (:id, :operator, 'COURSE_SENSITIVE_CLEANUP', 'course', :course,"
-                "         :detail, 'test-sensitive-generation', :created)"
-            ),
-            {
-                "id": str(uuid4()),
-                "operator": lecturer_id,
-                "course": seeded["courseId"],
-                "detail": json.dumps({"derivedObjectKeys": [derived], "retryable": True}),
-                "created": created_at,
-            },
-        )
-        db.commit()
-
-    register(first_registration)
-    first_client = FakeS3WithTimestamps([(derived, first_registration - timedelta(minutes=1))])
-    assert cleanup_orphan_objects(db, settings, client=first_client)["deleted"] == 1
-
-    # 同键对象被重新生成，并产生第二代清理登记；第一代成功记录不得抑制它。
-    register(second_registration)
-    second_client = FakeS3WithTimestamps([(derived, second_registration - timedelta(minutes=1))])
-    assert cleanup_orphan_objects(db, settings, client=second_client)["deleted"] == 1
-    assert second_client.deleted == [derived]
 
 
 def test_failed_raw_quota_is_not_released_when_delete_fails(
@@ -433,51 +360,3 @@ def test_fresh_unregistered_raw_object_is_not_deleted(db: Session, settings: Set
     assert result["deleted"] == 1
     assert client.deleted == [stale_key]
     assert seeded["courseId"]
-
-
-def test_recreated_derived_object_is_skipped_and_registration_invalidated(
-    db: Session, settings: Settings
-) -> None:
-    """D-045 M10：登记后被重建的同键派生对象不删除，且登记失效。"""
-    seeded = seed_editable(db)
-    lecturer_id = user_id_of(db, LECTURER_A)
-    derived = f"derived/{seeded['courseId']}/{seeded['videoId']}/transcript.json"
-    registered_at = utc_now() - timedelta(hours=2)
-    # operation_logs 追加不可更新，直接按登记时间插入历史日志行。
-    db.execute(
-        text(
-            "INSERT INTO operation_logs"
-            " (id, operator_id, action, target_type, target_id, detail_json, request_id,"
-            "  created_at)"
-            " VALUES (:id, :operator, 'COURSE_SENSITIVE_CLEANUP', 'course', :course,"
-            "         :detail, 'test-invalidated', :created)"
-        ),
-        {
-            "id": str(uuid4()),
-            "operator": lecturer_id,
-            "course": seeded["courseId"],
-            "detail": json.dumps({"derivedObjectKeys": [derived], "retryable": True}),
-            "created": registered_at,
-        },
-    )
-    db.commit()
-    recreated_at = registered_at + timedelta(hours=1)
-    client = FakeS3WithTimestamps([(derived, recreated_at)])
-
-    first = cleanup_orphan_objects(db, settings, client=client)
-    assert first["deleted"] == 0
-    assert first["skippedDerived"] == 1
-    assert client.deleted == []
-    invalidated = db.execute(
-        text(
-            "SELECT COUNT(*) FROM operation_logs WHERE action = 'OBJECT_CLEANUP_KEY_INVALIDATED'"
-            " AND JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.objectKey')) = :key"
-        ),
-        {"key": derived},
-    ).scalar_one()
-    assert invalidated == 1
-
-    # 失效后的键在后续轮次也不再进入待清理集合。
-    second = cleanup_orphan_objects(db, settings, client=client)
-    assert second["deleted"] == 0
-    assert client.deleted == []

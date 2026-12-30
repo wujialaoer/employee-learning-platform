@@ -2,18 +2,17 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import type { LearningAction } from '@/api/courses/types'
 import { getLearningDashboard } from '@/api/learning/dashboard'
 import type { ContinueLearningData, LearningDashboardData } from '@/api/learning/types'
 import { describeManagementError } from '@/api/management/courses'
 import LearningCourseCard from '@/components/course/LearningCourseCard.vue'
-import { PERMISSIONS } from '@/router/modules/permissions'
+import { useSessionGuard } from '@/composables/useSessionGuard'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const dashboard = ref<LearningDashboardData | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
@@ -32,11 +31,7 @@ async function loadDashboard(): Promise<void> {
     dashboard.value = await getLearningDashboard()
     statusText.value = '学习工作台已加载。'
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/employee/dashboard'))
-      return
-    }
+    if (await handleSessionLost(error, '/employee/dashboard')) return
     errorMessage.value = describeManagementError(error).message
     statusText.value = '学习工作台加载失败，请重试。'
   } finally {
@@ -91,10 +86,6 @@ function goMyLearning(): void {
   void router.push('/my-learning')
 }
 
-function goQuizCenter(): void {
-  void router.push('/quizzes')
-}
-
 onMounted(() => {
   void loadDashboard()
 })
@@ -109,7 +100,7 @@ onMounted(() => {
       </div>
       <div class="page-actions">
         <el-button @click="goMyLearning">我的学习</el-button>
-        <el-button v-if="userStore.hasPermission(PERMISSIONS.quizTake)" @click="goQuizCenter">测验中心</el-button>
+        <el-button type="primary" @click="goCenter">课程中心</el-button>
       </div>
     </header>
 

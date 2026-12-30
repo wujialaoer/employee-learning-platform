@@ -8,11 +8,9 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.services.media.assistance import process_assistance_job
 from app.services.media.covers import process_cover_job
 from app.services.media.metadata import process_metadata_job
-from app.services.media.transcription import process_transcription_job
-from app.services.media_queue import claim_job, fail_job, is_sensitive_job
+from app.services.media_queue import claim_job, fail_job
 
 
 def response_data(response: httpx.Response, status: int = 200) -> dict[str, Any]:
@@ -66,18 +64,10 @@ def drain_worker(db: Session, settings: Settings, limit: int = 100) -> list[str]
         job = claim_job(db, settings)
         if job is None:
             break
-        if is_sensitive_job(db, job):
-            fail_job(db, job.id, "SENSITIVE_AI_FORBIDDEN", permanent=True)
-            processed.append(job.type)
-            continue
         if job.type == "VIDEO_METADATA":
             process_metadata_job(db, settings, job)
         elif job.type == "COVER_EXTRACT":
             process_cover_job(db, settings, job)
-        elif job.type == "ASR":
-            process_transcription_job(db, settings, job)
-        elif job.type == "LEARNING_ASSIST":
-            process_assistance_job(db, settings, job)
         else:
             fail_job(db, job.id, "PROCESSOR_NOT_REGISTERED", permanent=True)
         processed.append(job.type)

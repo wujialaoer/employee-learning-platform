@@ -1,7 +1,4 @@
-import type { QuizSummary } from '@/api/quizzes'
-
 export type CourseStatus = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'OFFLINE'
-export type CourseSensitivity = 'NORMAL' | 'SENSITIVE'
 export type CoverStatus = 'PENDING' | 'READY' | 'PLACEHOLDER'
 
 export interface LecturerRef {
@@ -32,14 +29,12 @@ export interface CourseCapabilities {
   canSubmit: boolean
   canPreview: boolean
   canViewStats: boolean
-  canManageQuiz: boolean
 }
 
 export interface ManagementCourseItem {
   courseId: string
   courseTitle: string
   status: CourseStatus
-  sensitivity: CourseSensitivity
   category: CategoryRef
   lecturer: LecturerRef
   cover: CourseCoverData
@@ -105,17 +100,12 @@ export interface CourseVideoItem {
   failureReason: string | null
 }
 
-export interface CourseLearningAssistData {
-  status: 'DISABLED' | 'PENDING' | 'PROCESSING' | 'READY' | 'EMPTY' | 'FAILED'
-}
-
 export interface CourseDetailData {
   id: string
   title: string
   categoryId: string
   category: CategoryRef
   summary: string
-  sensitivity: CourseSensitivity
   lecturer: LecturerRef
   status: CourseStatus
   version: number
@@ -123,8 +113,6 @@ export interface CourseDetailData {
   cover: CourseCoverData
   chapters: CourseChapterItem[]
   videos: CourseVideoItem[]
-  learningAssist: CourseLearningAssistData
-  quiz: QuizSummary | null
   capabilities: CourseCapabilities
   submittedAt: string | null
   reviewedAt: string | null
@@ -147,7 +135,6 @@ export interface CreateCoursePayload {
   title: string
   categoryId: string
   summary: string
-  sensitivity: CourseSensitivity
   lecturerId?: string
 }
 
@@ -155,7 +142,6 @@ export interface UpdateCoursePayload {
   title?: string
   categoryId?: string
   summary?: string
-  sensitivity?: CourseSensitivity
   lecturerId?: string
   version: number
 }
@@ -164,6 +150,5 @@ export interface CourseFormValue {
   title: string
   categoryId: string
   summary: string
-  sensitivity: CourseSensitivity
   lecturerId: string
 }

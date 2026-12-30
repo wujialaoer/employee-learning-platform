@@ -251,43 +251,19 @@ describe('course center and detail', () => {
     expect(router?.currentRoute.value.query.video).toBe('video-1')
   })
 
-  it('shows the optional quiz entry only when configured and the viewer can take it', async () => {
-    const quiz = { title: '课程测验', questionCount: 2, totalScore: 20 }
-    const cases = [
-      { quiz: null, canTakeQuiz: true, sensitivity: 'NORMAL' as const, visible: false },
-      { quiz, canTakeQuiz: false, sensitivity: 'NORMAL' as const, visible: false },
-      { quiz, canTakeQuiz: true, sensitivity: 'NORMAL' as const, visible: true },
-      { quiz, canTakeQuiz: true, sensitivity: 'SENSITIVE' as const, visible: true },
-    ]
-    for (const item of cases) {
-      mock.resetHandlers()
-      mock.onGet(`/courses/${COURSE_ID}`).reply(200, envelope({
-        ...DETAIL,
-        quiz: item.quiz,
-        course: { ...DETAIL.course, sensitivity: item.sensitivity },
-        viewerCapabilities: { ...DETAIL.viewerCapabilities, canTakeQuiz: item.canTakeQuiz },
-      }))
-      const root = await openPage(CourseDetailView, `/courses/${COURSE_ID}`)
-      await waitStatus('课程详情已加载')
-      expect(root.textContent?.includes('课程测验（选做）')).toBe(item.visible)
-      app?.unmount()
-      host?.remove()
-      app = null
-      host = null
-      router = null
-    }
-  })
-
-  it('does not expose an assist entry for sensitive courses', async () => {
-    mock.onGet(`/courses/${COURSE_ID}`).reply(200, envelope({
-      ...DETAIL,
-      course: { ...DETAIL.course, sensitivity: 'SENSITIVE' },
-      learningAssist: { status: 'DISABLED' },
+  it('renders rating and comments without any quiz, sensitivity or AI learning assist UI', async () => {
+    mock.onGet(`/courses/${COURSE_ID}`).reply(200, envelope(DETAIL))
+    mock.onGet(`/courses/${COURSE_ID}/rating`).reply(200, envelope({
+      summary: { ratingCount: 2, averageRating: 9.0, ratingDistribution: {} },
+      myRating: null,
+    }))
+    mock.onGet(`/courses/${COURSE_ID}/comments`).reply(200, envelope({
+      items: [], total: 0, page: 1, pageSize: 20, totalPages: 0,
     }))
     const root = await openPage(CourseDetailView, `/courses/${COURSE_ID}`)
     await waitStatus('课程详情已加载')
-    expect(root.textContent).toContain('敏感课程已禁用学习辅助和 AI 生成入口')
-    expect(root.textContent).not.toMatch(/打开学习辅助|AI 问答|生成摘要/)
+    expect(root.querySelector('.rating-card')).not.toBeNull()
+    expect(root.textContent).not.toMatch(/课程测验|敏感课程|学习辅助|AI 问答|生成摘要/)
   })
 
   it('falls back to a placeholder when the cover fails', async () => {

@@ -3,9 +3,12 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Header, Request
 from fastapi.responses import JSONResponse
 
+from app.api.v1._http import NO_STORE
+from app.api.v1._http import request_id_of as _request_id
+from app.api.v1._http import success_json as _base_success_json
 from app.core import security
 from app.core.config import Settings
-from app.core.responses import error_response, success_response
+from app.core.responses import error_response
 from app.schemas.auth import (
     ChangePasswordRequest,
     CsrfData,
@@ -31,23 +34,14 @@ router = APIRouter(tags=["auth"])
 CurrentSessionDependency = Annotated[CurrentSession, Depends(get_current_session)]
 
 
-def _request_id(request: Request) -> str:
-    return str(getattr(request.state, "request_id", "") or security.random_token())
-
-
 def _success_json[T](
     data: T,
     request_id: str,
     *,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
-    response_headers = {"Cache-Control": "no-store"}
-    if headers:
-        response_headers.update(headers)
-    return JSONResponse(
-        content=success_response(data, request_id).model_dump(mode="json"),
-        headers=response_headers,
-    )
+    response_headers = {**NO_STORE, **(headers or {})}
+    return _base_success_json(data, request_id, headers=response_headers)
 
 
 async def handle_auth_error(request: Request, exc: Exception) -> JSONResponse:

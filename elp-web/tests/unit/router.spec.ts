@@ -169,16 +169,14 @@ describe('router guard', () => {
     expect(userStore.csrfToken).toBe('restored-token-employee')
   })
 
-  it('restores the server session before opening the profile route after refresh', async () => {
+  it('routes removed /profile path to 404 after refresh', async () => {
     mock.onGet(ME_URL).reply(200, envelope(meData('employee')))
     const router = createAppRouter(createMemoryHistory())
 
     await router.push('/profile')
     await router.isReady()
 
-    expect(router.currentRoute.value.name).toBe('profile')
-    expect(useUserStore().user?.username).toBe('employee')
-    expect(useUserStore().hasPermission('profile:self')).toBe(true)
+    expect(router.currentRoute.value.name).toBe('not-found')
   })
 
   it('applies the forced-password whitelist immediately after restoring a business deep link', async () => {
@@ -195,17 +193,14 @@ describe('router guard', () => {
     expect(mock.history.get).toHaveLength(1)
   })
 
-  it.each([
-    ['/change-password', 'change-password'],
-    ['/profile', 'profile'],
-  ] as const)('keeps %s reachable when the restored session requires a password change', async (path, name) => {
+  it('keeps /change-password reachable when the restored session requires a password change', async () => {
     mock.onGet(ME_URL).reply(200, envelope(meData('employee', { mustChangePassword: true })))
     const router = createAppRouter(createMemoryHistory())
 
-    await router.push(path)
+    await router.push('/change-password')
     await router.isReady()
 
-    expect(router.currentRoute.value.name).toBe(name)
+    expect(router.currentRoute.value.name).toBe('change-password')
     expect(useUserStore().mustChangePassword).toBe(true)
     expect(mock.history.get).toHaveLength(1)
   })
@@ -450,7 +445,7 @@ describe('router guard', () => {
       expect(router.currentRoute.value.query.redirect).toBe('/quizzes')
     })
 
-    it('keeps /change-password and the auth pages reachable', async () => {
+    it('keeps /change-password and public status pages reachable', async () => {
       seedAccount('employee', { mustChangePassword: true })
       const router = createAppRouter(createMemoryHistory())
 
@@ -458,90 +453,69 @@ describe('router guard', () => {
       await router.isReady()
       expect(router.currentRoute.value.name).toBe('change-password')
 
-      await router.push('/profile')
-      expect(router.currentRoute.value.name).toBe('profile')
-
       await router.push('/403')
       expect(router.currentRoute.value.name).toBe('forbidden')
     })
   })
 
-  describe('implemented P1 routes', () => {
-    it('registers user management and quiz routes while retaining the catch-all', () => {
+  describe('1222 contracted 24 explicit routes', () => {
+    it('registers exactly 24 explicit core routes plus root and catch-all, with zero scope-out routes', () => {
       const paths = routes.map((route) => route.path)
-      expect(paths).toContain('/quizzes')
-      expect(paths).toContain('/quizzes/attempts/:attemptId')
-      expect(paths).toContain('/admin/users')
-      expect(paths).toContain('/profile')
-      expect(paths).not.toContain('/lecturer/comments')
-      expect(paths).not.toContain('/admin/comments')
+      const explicitPaths = paths.filter((p) => p !== '/' && p !== '/:pathMatch(.*)*')
+      expect(explicitPaths).toHaveLength(24)
+      expect(paths).toContain('/lecturer/comments')
+      expect(paths).toContain('/admin/comments')
+      expect(paths).not.toContain('/quizzes')
+      expect(paths).not.toContain('/quizzes/attempts/:attemptId')
+      expect(paths).not.toContain('/admin/users')
+      expect(paths).not.toContain('/profile')
       expect(paths).toContain('/:pathMatch(.*)*')
     })
 
-    it('opens user management for an administrator session', async () => {
+    it('opens /admin/comments for an administrator and denies lecturer/employee', async () => {
       seedAccount('admin')
-      const router = createAppRouter(createMemoryHistory())
+      const adminRouter = createAppRouter(createMemoryHistory())
+      await adminRouter.push('/admin/comments')
+      await adminRouter.isReady()
+      expect(adminRouter.currentRoute.value.name).toBe('admin-comments')
 
-      await router.push('/admin/users')
-      await router.isReady()
-
-      expect(router.currentRoute.value.name).toBe('admin-users')
+      for (const account of ['lecturer', 'employee'] as const) {
+        seedAccount(account)
+        const deniedRouter = createAppRouter(createMemoryHistory())
+        await deniedRouter.push('/admin/comments')
+        await deniedRouter.isReady()
+        expect(deniedRouter.currentRoute.value.name).toBe('forbidden')
+      }
     })
 
-    it.each(['lecturer', 'employee'] as const)('denies %s access to user management', async (account) => {
-      seedAccount(account)
-      const router = createAppRouter(createMemoryHistory())
+    it('opens /lecturer/comments for a lecturer and denies admin/employee', async () => {
+      seedAccount('lecturer')
+      const lecturerRouter = createAppRouter(createMemoryHistory())
+      await lecturerRouter.push('/lecturer/comments')
+      await lecturerRouter.isReady()
+      expect(lecturerRouter.currentRoute.value.name).toBe('lecturer-comments')
 
-      await router.push('/admin/users')
-      await router.isReady()
-
-      expect(router.currentRoute.value.name).toBe('forbidden')
-      expect(router.currentRoute.value.query.from).toBe('/admin/users')
+      for (const account of ['admin', 'employee'] as const) {
+        seedAccount(account)
+        const deniedRouter = createAppRouter(createMemoryHistory())
+        await deniedRouter.push('/lecturer/comments')
+        await deniedRouter.isReady()
+        expect(deniedRouter.currentRoute.value.name).toBe('forbidden')
+      }
     })
 
-    it.each(['lecturer', 'employee'] as const)('allows %s to open the quiz center', async (account) => {
-      seedAccount(account)
-      const router = createAppRouter(createMemoryHistory())
+    it.each(['/quizzes', '/quizzes/attempts/abcd-1234', '/admin/users', '/profile', '/announcements'])(
+      'routes scope-out path %s to 404',
+      async (path) => {
+        const router = createAppRouter(createMemoryHistory())
 
-      await router.push('/quizzes')
-      await router.isReady()
+        await router.push(path)
+        await router.isReady()
 
-      expect(router.currentRoute.value.name).toBe('quiz-center')
-    })
-
-    it('denies quiz access to an administrator without learner permissions', async () => {
-      seedAccount('admin')
-      const router = createAppRouter(createMemoryHistory())
-
-      await router.push('/quizzes')
-      await router.isReady()
-
-      expect(router.currentRoute.value.name).toBe('forbidden')
-      expect(router.currentRoute.value.query.from).toBe('/quizzes')
-    })
-
-    it.each(['/quizzes', '/quizzes/attempts/abcd-1234'])('restores the session before opening protected quiz path %s', async (path) => {
-      mock.onGet(ME_URL).reply(401, failure('UNAUTHENTICATED'))
-      const router = createAppRouter(createMemoryHistory())
-
-      await router.push(path)
-      await router.isReady()
-
-      expect(router.currentRoute.value.name).toBe('login')
-      expect(router.currentRoute.value.query.redirect).toBe(path)
-      expect(mock.history.get ?? []).toHaveLength(1)
-    })
-
-    it('keeps unknown P2 paths on the 404 view', async () => {
-      const router = createAppRouter(createMemoryHistory())
-
-      await router.push('/announcements')
-      await router.isReady()
-
-      expect(router.currentRoute.value.name).toBe('not-found')
-      expect(router.currentRoute.value.path).toBe('/404')
-      expect(mock.history.get ?? []).toHaveLength(0)
-    })
+        expect(router.currentRoute.value.name).toBe('not-found')
+        expect(router.currentRoute.value.path).toBe('/404')
+      },
+    )
 
     it.each(['/admin/courses', '/admin/categories', '/admin/courses/course-1/audit', '/admin/statistics', '/lecturer/statistics'])(
       'guards administrator path %s from employees',

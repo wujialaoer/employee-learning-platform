@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 from typing import Any
@@ -23,6 +24,18 @@ from app.schemas.common import ErrorItem
 from app.services.session import SESSION_COOKIE_NAME, AuthError, get_current_session
 
 logger = logging.getLogger(__name__)
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
+def _resolve_request_id(scope: Scope) -> str:
+    """优先复用反向代理透传的安全 X-Request-ID，否则生成新的请求追踪 ID。"""
+    for raw_name, raw_value in scope.get("headers", ()):
+        if raw_name.lower() == b"x-request-id":
+            candidate = str(raw_value.decode("latin-1")).strip()
+            if _SAFE_REQUEST_ID_RE.fullmatch(candidate):
+                return candidate
+            break
+    return uuid.uuid4().hex
 
 
 class RequestIdMiddleware:
@@ -34,7 +47,7 @@ class RequestIdMiddleware:
             await self.app(scope, receive, send)
             return
 
-        request_id = uuid.uuid4().hex
+        request_id = _resolve_request_id(scope)
         scope.setdefault("state", {})["request_id"] = request_id
         started_at = time.perf_counter()
         status_code = 500

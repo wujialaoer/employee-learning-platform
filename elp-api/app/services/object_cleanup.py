@@ -24,7 +24,6 @@ _REGISTRATION_ACTIONS = (
     "VIDEO_DELETE_CLEANUP",
     "UPLOAD_EXPIRED_CLEANUP",
     "VIDEO_FAILED_CLEANUP",
-    "COURSE_SENSITIVE_CLEANUP",
 )
 
 
@@ -347,61 +346,18 @@ def cleanup_orphan_objects(
     logged = _logged_cleanup_keys(db)
     raw_cutoff = utc_now() - timedelta(hours=settings.worker_uploading_retention_hours)
     cover_cutoff = utc_now() - timedelta(seconds=COVER_COMMIT_GUARD_SECONDS)
-    result = {"deleted": 0, "retry": 0, "skippedDerived": 0}
+    result = {"deleted": 0, "retry": 0}
     processed: set[str] = set()
-    invalidated_now: set[str] = set()
-
-    def invalidate(key: str, registered_at: datetime) -> None:
-        result["skippedDerived"] += 1
-        _log_invalidated(db, key, registered_at)
-        invalidated_now.add(key)
 
     def delete(
         key: str,
         *,
         registered_at: datetime | None = None,
-        listed_modified: datetime | None = None,
-        derived: bool = False,
     ) -> None:
         if registered_at is not None:
             latest = _logged_cleanup_keys(db).get(key)
             if latest != registered_at:
-                if latest is not None and latest > registered_at:
-                    invalidate(key, registered_at)
                 return
-            if derived:
-                head_object = getattr(s3, "head_object", None)
-                if head_object is not None:
-                    try:
-                        head = head_object(Bucket=settings.minio_bucket, Key=key)
-                    except ClientError as exc:
-                        code = str(exc.response.get("Error", {}).get("Code", ""))
-                        if code in {"404", "NoSuchKey", "NotFound"}:
-                            result["deleted"] += 1
-                            _log_result(
-                                db,
-                                key=key,
-                                success=True,
-                                error=None,
-                                registered_at=registered_at,
-                            )
-                            return
-                        result["retry"] += 1
-                        _log_result(
-                            db,
-                            key=key,
-                            success=False,
-                            error=str(exc),
-                            registered_at=registered_at,
-                        )
-                        return
-                    current_modified = _naive_utc(head.get("LastModified"))
-                    if current_modified is not None and (
-                        current_modified > registered_at
-                        or (listed_modified is not None and current_modified != listed_modified)
-                    ):
-                        invalidate(key, registered_at)
-                        return
         try:
             # S3 DELETE 幂等；对象本就不存在也返回成功，可作为配额释放确认。
             s3.delete_object(Bucket=settings.minio_bucket, Key=key)
@@ -427,7 +383,7 @@ def cleanup_orphan_objects(
     def last_modified(item: dict[str, Any]) -> datetime | None:
         return _naive_utc(item.get("LastModified"))
 
-    for prefix in ("raw/", "derived/", "covers/"):
+    for prefix in ("raw/", "covers/"):
         pages = s3.get_paginator("list_objects_v2").paginate(
             Bucket=settings.minio_bucket, Prefix=prefix
         )
@@ -437,47 +393,19 @@ def cleanup_orphan_objects(
                 modified_at = last_modified(item)
                 if key in known or key in processed:
                     continue
-                if prefix == "derived/":
-                    registered_at = logged.get(key)
-                    if registered_at is None:
-                        result["skippedDerived"] += 1
-                        continue
-                    # 登记后对象被重建（如敏感切回 NORMAL 后重新转写）：跳过并失效登记，
-                    # 防止日清任务删除新生成的派生对象。
-                    if modified_at is not None and modified_at > registered_at:
-                        invalidate(key, registered_at)
-                        continue
-                    processed.add(key)
-                    delete(
-                        key,
-                        registered_at=registered_at,
-                        listed_modified=modified_at,
-                        derived=True,
-                    )
-                    continue
-                # raw/：仅删除已登记（janitor 超时登记）或早于上传保留期的对象，
-                # 防止清理快照与并发新上传竞态误删刚上传的对象。
                 if prefix == "raw/":
                     if key not in logged and modified_at is not None and modified_at > raw_cutoff:
                         continue
                     processed.add(key)
                     delete(key, registered_at=logged.get(key))
                     continue
-                # covers/：仅删除已登记或早于提交保护窗口的对象，
-                # 防止 Worker 写封面后、DB 提交前被另一轮清理误删。
                 if key not in logged and modified_at is not None and modified_at > cover_cutoff:
                     continue
                 processed.add(key)
                 delete(key, registered_at=logged.get(key))
 
-    # 已登记但列表中没有的对象也要幂等确认，避免 FAILED/已删除视频永久占用配额。
-    # 本轮判定为"登记后已重建"的键不算未列出对象，不得删除。
-    for key in sorted(set(logged) - known - processed - invalidated_now):
+    for key in sorted(set(logged) - known - processed):
         processed.add(key)
-        delete(
-            key,
-            registered_at=logged[key],
-            derived=key.startswith("derived/"),
-        )
+        delete(key, registered_at=logged[key])
     db.commit()
     return result

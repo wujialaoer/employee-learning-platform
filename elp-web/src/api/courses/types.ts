@@ -1,5 +1,3 @@
-import type { QuizSummary } from '@/api/quizzes'
-
 export type CourseSort = 'latest' | 'recentlyLearned' | 'rating'
 export type LearningAction = 'START' | 'CONTINUE' | 'REVIEW'
 
@@ -32,13 +30,11 @@ export interface LearnerCapabilities {
   canViewDetail: boolean
   canRate: boolean
   canComment: boolean
-  canTakeQuiz: boolean
 }
 
 export interface CourseCatalogItem {
   id: string
   title: string
-  sensitivity: 'NORMAL' | 'SENSITIVE'
   summary: string
   category: CategorySummary
   lecturer: LecturerSummary
@@ -48,9 +44,7 @@ export interface CourseCatalogItem {
   learnerCount: number
   averageRating: number | null
   ratingCount: number
-  quizEnabled: boolean
   learning: LearningSummary
-  learningAssist: { status: 'DISABLED' | 'PENDING' | 'PROCESSING' | 'READY' | 'EMPTY' | 'FAILED' }
   capabilities: LearnerCapabilities
 }
 
@@ -73,7 +67,6 @@ export interface CourseListQuery {
 export interface CourseDetailHeader {
   id: string
   title: string
-  sensitivity: 'NORMAL' | 'SENSITIVE'
   summary: string
   category: CategorySummary
   lecturer: LecturerSummary
@@ -106,14 +99,11 @@ export interface CourseDetailData {
   course: CourseDetailHeader
   learning: LearningSummary
   chapters: CourseChapterDirectoryItem[]
-  quiz: QuizSummary | null
-  learningAssist: { status: 'DISABLED' | 'PENDING' | 'PROCESSING' | 'READY' | 'EMPTY' | 'FAILED' }
   viewerCapabilities: {
     canLearn: boolean
     canRate: boolean
     canComment: boolean
     canReplyComments: boolean
-    canTakeQuiz: boolean
     canManageCourse: boolean
   }
 }

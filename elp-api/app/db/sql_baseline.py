@@ -138,7 +138,7 @@ def resolve_baseline_dir() -> Path:
     configured = os.environ.get("ELP_SQL_BASELINE_DIR")
     if configured:
         return Path(configured).resolve()
-    return Path(__file__).resolve().parents[3] / "preparation" / "database"
+    return Path(__file__).resolve().parents[3] / "database"
 
 
 def select_trigger_replacement_statements(

@@ -1,4 +1,4 @@
-"""课程评论与多条讲师回复契约模型。"""
+"""课程无限评论与全员多层/多条回复契约模型（1222 核心闭环）。"""
 
 from __future__ import annotations
 
@@ -14,14 +14,21 @@ class CommentUser(BaseModel):
 
 class CommentReply(BaseModel):
     id: str
+    parentId: str
     user: CommentUser
     content: str
+    isLecturerReply: bool = False
+    replies: list[CommentReply] = Field(default_factory=list)
     createdAt: str
+
+
+CommentReply.model_rebuild()
 
 
 class CommentItem(BaseModel):
     id: str
     user: CommentUser
+    rating: int | None = None
     content: str
     replies: list[CommentReply]
     createdAt: str

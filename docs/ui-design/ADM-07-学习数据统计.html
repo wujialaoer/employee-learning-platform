@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>学习数据统计 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>平台工作台</a>
+    <a>课程审核</a>
+    <a>全部课程</a>
+    <a>分类管理</a>
+    <a>评价管理</a>
+    <a class="on">学习统计</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar adm">周</div>
+    <div><div class="nm">周管理</div><div class="rl">管理员</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 管理员工作台 / <b>学习数据统计</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>全平台学习数据统计</h1>
+      <p>全量平台与课程维度基础统计（按 Asia/Shanghai 聚合，不设部门维度）；不含趋势图、完成百分比及单学员明细。</p>
+    </div>
+    <span style="font-size:12px;color:#64748b;">隐藏评价不计入评分数与平均评分</span>
+  </div>
+
+  <div class="fbar">
+    <select class="sel" style="width:140px;height:32px;"><option>近 30 天</option><option>近 90 天</option><option>全部时间</option></select>
+    <select class="sel" style="width:180px;height:32px;"><option>全部课程</option><option>企业合规与风险管理</option><option>信息安全与数据合规</option><option>新员工入职培训（修订版）</option></select>
+    <select class="sel" style="width:130px;height:32px;"><option>全部分类</option><option>合规风控</option><option>信息安全</option><option>职业素养</option><option>岗位技能</option><option>新员工</option></select>
+    <select class="sel" style="width:120px;height:32px;"><option>全部讲师</option><option>李老师</option><option>王老师</option><option>陈老师</option><option>赵老师</option></select>
+    <div class="sp"></div>
+    <button class="btn">重置</button>
+    <button class="btn p">查询</button>
+  </div>
+
+  <div class="metrics" style="grid-template-columns:repeat(7, 1fr);">
+    <div class="metric"><div class="lb">学习人数</div><div class="vl">684</div><div class="sb">全平台去重员工数</div></div>
+    <div class="metric"><div class="lb">学习次数</div><div class="vl">5,942</div><div class="sb">有效学习会话总数</div></div>
+    <div class="metric"><div class="lb">学习中人数</div><div class="vl">294</div><div class="sb">存在未完成视频</div></div>
+    <div class="metric"><div class="lb">完成人数</div><div class="vl">418</div><div class="sb">至少完成 1 门课程</div></div>
+    <div class="metric"><div class="lb">已完成视频总数</div><div class="vl">8,416</div><div class="sb">累计达标视频条数</div></div>
+    <div class="metric"><div class="lb">评分数</div><div class="vl">1,761</div><div class="sb">仅含公开有效评分</div></div>
+    <div class="metric"><div class="lb">平均评分</div><div class="vl" style="color:#2563eb;">9.0</div><div class="sb">满分 10 分</div></div>
+  </div>
+
+  <section class="card" style="margin-bottom:16px;">
+    <div class="card-h">
+      <h2>基础学习状态分布（人数数量）</h2>
+      <span style="font-size:12px;color:#64748b;">未开始 / 学习中 / 已完成人数对比（无百分比、无趋势图）</span>
+    </div>
+    <div class="card-b">
+      <div class="grid-3">
+        <div class="dist-item">
+          <div class="dh"><span class="tag n">未开始</span><b>186 人</b></div>
+          <div class="dist-track n"><i style="width:36%"></i></div>
+        </div>
+        <div class="dist-item">
+          <div class="dh"><span class="tag o"><span class="dot"></span>学习中</span><b>294 人</b></div>
+          <div class="dist-track o"><i style="width:58%"></i></div>
+        </div>
+        <div class="dist-item">
+          <div class="dh"><span class="tag g"><span class="dot"></span>已完成</span><b>418 人</b></div>
+          <div class="dist-track g"><i style="width:82%"></i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>课程维度统计列表</h2>
+      <span style="font-size:12px;color:#64748b;">支持按学习人数、学习次数、完成人数与平均评分排序</span>
+    </div>
+    <table class="tbl">
+      <tr>
+        <th>课程名称</th>
+        <th>授课讲师</th>
+        <th>分类</th>
+        <th class="num">学习人数</th>
+        <th class="num">学习次数</th>
+        <th class="num">学习中人数</th>
+        <th class="num">完成人数</th>
+        <th class="num">已完成视频总数</th>
+        <th class="num">评分数</th>
+        <th class="num">平均评分</th>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">企业合规与风险管理</td>
+        <td>李老师</td>
+        <td>合规风控</td>
+        <td class="num">412</td>
+        <td class="num">1,540</td>
+        <td class="num">138</td>
+        <td class="num">274</td>
+        <td class="num">1,864</td>
+        <td class="num">328</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">9.2</td>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">新员工入职培训（修订版）</td>
+        <td>陈老师</td>
+        <td>新员工</td>
+        <td class="num">412</td>
+        <td class="num">1,386</td>
+        <td class="num">64</td>
+        <td class="num">348</td>
+        <td class="num">2,140</td>
+        <td class="num">412</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">9.0</td>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">办公软件效率提升实务</td>
+        <td>陈老师</td>
+        <td>岗位技能</td>
+        <td class="num">289</td>
+        <td class="num">964</td>
+        <td class="num">112</td>
+        <td class="num">177</td>
+        <td class="num">1,126</td>
+        <td class="num">289</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">8.9</td>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">信息安全与数据合规</td>
+        <td>王老师</td>
+        <td>信息安全</td>
+        <td class="num">256</td>
+        <td class="num">842</td>
+        <td class="num">94</td>
+        <td class="num">162</td>
+        <td class="num">1,098</td>
+        <td class="num">256</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">8.8</td>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">反商业贿赂与职业操守</td>
+        <td>李老师</td>
+        <td>合规风控</td>
+        <td class="num">176</td>
+        <td class="num">582</td>
+        <td class="num">42</td>
+        <td class="num">134</td>
+        <td class="num">812</td>
+        <td class="num">176</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">9.1</td>
+      </tr>
+    </table>
+    <div class="pager" style="padding:14px 20px;">
+      <span style="margin-right:auto;color:#64748b;">共 18 门已发布课程统计</span>
+      <span class="pg">‹</span>
+      <span class="pg on">1</span>
+      <span class="pg">2</span>
+      <span class="pg">3</span>
+      <span class="pg">›</span>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

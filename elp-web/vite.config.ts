@@ -10,6 +10,37 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    chunkSizeWarningLimit: 950,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/node_modules\/(vue|@vue|vue-router|pinia)\//.test(id)) {
+            return 'vendor-vue'
+          }
+          if (id.includes('/node_modules/axios/')) {
+            return 'vendor-axios'
+          }
+          if (id.includes('/node_modules/@element-plus/icons-vue/')) {
+            return 'vendor-el-icons'
+          }
+          if (
+            id.includes('/node_modules/element-plus/') ||
+            id.includes('/node_modules/@element-plus/') ||
+            id.includes('/node_modules/lodash-es/') ||
+            id.includes('/node_modules/dayjs/') ||
+            id.includes('/node_modules/@floating-ui/') ||
+            id.includes('/node_modules/async-validator/') ||
+            id.includes('/node_modules/@vueuse/')
+          ) {
+            return 'vendor-element-plus'
+          }
+          return undefined
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,

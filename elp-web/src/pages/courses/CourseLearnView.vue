@@ -10,11 +10,8 @@ import type { LearningSessionData } from '@/api/learning/session'
 import { loginLocation } from '@/api/auth/redirect'
 import { isSessionLost } from '@/api/auth/auth'
 import ChapterDirectory from '@/components/learning/ChapterDirectory.vue'
-import AiQuestionDrawer from '@/components/learning/AiQuestionDrawer.vue'
-import LearningAssistPanel from '@/components/learning/LearningAssistPanel.vue'
 import VideoPlayer from '@/components/learning/VideoPlayer.vue'
 import type { PlaybackSample } from '@/components/learning/VideoPlayer.vue'
-import QuizEntryLink from '@/components/quiz/QuizEntryLink.vue'
 import CourseComments from '@/components/course/CourseComments.vue'
 import CourseRatingPanel from '@/components/course/CourseRatingPanel.vue'
 import { useProgressSync } from '@/composables/useProgressSync'
@@ -54,8 +51,6 @@ const switching = ref(false)
 const playing = ref(false)
 const errorMessage = ref('')
 const canRetryLoad = ref(false)
-const aiDrawerOpen = ref(false)
-const activePanel = ref<'directory' | 'assist'>('directory')
 const syncMessage = ref('正在准备进度同步……')
 const progressBridge = ref<ProgressBridge | null>(null)
 const latestSample = ref<PlaybackSample>({ positionSec: 0, watchedDeltaSec: 0 })
@@ -71,7 +66,13 @@ const currentChapter = computed(
     chapter.videos.some((video) => video.id === currentVideoId.value),
   ) ?? null,
 )
-const canUseLearningAssist = computed(() => detail.value?.course.sensitivity === 'NORMAL')
+
+function formatTimestamp(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds))
+  const minutes = Math.floor(total / 60)
+  const remaining = total % 60
+  return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`
+}
 
 // 学习进度同步条：状态胶囊配色（文案来自同步器，不在此改写）
 type SyncTagType = 'ok' | 'run' | 'err' | 'info'
@@ -239,18 +240,6 @@ async function switchVideo(videoId: string, seekSec?: number): Promise<void> {
   }
 }
 
-async function seekToSource(videoId: string, startSec: number): Promise<void> {
-  if (!detail.value || !Number.isFinite(startSec) || startSec < 0) return
-  if (videoId === currentVideoId.value) {
-    await saveCurrent('seek')
-    initialPosition.value = startSec
-    playerKey.value += 1
-    latestSample.value = { positionSec: startSec, watchedDeltaSec: 0 }
-    return
-  }
-  await switchVideo(videoId, startSec)
-}
-
 function continueLastPosition(): void {
   if (!session.value?.playback.resumePositionSec) return
   initialPosition.value = session.value.playback.resumePositionSec
@@ -262,18 +251,12 @@ function openDetail(): void {
   if (courseId.value) void router.push(`/courses/${courseId.value}`)
 }
 
-watch(canUseLearningAssist, (allowed) => {
-  if (!allowed) activePanel.value = 'directory'
-})
-
 watch(
   () => route.params.courseId,
   () => {
     courseId.value = typeof route.params.courseId === 'string' ? route.params.courseId : ''
     detail.value = null
     session.value = null
-    aiDrawerOpen.value = false
-    activePanel.value = 'directory'
     currentVideoId.value = ''
     void loadLearningPage()
   },
@@ -295,8 +278,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="learning-page">
-    <!-- 设计稿 07-课程播放学习页：左栏 = 视频标题行 + 播放器 + 测验条 + 当前课程（含评分）+ 评论区；
-         右栏 = 同一组 Tab 的「章节目录 / AI 学习」；底部 = 学习进度同步条；右下角 = 实时 AI 问答入口 -->
+    <!-- 1222 焦点页：左栏 = 视频标题行 + 播放器 + 当前课程（含评分）+ 评论区；右栏仅章节目录；底部 = 学习进度同步条 -->
     <header class="page-heading sr-only">
       <div class="page-heading-copy">
         <h1>{{ detail?.course.title ?? '课程学习' }}</h1>
@@ -330,7 +312,7 @@ onBeforeUnmount(() => {
             class="continue-note"
             plain
             @click="continueLastPosition"
-          >继续上次位置（{{ session.playback.resumePositionSec }} 秒）</el-button>
+          >继续上次位置 {{ formatTimestamp(session.playback.resumePositionSec) }}</el-button>
 
           <VideoPlayer
             ref="playerRef"
@@ -350,12 +332,6 @@ onBeforeUnmount(() => {
             <span>{{ playing ? '正在学习，进度将自动保存' : '学习进度已自动保存' }}；连续正向播放才计入有效学习时长</span>
           </p>
         </section>
-
-        <QuizEntryLink
-          class="learn-quiz"
-          :course-id="courseId"
-          :show="detail.quiz !== null && detail.viewerCapabilities.canTakeQuiz"
-        />
 
         <section class="ui-card learn-course" aria-labelledby="lesson-overview-title">
           <div class="ui-card-h">
@@ -399,92 +375,22 @@ onBeforeUnmount(() => {
         </section>
       </div>
 
-      <aside class="ui-stack learning-side-panel" aria-label="课程目录与学习辅助">
+      <aside class="ui-stack learning-side-panel" aria-label="课程章节目录">
         <section class="ui-card side-card">
-          <div
-            class="ui-tabs rail side-panel-tabs"
-            :class="{ 'single-tab': !canUseLearningAssist }"
-            role="tablist"
-            aria-label="学习侧栏"
-          >
-            <button
-              id="learn-tab-directory"
-              type="button"
-              class="ui-tb"
-              :class="{ on: activePanel === 'directory' }"
-              role="tab"
-              aria-controls="learn-panel-directory"
-              :aria-selected="activePanel === 'directory' ? 'true' : 'false'"
-              @click="activePanel = 'directory'"
-            >章节目录</button>
-            <button
-              v-if="canUseLearningAssist"
-              id="learn-tab-assist"
-              type="button"
-              class="ui-tb"
-              :class="{ on: activePanel === 'assist' }"
-              role="tab"
-              aria-controls="learn-panel-assist"
-              :aria-selected="activePanel === 'assist' ? 'true' : 'false'"
-              @click="activePanel = 'assist'"
-            >AI 学习</button>
+          <div class="ui-card-h">
+            <h2>章节目录</h2>
+            <span class="ui-meta">{{ completedCount }} / {{ totalCount }}</span>
           </div>
-
           <div class="side-panel-body">
-            <div
-              id="learn-panel-directory"
-              v-show="activePanel === 'directory'"
-              role="tabpanel"
-              aria-labelledby="learn-tab-directory"
-            >
-              <ChapterDirectory
-                :chapters="detail.chapters"
-                :selected-video-id="currentVideoId"
-                @select="switchVideo($event)"
-              />
-            </div>
-            <div
-              v-if="canUseLearningAssist"
-              id="learn-panel-assist"
-              v-show="activePanel === 'assist'"
-              role="tabpanel"
-              aria-labelledby="learn-tab-assist"
-              class="assist-panel-slot"
-            >
-              <slot
-                name="learning-assist"
-                :course-id="courseId"
-                :course-title="detail.course.title"
-                :sensitivity="detail.course.sensitivity"
-              >
-                <LearningAssistPanel
-                  :course-id="courseId"
-                  @seek="seekToSource"
-                />
-              </slot>
-            </div>
+            <ChapterDirectory
+              :chapters="detail.chapters"
+              :selected-video-id="currentVideoId"
+              @select="switchVideo($event)"
+            />
           </div>
         </section>
       </aside>
     </div>
-
-    <AiQuestionDrawer
-      v-if="detail && session && detail.course.sensitivity === 'NORMAL'"
-      v-model="aiDrawerOpen"
-      :course-id="courseId"
-      :course-title="detail.course.title"
-    />
-
-    <button
-      v-if="detail && session && canUseLearningAssist && !aiDrawerOpen"
-      type="button"
-      class="ai-launcher ui-fab"
-      aria-label="打开实时 AI 问答"
-      aria-haspopup="dialog"
-      @click="aiDrawerOpen = true"
-    >
-      <span aria-hidden="true">AI</span>
-    </button>
 
     <section class="ui-card sync-slot" aria-label="进度同步">
       <slot name="progress-sync" v-bind="syncContext">

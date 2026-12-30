@@ -1,8 +1,8 @@
-"""我的学习列表与最近学习查询。"""
+"""我的学习列表与最近学习查询（1222 核心闭环）。"""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -11,7 +11,6 @@ from app.core import security
 from app.core.config import get_settings
 from app.schemas.learning_dashboard import (
     LearningAction,
-    LearningAssistData,
     LearningCoverData,
     LearningTab,
     MyLearningItem,
@@ -25,7 +24,7 @@ from app.services.session import CurrentSession
 _SELECT = """
 SELECT ml.course_id, ml.course_title, c.cover_status, c.cover_object_key,
        c.lecturer_id, ml.lecturer_name, c.category_id, cat.name AS category_name,
-       c.sensitivity, c.version AS course_version, c.source_video_id,
+       c.version AS course_version, c.source_video_id,
        ml.status, ml.completed_video_count, ml.valid_video_count,
        COALESCE(ml.last_learned_at, ml.started_at) AS last_learned_at,
        COALESCE(
@@ -39,23 +38,12 @@ SELECT ml.course_id, ml.course_title, c.cover_status, c.cover_object_key,
            WHERE ch.course_id = ml.course_id AND ch.enabled = 1 AND v.enabled = 1
              AND v.status = 'READY'
            ORDER BY ch.sort_order, v.sort_order, v.id LIMIT 1)
-       ) AS next_video_id,
-       (SELECT lac.status FROM learning_assist_contents lac
-         WHERE lac.course_id = ml.course_id) AS assist_status
+       ) AS next_video_id
   FROM v_my_learning ml
   JOIN courses c ON c.id = ml.course_id
   JOIN course_categories cat ON cat.id = c.category_id
  WHERE ml.user_id = :user_id AND c.status = 'PUBLISHED'
 """
-
-_ALLOWED_ASSIST = {"PENDING", "PROCESSING", "READY", "EMPTY", "FAILED"}
-
-
-def _assist(sensitivity: str, stored: object) -> LearningAssistData:
-    if sensitivity == "SENSITIVE":
-        return LearningAssistData(status="DISABLED")
-    status = str(stored) if stored is not None else "PENDING"
-    return LearningAssistData(status=status if status in _ALLOWED_ASSIST else "PENDING")
 
 
 def _cover(
@@ -67,7 +55,7 @@ def _cover(
     course_version: int,
 ) -> LearningCoverData:
     return LearningCoverData(
-        status=status,
+        status=cast("Any", status),
         url=signed_cover_url(
             status=status,
             course_id=course_id,
@@ -100,14 +88,12 @@ def _item(row: Any) -> MyLearningItem:
         ),
         lecturer={"id": str(row["lecturer_id"]), "displayName": str(row["lecturer_name"])},
         category={"id": str(row["category_id"]), "name": str(row["category_name"])},
-        sensitivity=str(row["sensitivity"]),
-        status=status,
+        status=cast("Any", status),
         completedVideoCount=int(row["completed_video_count"] or 0),
         totalVideoCount=int(row["valid_video_count"] or 0),
         lastLearnedAt=last_learned_at,
         nextVideoId=None if row["next_video_id"] is None else str(row["next_video_id"]),
         action=action,
-        learningAssist=_assist(str(row["sensitivity"]), row["assist_status"]),
     )
 
 
@@ -151,9 +137,10 @@ def list_my_learning(
             params,
         ).scalar_one()
     )
+    direction = "ASC" if query.sort == "recent_asc" else "DESC"
     statement = (
-        f"{_SELECT}{where} ORDER BY COALESCE(ml.last_learned_at, ml.started_at) DESC,"
-        " ml.course_id DESC LIMIT :limit OFFSET :offset"
+        f"{_SELECT}{where} ORDER BY COALESCE(ml.last_learned_at, ml.started_at) {direction},"
+        f" ml.course_id {direction} LIMIT :limit OFFSET :offset"
     )
     params["limit"] = query.pageSize
     params["offset"] = (query.page - 1) * query.pageSize

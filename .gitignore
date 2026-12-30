@@ -152,7 +152,6 @@ activemq-data/
 # Environments
 .env
 .envrc
-/keys
 .venv
 env/
 venv/
@@ -223,37 +222,28 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Qoder / PyCharm
+# Qoder / PyCharm / AI IDE helpers
 .idea/
+.workbuddy-ai/
+.zcode/
 
 # macOS
 .DS_Store
 
 # Local deployment secrets and generated assets
-preparation/.env
-preparation/**/.env
 /演示视频.mp4
 *.mp4
 *.mov
 *.mkv
-preparation/deploy/nginx/tls/*
-!preparation/deploy/nginx/tls/.gitkeep
-preparation/backups/
-preparation/database/demo/*
-!preparation/database/demo/seed_demo.py
-!preparation/database/demo/scenarios.json
-!preparation/database/demo/README.md
-!preparation/database/demo/verify_demo.py
-!preparation/database/demo/tests/
-preparation/database/demo/tests/*
-!preparation/database/demo/tests/*.py
-preparation/.qoder-office-docx-locks/
+/backups/
+database/demo/*
+!database/demo/seed_demo.py
+!database/demo/scenarios.json
+!database/demo/README.md
+!database/demo/verify_demo.py
+!database/demo/tests/
+database/demo/tests/*
+!database/demo/tests/*.py
 elp-api/.venv/
 elp-web/node_modules/
-
-# 部署编排移到仓库根目录后的敏感与生成资产（备份目录、TLS 证书、Office 锁文件）
-/backups/
-preparation/deploy/nginx/tls/*
-!preparation/deploy/nginx/tls/.gitkeep
-preparation/.qoder-office-docx-locks/
 .qoder-office-docx-locks/

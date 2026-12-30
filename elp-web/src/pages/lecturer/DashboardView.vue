@@ -2,38 +2,26 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import { getLecturerDashboard } from '@/api/management/dashboard'
 import { describeManagementError } from '@/api/management/courses'
-import type { CourseStatus, LecturerDashboardData } from '@/api/management/types'
+import type { LecturerDashboardData } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
 import PermissionGate from '@/components/common/PermissionGate.vue'
 import MetricCard from '@/components/statistics/MetricCard.vue'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
 import { PERMISSIONS } from '@/router/modules/permissions'
-import { useUserStore } from '@/stores/user'
+import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const dashboard = ref<LecturerDashboardData | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
 const statusText = ref('正在加载教学工作台……')
 
-const statusLabels: Record<CourseStatus, string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
-const statusTypes: Record<CourseStatus, 'info' | 'warning' | 'success' | 'danger'> = {
-  DRAFT: 'info',
-  PENDING_REVIEW: 'warning',
-  PUBLISHED: 'success',
-  REJECTED: 'danger',
-  OFFLINE: 'info',
-}
+const statusLabels = COURSE_STATUS_LABELS
+const statusTypes = COURSE_STATUS_TAG_TYPES
 const pendingTaskCount = computed(() => {
   const summary = dashboard.value?.summary
   if (!summary) return 0
@@ -42,21 +30,6 @@ const pendingTaskCount = computed(() => {
 const rejectedCourses = computed(
   () => dashboard.value?.recentCourses.filter((course) => course.status === 'REJECTED') ?? [],
 )
-
-function formatDateTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
 
 async function loadDashboard(): Promise<void> {
   if (loading.value) return
@@ -67,11 +40,7 @@ async function loadDashboard(): Promise<void> {
     dashboard.value = await getLecturerDashboard()
     statusText.value = '教学工作台已加载。'
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/lecturer/dashboard'))
-      return
-    }
+    if (await handleSessionLost(error, '/lecturer/dashboard')) return
     errorMessage.value = describeManagementError(error).message
     statusText.value = '教学工作台加载失败，请重试。'
   } finally {
@@ -87,6 +56,10 @@ function goCourses(): void {
   void router.push('/lecturer/courses')
 }
 
+function goComments(): void {
+  void router.push('/lecturer/comments')
+}
+
 function goStatistics(): void {
   void router.push('/lecturer/statistics')
 }
@@ -97,10 +70,6 @@ function goEdit(courseId: string): void {
 
 function goPreview(courseId: string): void {
   void router.push(`/lecturer/courses/${courseId}/preview`)
-}
-
-function goQuizCenter(): void {
-  void router.push('/quizzes')
 }
 
 onMounted(() => {
@@ -307,12 +276,7 @@ onMounted(() => {
             </PermissionGate>
             <PermissionGate :permission="PERMISSIONS.statsOwnCourses">
               <el-button class="quick-action" @click="goStatistics">
-                <span class="quick-copy"><strong>教学统计</strong><small>分析课程学习数据</small></span>
-              </el-button>
-            </PermissionGate>
-            <PermissionGate :permission="PERMISSIONS.quizTake">
-              <el-button class="quick-action" @click="goQuizCenter">
-                <span class="quick-copy"><strong>测验中心</strong><small>查看与参与测验</small></span>
+                <span class="quick-copy"><strong>课程统计</strong><small>分析本人课程学习数据</small></span>
               </el-button>
             </PermissionGate>
           </div>

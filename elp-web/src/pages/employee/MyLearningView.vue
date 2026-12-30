@@ -2,18 +2,16 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import { getCourseCategories } from '@/api/courses/catalog'
 import type { CategorySummary } from '@/api/courses/types'
 import { getMyLearning } from '@/api/learning/dashboard'
 import type { MyLearningListData } from '@/api/learning/types'
 import { describeManagementError } from '@/api/management/courses'
 import LearningCourseCard from '@/components/course/LearningCourseCard.vue'
-import { useUserStore } from '@/stores/user'
+import { useSessionGuard } from '@/composables/useSessionGuard'
 
 const router = useRouter()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const categories = ref<CategorySummary[]>([])
 const learning = ref<MyLearningListData | null>(null)
 const loading = ref(false)
@@ -23,6 +21,7 @@ const filters = reactive({
   tab: 'learning' as 'learning' | 'completed',
   keyword: '',
   categoryId: '',
+  sort: 'recent_desc' as 'recent_desc' | 'recent_asc',
 })
 const page = ref(1)
 const pageSize = ref(20)
@@ -34,6 +33,7 @@ async function loadLearning(): Promise<void> {
     tab: filters.tab,
     keyword: filters.keyword || undefined,
     categoryId: filters.categoryId || undefined,
+    sort: filters.sort,
     page: page.value,
     pageSize: pageSize.value,
   }
@@ -47,11 +47,7 @@ async function loadLearning(): Promise<void> {
     statusText.value = `共 ${data.total} 门课程。`
   } catch (error) {
     if (generation !== loadGeneration) return
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/my-learning'))
-      return
-    }
+    if (await handleSessionLost(error, '/my-learning')) return
     errorMessage.value = describeManagementError(error).message
     statusText.value = '我的学习加载失败，请重试。'
   } finally {
@@ -80,6 +76,7 @@ function selectCategory(categoryId: string): void {
 function resetFilters(): void {
   filters.keyword = ''
   filters.categoryId = ''
+  filters.sort = 'recent_desc'
   applyFilters()
 }
 
@@ -163,6 +160,16 @@ onMounted(() => {
         </div>
 
         <div class="filter-actions">
+          <el-select
+            v-model="filters.sort"
+            aria-label="排序方式"
+            style="width: 156px"
+            :disabled="loading"
+            @change="applyFilters"
+          >
+            <el-option label="最近学习（降序）" value="recent_desc" />
+            <el-option label="最近学习（升序）" value="recent_asc" />
+          </el-select>
           <el-form-item prop="keyword" class="keyword-field">
             <el-input
               v-model="filters.keyword"

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>我的学习 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>学习工作台</a>
+    <a>课程中心</a>
+    <a class="on">我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user" title="姓名与角色只读展示 · 修改密码 · 退出登录">
+    <div class="avatar">张</div>
+    <div><div class="nm">张明</div><div class="rl">员工</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 学员工作台 / <b>我的学习</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>我的学习</h1>
+      <p>查看已开始学习的课程状态、已完成视频数与最近学习记录，不展示课程完成百分比。</p>
+    </div>
+    <button class="btn">前往课程中心</button>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <span class="tb on">学习中（3）</span>
+      <span class="tb">已完成（4）</span>
+    </div>
+
+    <div class="card-b" style="padding-bottom:6px;">
+      <div class="fbar" style="margin-bottom:8px;">
+        <input class="input" style="width:240px;height:32px;" placeholder="搜索已学课程名称">
+        <select class="sel" style="width:140px;height:32px;">
+          <option>全部分类</option>
+          <option>合规风控</option>
+          <option>信息安全</option>
+          <option>岗位技能</option>
+          <option>职业素养</option>
+          <option>新员工</option>
+        </select>
+        <select class="sel" style="width:150px;height:32px;">
+          <option>按最近学习时间降序</option>
+          <option>按最近学习时间升序</option>
+        </select>
+        <div class="sp"></div>
+        <button class="btn">重置</button>
+        <button class="btn p">筛选</button>
+      </div>
+    </div>
+
+    <table class="tbl">
+      <tr>
+        <th style="width:76px;">封面</th>
+        <th>课程名称</th>
+        <th>分类</th>
+        <th>讲师</th>
+        <th>学习状态</th>
+        <th>已完成视频 / 有效视频</th>
+        <th>最近学习时间</th>
+        <th>操作</th>
+      </tr>
+      <tr>
+        <td><div class="mini-cv">合</div></td>
+        <td>
+          <div style="font-weight:600;">企业合规与风险管理</div>
+          <div class="sub">当前停留：2.2 风险识别与评估方法（12:48）</div>
+        </td>
+        <td>合规风控</td>
+        <td>李老师</td>
+        <td><span class="tag o"><span class="dot"></span>学习中</span></td>
+        <td style="font-variant-numeric:tabular-nums;">已完成 2 / 7 个视频</td>
+        <td>2026-12-20 14:22</td>
+        <td><div class="ops"><button class="btn p sm">继续学习</button><a class="link" style="align-self:center;">课程详情</a></div></td>
+      </tr>
+      <tr>
+        <td><div class="mini-cv">安</div></td>
+        <td>
+          <div style="font-weight:600;">信息安全与数据合规</div>
+          <div class="sub">当前停留：1.2 终端安全与口令规范（08:15）</div>
+        </td>
+        <td>信息安全</td>
+        <td>王老师</td>
+        <td><span class="tag o"><span class="dot"></span>学习中</span></td>
+        <td style="font-variant-numeric:tabular-nums;">已完成 1 / 6 个视频</td>
+        <td>2026-12-18 17:40</td>
+        <td><div class="ops"><button class="btn p sm">继续学习</button><a class="link" style="align-self:center;">课程详情</a></div></td>
+      </tr>
+      <tr>
+        <td><div class="mini-cv">办</div></td>
+        <td>
+          <div style="font-weight:600;">办公软件效率提升实务</div>
+          <div class="sub">当前停留：2.2 表格函数批量清洗（14:02）</div>
+        </td>
+        <td>岗位技能</td>
+        <td>陈老师</td>
+        <td><span class="tag o"><span class="dot"></span>学习中</span></td>
+        <td style="font-variant-numeric:tabular-nums;">已完成 3 / 5 个视频</td>
+        <td>2026-12-16 11:15</td>
+        <td><div class="ops"><button class="btn p sm">继续学习</button><a class="link" style="align-self:center;">课程详情</a></div></td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <div class="card-h">
+      <h2>已完成课程（切换至「已完成」标签展示）</h2>
+      <span style="font-size:12px;color:#64748b;">全部视频已完成，入口显示“复习课程”</span>
+    </div>
+    <table class="tbl">
+      <tr>
+        <th style="width:76px;">封面</th>
+        <th>课程名称</th>
+        <th>分类</th>
+        <th>讲师</th>
+        <th>学习状态</th>
+        <th>已完成视频 / 有效视频</th>
+        <th>最近学习时间</th>
+        <th>操作</th>
+      </tr>
+      <tr>
+        <td><div class="mini-cv">新</div></td>
+        <td><div style="font-weight:600;">新员工入职培训（修订版）</div></td>
+        <td>新员工</td>
+        <td>陈老师</td>
+        <td><span class="tag g"><span class="dot"></span>已完成</span></td>
+        <td style="font-variant-numeric:tabular-nums;">已完成 6 / 6 个视频</td>
+        <td>2026-12-12 16:08</td>
+        <td><div class="ops"><button class="btn sm">复习课程</button><a class="link" style="align-self:center;">课程详情</a></div></td>
+      </tr>
+      <tr>
+        <td><div class="mini-cv">反</div></td>
+        <td><div style="font-weight:600;">反商业贿赂与职业操守</div></td>
+        <td>合规风控</td>
+        <td>李老师</td>
+        <td><span class="tag g"><span class="dot"></span>已完成</span></td>
+        <td style="font-variant-numeric:tabular-nums;">已完成 5 / 5 个视频</td>
+        <td>2026-12-10 09:32</td>
+        <td><div class="ops"><button class="btn sm">复习课程</button><a class="link" style="align-self:center;">课程详情</a></div></td>
+      </tr>
+    </table>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

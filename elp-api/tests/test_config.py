@@ -1,71 +1,23 @@
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings, get_settings
+from app.core.config import (
+    _DEVELOPMENT_DB_PASSWORD,
+    _DEVELOPMENT_MINIO_SECRET,
+    Settings,
+    get_settings,
+)
 
 
-def test_learning_defaults() -> None:
-    settings = Settings(_env_file=None)
+def test_learning_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MINIO_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("MINIO_SECRET_KEY", raising=False)
+    settings = Settings()
 
     assert settings.learning_session_ttl_seconds == 1800
     assert settings.learning_completion_threshold_ratio == 0.90
-    # 未显式配置时按服务方预设解析，默认服务方为 glm。
-    assert settings.ai_model == ""
-    assert settings.ai_endpoint.provider == "glm"
-    assert settings.ai_endpoint.model == "glm-5.3-flash"
-
-
-def test_ai_model_can_be_overridden_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AI_MODEL", "custom-glm")
-    assert Settings(_env_file=None).ai_model == "custom-glm"
-
-
-def test_deepseek_provider_preset() -> None:
-    settings = Settings(_env_file=None, ai_provider="deepseek")
-
-    assert settings.ai_endpoint.provider == "deepseek"
-    assert settings.ai_endpoint.base_url == "https://api.deepseek.com"
-    assert settings.ai_endpoint.model == "deepseek-flash"
-
-
-def test_ai_qa_endpoint_follows_provider_by_default() -> None:
-    settings = Settings(_env_file=None, ai_provider="deepseek", ai_api_key="assist-key")
-
-    assert settings.ai_qa_endpoint == settings.ai_endpoint
-
-
-def test_ai_qa_key_overrides_assistance_key_on_same_provider() -> None:
-    """只轮换问答密钥时不能继续用生成密钥。"""
-    settings = Settings(
-        _env_file=None,
-        ai_provider="glm",
-        ai_api_key="assist-key",
-        ai_qa_api_key="qa-key",
-    )
-
-    assert settings.ai_qa_endpoint.provider == "glm"
-    assert settings.ai_qa_endpoint.model == "glm-5.3-flash"
-    assert settings.ai_qa_endpoint.api_key == "qa-key"
-    assert settings.ai_endpoint.api_key == "assist-key"
-
-
-def test_ai_qa_endpoint_can_use_separate_provider_and_key() -> None:
-    settings = Settings(
-        _env_file=None,
-        ai_enabled=True,
-        ai_provider="glm",
-        ai_qa_provider="deepseek",
-        ai_qa_api_key="qa-key",
-    )
-
-    assert settings.ai_qa_endpoint.provider == "deepseek"
-    assert settings.ai_qa_endpoint.model == "deepseek-flash"
-    assert settings.ai_qa_endpoint.api_key == "qa-key"
-
-
-def test_separate_ai_qa_provider_requires_its_own_key() -> None:
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, ai_enabled=True, ai_provider="glm", ai_qa_provider="deepseek")
+    assert settings.minio_access_key == "elp-app"
+    assert settings.minio_secret_key == _DEVELOPMENT_MINIO_SECRET
 
 
 def test_comma_separated_security_lists(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -83,23 +35,24 @@ def test_comma_separated_security_lists(monkeypatch: pytest.MonkeyPatch) -> None
 @pytest.mark.parametrize("ratio", [0, -0.1, 1.1])
 def test_invalid_completion_threshold_is_rejected(ratio: float) -> None:
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, learning_completion_threshold_ratio=ratio)
+        Settings(learning_completion_threshold_ratio=ratio)
 
 
 def test_wildcard_proxy_is_rejected() -> None:
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, trust_proxy_headers=True, forwarded_allow_ips="*")
+        Settings(trust_proxy_headers=True, forwarded_allow_ips="*")
 
 
 def test_multiple_api_workers_are_rejected_until_state_is_shared() -> None:
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, api_workers=2)
+        Settings(api_workers=2)
 
 
 def _production(**overrides: object) -> Settings:
     """其余生产项全部合规，只让被测的一项不合规，避免用例因别的原因“碰巧”被拒。"""
     values: dict[str, object] = {
         "app_env": "production",
+        "database_url": "mariadb+pymysql://elp_app:prod-db-secret-2026@mariadb:3306/elp?charset=utf8mb4",
         "session_cookie_secure": True,
         "minio_public_endpoint": "https://media.example.test",
         "cors_allowed_origins": ["https://learn.example.test"],
@@ -108,7 +61,7 @@ def _production(**overrides: object) -> Settings:
         "trusted_hosts": ["learn.example.test", "127.0.0.1"],
     }
     values.update(overrides)
-    settings = Settings(_env_file=None, **values)  # type: ignore[arg-type]
+    settings = Settings(**values)  # type: ignore[arg-type]
     return settings
 
 
@@ -127,11 +80,23 @@ def test_production_requires_an_independent_auth_secret() -> None:
     with pytest.raises(ValidationError):
         _production(auth_secret="")
 
-    development = Settings(_env_file=None, auth_secret="", minio_secret_key="storage-secret")
+    development = Settings(auth_secret="", minio_secret_key="storage-secret")
     assert development.auth_signing_secret == "storage-secret"
 
     explicit = _production()
     assert explicit.auth_signing_secret == "auth-domain-secret"
+
+
+def test_production_rejects_builtin_development_credentials() -> None:
+    """生产环境严禁沿用开发/演示内置默认数据库密码或对象存储密钥。"""
+    with pytest.raises(ValidationError):
+        _production(
+            database_url=(
+                f"mariadb+pymysql://elp_app:{_DEVELOPMENT_DB_PASSWORD}@mariadb:3306/elp?charset=utf8mb4"
+            )
+        )
+    with pytest.raises(ValidationError):
+        _production(minio_secret_key=_DEVELOPMENT_MINIO_SECRET)
 
 
 def test_production_requires_real_trusted_hosts_and_debug_off() -> None:
@@ -144,7 +109,7 @@ def test_production_requires_real_trusted_hosts_and_debug_off() -> None:
         _production(debug=True)
 
     assert _production().trusted_hosts == ["learn.example.test", "127.0.0.1"]
-    development = Settings(_env_file=None, trusted_hosts=["localhost", "127.0.0.1"])
+    development = Settings(trusted_hosts=["localhost", "127.0.0.1"])
     assert development.trusted_hosts == ["localhost", "127.0.0.1"]
 
 
@@ -152,13 +117,14 @@ def test_samesite_none_requires_secure_cookie() -> None:
     """浏览器会丢弃未标记 Secure 的 SameSite=None Cookie，配置层直接拒绝。"""
     with pytest.raises(ValidationError):
         Settings(
-            _env_file=None,
             session_cookie_samesite="none",
             session_cookie_secure=False,
         )
 
-    assert Settings(
-        _env_file=None,
-        session_cookie_samesite="none",
-        session_cookie_secure=True,
-    ).session_cookie_samesite == "none"
+    assert (
+        Settings(
+            session_cookie_samesite="none",
+            session_cookie_secure=True,
+        ).session_cookie_samesite
+        == "none"
+    )

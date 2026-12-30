@@ -1,22 +1,20 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-import CoursesView from '@/pages/lecturer/CoursesView.vue'
-import CourseEditView from '@/pages/lecturer/CourseEditView.vue'
-import DashboardView from '@/pages/lecturer/DashboardView.vue'
-
 import { PERMISSIONS } from './permissions'
+
+const CourseEditView = () => import('@/pages/lecturer/CourseEditView.vue')
 
 export const lecturerRoutes: RouteRecordRaw[] = [
   {
     path: '/lecturer/dashboard',
     name: 'lecturer-dashboard',
-    component: DashboardView,
+    component: () => import('@/pages/lecturer/DashboardView.vue'),
     meta: { requiresAuth: true, permissions: [PERMISSIONS.courseManageOwn] },
   },
   {
     path: '/lecturer/courses',
     name: 'lecturer-courses',
-    component: CoursesView,
+    component: () => import('@/pages/lecturer/CoursesView.vue'),
     meta: {
       requiresAuth: true,
       permissions: [PERMISSIONS.courseManageOwn, PERMISSIONS.courseManageAll],
@@ -36,5 +34,11 @@ export const lecturerRoutes: RouteRecordRaw[] = [
       requiresAuth: true,
       permissions: [PERMISSIONS.courseManageOwn, PERMISSIONS.courseManageAll],
     },
+  },
+  {
+    path: '/lecturer/comments',
+    name: 'lecturer-comments',
+    component: () => import('@/pages/lecturer/CommentsView.vue'),
+    meta: { requiresAuth: true, permissions: [PERMISSIONS.courseReplyOwn] },
   },
 ]

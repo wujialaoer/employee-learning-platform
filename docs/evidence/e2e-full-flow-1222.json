@@ -1,0 +1,108 @@
+{
+  "startedAt": "2026-12-25T15:20:04.793546+00:00",
+  "finishedAt": "2026-12-25T15:20:27.772258+00:00",
+  "webOrigin": "http://127.0.0.1:18080",
+  "passed": 8,
+  "failed": 0,
+  "steps": [
+    {
+      "code": "E2E-01",
+      "title": "全栈健康检查、Nginx SPA 代理与数据库 1222 基线核验",
+      "status": "PASS",
+      "durationMs": 53,
+      "details": {
+        "tables": 19,
+        "views": 5,
+        "triggers": 38,
+        "alembicHead": "0008_contract_1222_core",
+        "health": "UP"
+      }
+    },
+    {
+      "code": "E2E-02",
+      "title": "登录认证、首次登录强制改密拦截与旧会话吊销",
+      "status": "PASS",
+      "durationMs": 881,
+      "details": {
+        "unlockedAccounts": [
+          "e2e_admin",
+          "e2e_lec_a",
+          "e2e_lec_b",
+          "e2e_emp1",
+          "e2e_emp2"
+        ],
+        "oldSessionRevoked": true
+      }
+    },
+    {
+      "code": "E2E-03",
+      "title": "三角色权限隔离、CSRF 校验、分类启停与空草稿物理删除",
+      "status": "PASS",
+      "durationMs": 82,
+      "details": {
+        "categoryId": "cf1bfd01-dd54-4092-82ed-9f64088edfc0",
+        "emptyDraftDeleted": true
+      }
+    },
+    {
+      "code": "E2E-04",
+      "title": "Silo Presigned POST 真实直传、Worker FFmpeg 元数据/封面提取与审核驳回重提通过",
+      "status": "PASS",
+      "durationMs": 5132,
+      "details": {
+        "courseAId": "be8ddb6c-b630-4d99-8cb5-572919f3ffbc",
+        "v1DurationSec": 10,
+        "v2DurationSec": 10,
+        "coverStatus": "READY",
+        "courseBId": "fdf4e7e0-1d1c-4542-88fd-8a72b58659f8"
+      }
+    },
+    {
+      "code": "E2E-05",
+      "title": "私有视频经 Nginx Range 206 流式播放、签名封面 200/304 与未授权拦截",
+      "status": "PASS",
+      "durationMs": 78,
+      "details": {
+        "range206Bytes": 1024,
+        "coverEtag304": true,
+        "unauthorizedBlocked": true
+      }
+    },
+    {
+      "code": "E2E-06",
+      "title": "真实时钟断点续播、幂等/序号冲突、两章完成汇总与不回退校验",
+      "status": "PASS",
+      "durationMs": 16516,
+      "details": {
+        "courseStatus": "COMPLETED",
+        "completedVideos": 2,
+        "totalVideos": 2,
+        "neverReverted": true
+      }
+    },
+    {
+      "code": "E2E-07",
+      "title": "评分、多评论、3 层回复、讲师回复标识及管理员隐藏/恢复评分联动",
+      "status": "PASS",
+      "durationMs": 131,
+      "details": {
+        "initialAvg": 6.0,
+        "hiddenAvg": 10.0,
+        "restoredAvg": 6.0,
+        "replyDepthVerified": 3
+      }
+    },
+    {
+      "code": "E2E-08",
+      "title": "学习统计（管理员全量 vs 讲师本人、零百分比）与下架/重新上架闭环",
+      "status": "PASS",
+      "durationMs": 101,
+      "details": {
+        "adminCourseCount": 3,
+        "lecturerACourseCount": 2,
+        "adminCompletedLearners": 1,
+        "offlineThenRepublishVerified": true
+      }
+    }
+  ]
+}

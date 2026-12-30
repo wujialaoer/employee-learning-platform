@@ -5,7 +5,7 @@
 1. 当前用户能不能在课程管理模块里看到/编辑这门课程（角色 + 资源归属 + 资源状态）。
    不可见的非公开资源统一 ``404 COURSE_NOT_FOUND``，模块无权访问统一 ``403 FORBIDDEN``，
    两者不得互相替代（AGENTS §4.1）。
-2. 响应可以出现哪些能力标记（``capabilities``）、封面占位结构和学习辅助状态。
+2. 响应可以出现哪些能力标记（``capabilities``）与封面占位结构。
    ``canSubmit`` 只表达“状态与归属允许提交”；发布门槛由 P0-09A 在提交事务内复核
    （API §9.5 明确前端预校验不能替代服务端校验），本模块不复制发布条件。
 3. 数据库 ``SIGNAL SQLSTATE '45000'`` 的固定字面量如何映射为 HTTP 状态与 §16 业务码，
@@ -33,10 +33,8 @@ from app.schemas.course import (
     CourseCapabilities,
     CourseCategoryRef,
     CourseCoverData,
-    CourseSensitivity,
     CourseStatus,
     CoverStatus,
-    LearningAssistStatus,
 )
 from app.services.cover_tokens import signed_cover_url
 from app.services.permissions import permissions_for_roles
@@ -59,7 +57,6 @@ DB_SIGNAL_ERRORS: dict[str, tuple[int, str]] = {
     "COURSE_APPROVAL_VERSION_MISMATCH": (409, "INVALID_STATE_TRANSITION"),
     "RESOURCE_SCOPE_IMMUTABLE": (409, "INVALID_STATE_TRANSITION"),
     "AUDIT_RECORD_APPEND_ONLY": (409, "INVALID_STATE_TRANSITION"),
-    "SENSITIVE_AI_FORBIDDEN": (409, "INVALID_STATE_TRANSITION"),
     "COURSE_AUDIT_VERSION_MISMATCH": (409, "VERSION_CONFLICT"),
     "INVALID_COURSE_VERSION": (409, "VERSION_CONFLICT"),
     "COURSE_VERSION_REQUIRED": (409, "VERSION_CONFLICT"),
@@ -99,25 +96,12 @@ DB_SIGNAL_ERRORS: dict[str, tuple[int, str]] = {
     "MEDIA_JOB_SCOPE_IMMUTABLE": (409, "INVALID_STATE_TRANSITION"),
     "MEDIA_JOB_SCOPE_MISMATCH": (409, "INVALID_STATE_TRANSITION"),
     "MEDIA_JOB_TERMINAL_IMMUTABLE": (409, "INVALID_STATE_TRANSITION"),
-    # 评论回复层级与归属兜底。
+    # 评论回复层级、防成环与归属兜底。
     "REPLY_OWNER_MISMATCH": (409, "INVALID_STATE_TRANSITION"),
-    # 测验快照与作答归属兜底。
-    "QUIZ_ANSWER_SCOPE_IMMUTABLE": (409, "QUIZ_SNAPSHOT_CONFLICT"),
-    "QUIZ_ANSWER_SCOPE_MISMATCH": (409, "QUIZ_SNAPSHOT_CONFLICT"),
-    "QUIZ_ANSWER_SNAPSHOT_MISMATCH": (409, "QUIZ_SNAPSHOT_CONFLICT"),
-    "QUIZ_ATTEMPT_SNAPSHOT_LOCKED": (409, "QUIZ_SNAPSHOT_CONFLICT"),
-    "QUIZ_OPTION_SCOPE_IMMUTABLE": (409, "QUIZ_SNAPSHOT_CONFLICT"),
-    "QUIZ_QUESTION_SCOPE_IMMUTABLE": (409, "QUIZ_SNAPSHOT_CONFLICT"),
-    "QUIZ_OPTION_MISMATCH": (409, "QUIZ_ANSWER_INVALID"),
-    "QUIZ_SCORE_INVALID": (409, "QUIZ_SCORE_INVALID"),
-    "QUIZ_OPTION_HAS_ACTIVE_ATTEMPTS": (409, "QUIZ_HAS_ACTIVE_ATTEMPTS"),
-    "QUIZ_QUESTION_HAS_ACTIVE_ATTEMPTS": (409, "QUIZ_HAS_ACTIVE_ATTEMPTS"),
-    "SUBMITTED_ANSWER_LOCKED": (409, "ATTEMPT_ALREADY_SUBMITTED"),
-    "SUBMITTED_ATTEMPT_LOCKED": (409, "ATTEMPT_ALREADY_SUBMITTED"),
-    "SUBMITTED_ATTEMPT_ANSWERS_REQUIRED": (409, "ATTEMPT_ANSWERS_REQUIRED"),
-    # 会话替代与课程发布状态兜底（与 §4.4 的运行时错误码同名同义）。
+    "COMMENT_REPLY_CYCLE": (409, "INVALID_STATE_TRANSITION"),
+    # 会话替代与课程发布状态兜底。
     "SESSION_SUPERSEDED": (409, "SESSION_SUPERSEDED"),
-    "COURSE_NOT_PUBLISHED": (409, "COURSE_NOT_PUBLISHED"),
+    "COURSE_NOT_PUBLISHED": (409, "INVALID_STATE_TRANSITION"),
 }
 
 SIGNAL_MESSAGES: dict[str, str] = {
@@ -130,10 +114,6 @@ SIGNAL_MESSAGES: dict[str, str] = {
     "COURSE_NOT_READY": "Course does not satisfy review requirements",
     "SESSION_SUPERSEDED": "Learning session is no longer active",
     "SEQUENCE_CONFLICT": "Progress event sequence conflicts with the server",
-    "QUIZ_SNAPSHOT_CONFLICT": "Quiz snapshot has changed",
-    "QUIZ_HAS_ACTIVE_ATTEMPTS": "Quiz item already has active attempts",
-    "ATTEMPT_ALREADY_SUBMITTED": "Quiz attempt is already submitted",
-    "COURSE_NOT_PUBLISHED": "Course is not published",
 }
 
 # §5.3 状态表：讲师可编辑本人 DRAFT/REJECTED；管理员额外可编辑 OFFLINE；
@@ -175,7 +155,6 @@ class CourseFacts:
     id: str
     lecturer_id: str
     status: CourseStatus
-    sensitivity: CourseSensitivity
     version: int
     cover_status: str
     published_at: datetime | None
@@ -188,7 +167,6 @@ class CourseFacts:
             id=course.id,
             lecturer_id=course.lecturer_id,
             status=course.status,  # type: ignore[arg-type]
-            sensitivity=course.sensitivity,  # type: ignore[arg-type]
             version=int(course.version),
             cover_status=str(course.cover_status),
             published_at=course.published_at,
@@ -203,7 +181,6 @@ class CourseFacts:
             id=str(row["id"]),
             lecturer_id=str(row["lecturer_id"]),
             status=str(row["status"]),  # type: ignore[arg-type]
-            sensitivity=str(row["sensitivity"]),  # type: ignore[arg-type]
             version=int(str(row["version"])),
             cover_status=str(row["cover_status"]),
             published_at=published_at if isinstance(published_at, datetime) else None,
@@ -333,7 +310,6 @@ def capabilities(access: CourseAccess, course: CourseFacts) -> CourseCapabilitie
         canSubmit=submittable,
         canPreview=manageable,
         canViewStats=stats_allowed,
-        canManageQuiz=manageable and "quiz:manage:own" in access.permissions,
     )
 
 
@@ -359,22 +335,6 @@ def category_reference(category_id: str, name: str, enabled: object) -> CourseCa
         name=name,
         enabled=str(enabled) in {"1", "True", "true"} or enabled is True,
     )
-
-
-def learning_assist_status(sensitivity: str, stored_status: str | None) -> LearningAssistStatus:
-    """§5.7 学习辅助状态：敏感课程恒为 ``DISABLED``，未生成过视为 ``PENDING``。"""
-    if sensitivity == "SENSITIVE":
-        return "DISABLED"
-    if stored_status is None:
-        return "PENDING"
-    allowed: tuple[LearningAssistStatus, ...] = (
-        "PENDING",
-        "PROCESSING",
-        "READY",
-        "EMPTY",
-        "FAILED",
-    )
-    return stored_status if stored_status in allowed else "PENDING"
 
 
 def translate_db_error(exc: DBAPIError) -> AuthError | None:

@@ -1,9 +1,8 @@
 /*
- * 结构类：移植自 UI参考/适配最新版/assets/ui.css（设计稿「适配最新版」共享样式）。
+ * 公共结构类：对齐 docs/ui-design/assets/ui.css 共享样式。
  *
- * 统一加 ui- 前缀：设计稿里的 .card、.tag、.empty 等类名在各组件的 scoped 样式中已被占用，
- * 直接全局引入会误伤既有页面。页面特有的样式仍写在各自的 <style scoped> 中。
- * 设计令牌与 Element Plus 外观见 main.css。
+ * 统一采用 ui- 前缀，避免与各页面 scoped 类名冲突；页面特有样式写在各自 <style scoped> 中。
+ * 设计令牌见 tokens.css，外壳与 Element Plus 覆写见 main.css。
  */
 
 /* 区块级页头：同一页里的第二个标题（如“最近学习”） */
@@ -771,30 +770,6 @@
 .ui-chap .ui-du {
   margin-left: auto;
   color: var(--elp-muted);
-  font-size: 12px;
-}
-
-/* AI 学习辅助 */
-.ui-ai .ui-q {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--elp-hairline-row);
-  color: var(--elp-text-secondary);
-  font-size: 13px;
-}
-
-.ui-ai .ui-q:last-child {
-  border-bottom: 0;
-}
-
-.ui-ai .ui-q b {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--elp-text);
-  font-weight: 500;
-}
-
-.ui-ai .ui-ts {
-  color: var(--elp-primary);
   font-size: 12px;
 }
 

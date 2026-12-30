@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>评价内容管理 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>平台工作台</a>
+    <a>课程审核</a>
+    <a>全部课程</a>
+    <a>分类管理</a>
+    <a class="on">评价管理</a>
+    <a>学习统计</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar adm">周</div>
+    <div><div class="nm">周管理</div><div class="rl">管理员</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 管理员工作台 / <b>评价内容管理</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>评价内容管理</h1>
+      <p>隐藏评价仅管理端可见（其下回复一并不在公开列表展示，也不计入平均评分）；恢复后重新进入公开列表并计入平均评分。</p>
+    </div>
+    <span style="font-size:13px;color:#64748b;">共 142 条评价 · 已隐藏 2 条</span>
+  </div>
+
+  <div class="fbar">
+    <select class="sel" style="width:220px;height:32px;"><option>全部课程</option><option>企业合规与风险管理</option><option>跨部门协作与高效沟通</option><option>信息安全与数据合规</option></select>
+    <select class="sel" style="width:150px;height:32px;"><option>全部处置状态</option><option>公开（VISIBLE）</option><option>已隐藏（HIDDEN）</option></select>
+    <input class="input" style="width:220px;height:32px;" placeholder="搜索评价人或评价内容">
+    <div class="sp"></div>
+    <button class="btn">重置</button>
+    <button class="btn p">筛选</button>
+  </div>
+
+  <div class="cols" style="grid-template-columns:1fr 380px;">
+    <section class="card">
+      <div class="card-h">
+        <h2>全平台评价列表（含已隐藏）</h2>
+        <span style="font-size:12px;color:#64748b;">不物理删除 · 处置记录只追加 · 纯文本渲染</span>
+      </div>
+
+      <div class="cmt">
+        <div class="hd">
+          <div class="avatar">李</div>
+          <div style="flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <b style="font-size:13px;">李婷</b>
+              <span class="tag b">企业合规与风险管理</span>
+              <span class="stars">★★★★★★★★★★</span>
+              <span style="font-size:12px;color:#5c6470;">10 分</span>
+              <span class="tag g"><span class="dot"></span>公开 VISIBLE</span>
+              <span class="badge ver">处置 v1</span>
+            </div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">2026-12-20 14:02</div>
+          </div>
+          <button class="btn d sm">隐藏评价</button>
+        </div>
+        <div class="tx">第二章案例很贴近实际业务，风险评估矩阵的讲解非常清楚，建议补充一个跨部门整改闭环的示例。</div>
+        <div class="rp-list">
+          <div class="rp">
+            <div class="rp-hd"><b>李老师</b><span class="badge lec">讲师回复</span><span>2026-12-20 15:18</span></div>
+            <div class="rp-tx">感谢建议，第三章 3.3 节已补充跨部门整改闭环的完整案例拆解。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cmt" style="background:#fdf8f8;">
+        <div class="hd">
+          <div class="avatar" style="background:#fdecec;color:#d93025;">孙</div>
+          <div style="flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <b style="font-size:13px;">孙浩</b>
+              <span class="tag n">跨部门协作与高效沟通</span>
+              <span style="font-size:12px;color:#64748b;">2 分（不计入均分）</span>
+              <span class="tag r"><span class="dot"></span>已隐藏 HIDDEN</span>
+              <span class="badge ver">处置 v2</span>
+            </div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">2026-12-15 18:30 · 隐藏操作人：周管理（2026-12-16 09:12）</div>
+          </div>
+          <button class="btn sm" style="color:#1a9e55;border-color:#b9e3c9;">恢复公开</button>
+        </div>
+        <div class="tx">（此处仅管理员可见原评价纯文本内容）与课程主题无关的测试刷屏内容。</div>
+        <div class="note err" style="margin:8px 0 0 42px;font-size:12px;">
+          <b>隐藏原因（只追加记录）</b>：包含与课程内容无关的刷屏信息，经核实执行隐藏；其下 1 条回复同步不在公开列表展示。
+        </div>
+      </div>
+    </section>
+
+    <aside class="stack">
+      <section class="dialog">
+        <div class="dg-h">
+          <span>示例：隐藏评价二次确认</span>
+          <span class="tag r">高风险操作</span>
+        </div>
+        <div class="dg-b">
+          <p>目标评价：<b>李婷</b> · 《企业合规与风险管理》</p>
+          <p class="hint" style="margin-top:4px;">携带 <code>moderationVersion = 1</code> 与 <code>Idempotency-Key</code>。</p>
+          <div class="frm" style="margin-top:12px;">
+            <div class="row" style="grid-template-columns:1fr;">
+              <label style="text-align:left;">隐藏原因（必填，纯文本记录）</label>
+              <textarea class="ta" rows="3" placeholder="请说明具体违规或隐藏原因，将写入只追加处置记录…"></textarea>
+            </div>
+          </div>
+          <div class="confirm">
+            <span class="bx on">✓</span>
+            <span>我已知晓隐藏后该评价及回复仅管理端可见，且不再计入课程平均评分（后续可恢复）。</span>
+          </div>
+        </div>
+        <div class="dg-f">
+          <button class="btn sm">取消</button>
+          <button class="btn d sm">确认隐藏</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

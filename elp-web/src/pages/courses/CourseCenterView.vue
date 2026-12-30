@@ -2,17 +2,15 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import { getCourseCatalog, getCourseCategories } from '@/api/courses/catalog'
 import type { CategorySummary, CourseListData, CourseSort } from '@/api/courses/types'
 import { describeManagementError } from '@/api/management/courses'
 import CourseCard from '@/components/course/CourseCard.vue'
-import { useUserStore } from '@/stores/user'
+import { useSessionGuard } from '@/composables/useSessionGuard'
 
 const router = useRouter()
 const route = useRoute()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const categories = ref<CategorySummary[]>([])
 const courses = ref<CourseListData | null>(null)
 const loading = ref(false)
@@ -41,11 +39,7 @@ async function loadCourses(): Promise<void> {
     })
     statusText.value = `共 ${courses.value.total} 门课程。`
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/courses'))
-      return
-    }
+    if (await handleSessionLost(error, '/courses')) return
     errorMessage.value = describeManagementError(error).message
     statusText.value = '课程中心加载失败，请重试。'
   } finally {

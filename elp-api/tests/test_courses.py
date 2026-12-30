@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -51,14 +50,12 @@ from tests.test_courses_support import (
     preview_course,
     read_dashboard,
     reload,
-    seed_ai_question_log,
     seed_category,
     seed_comment,
     seed_comment_reply,
     seed_course,
     seed_course_learning_record,
     seed_curriculum,
-    seed_learning_assist,
     seed_learning_session,
     seed_media_job,
     seed_video_progress,
@@ -70,7 +67,6 @@ COURSE_ITEM_FIELDS = {
     "courseId",
     "courseTitle",
     "status",
-    "sensitivity",
     "category",
     "lecturer",
     "cover",
@@ -91,7 +87,6 @@ DETAIL_FIELDS = {
     "categoryId",
     "category",
     "summary",
-    "sensitivity",
     "lecturer",
     "status",
     "version",
@@ -99,8 +94,6 @@ DETAIL_FIELDS = {
     "cover",
     "chapters",
     "videos",
-    "learningAssist",
-    "quiz",
     "capabilities",
     "submittedAt",
     "reviewedAt",
@@ -114,14 +107,12 @@ PREVIEW_FIELDS = {
     "summary",
     "categoryId",
     "category",
-    "sensitivity",
     "status",
     "version",
     "lecturer",
     "cover",
     "chapters",
     "videos",
-    "learningAssist",
     "auditRecords",
     "rejectionReason",
     "capabilities",
@@ -327,7 +318,6 @@ def test_dashboard_recent_courses_order_and_fields(actors: Any, db: Session) -> 
     ]
     item = data["recentCourses"][0]
     assert set(item) == COURSE_ITEM_FIELDS
-    assert item["sensitivity"] == "NORMAL"
     assert item["cover"] == {"status": "PENDING", "url": PLACEHOLDER_URL}
     assert item["validVideoCount"] == 0
     assert item["completedVideoRecordCount"] == 0
@@ -484,7 +474,6 @@ def test_list_reports_counts_not_percentages(actors: Any, db: Session) -> None:
         "canSubmit": False,
         "canPreview": True,
         "canViewStats": True,
-        "canManageQuiz": True,
     }
     assert_no_percentage(item)
 
@@ -511,15 +500,12 @@ def test_lecturer_creates_draft_with_server_side_defaults(actors: Any, db: Sessi
     assert set(data) == DETAIL_FIELDS
     assert data["status"] == "DRAFT"
     assert data["version"] == 0
-    assert data["sensitivity"] == "NORMAL"
     assert data["lecturer"]["id"] == lecturer.user_id
     assert data["categoryId"] == category_id
     assert data["title"] == "新建课程"
     assert data["cover"] == {"status": "PENDING", "url": PLACEHOLDER_URL}
     assert data["chapters"] == []
     assert data["videos"] == []
-    assert data["learningAssist"] == {"status": "PENDING"}
-    assert data["quiz"] is None
     assert data["submittedAt"] is None
     assert data["reviewedAt"] is None
     assert data["capabilities"] == {
@@ -527,7 +513,6 @@ def test_lecturer_creates_draft_with_server_side_defaults(actors: Any, db: Sessi
         "canSubmit": True,
         "canPreview": True,
         "canViewStats": False,
-        "canManageQuiz": True,
     }
     assert_no_percentage(data)
 
@@ -535,8 +520,8 @@ def test_lecturer_creates_draft_with_server_side_defaults(actors: Any, db: Sessi
     row = db.execute(
         text(
             "SELECT status, version, cover_status, cover_object_key, approved_version,"
-            " submitted_at, reviewed_at, rejection_reason, published_at, lecturer_id,"
-            " sensitivity FROM courses WHERE id = :course_id"
+            " submitted_at, reviewed_at, rejection_reason, published_at, lecturer_id"
+            " FROM courses WHERE id = :course_id"
         ),
         {"course_id": data["id"]},
     ).first()
@@ -552,7 +537,6 @@ def test_lecturer_creates_draft_with_server_side_defaults(actors: Any, db: Sessi
         None,
         None,
         lecturer.user_id,
-        "NORMAL",
     )
     assert table_count(db, "course_audit_records") == 0
     assert (
@@ -594,19 +578,6 @@ def test_create_validates_title_summary_and_sensitivity(actors: Any, db: Session
     assert table_count(db, "courses") == 0
     assert table_count(db, "idempotency_keys") == 0
 
-    invalid_sensitivity = lecturer.client.post(
-        "/api/v1/management/courses",
-        json={
-            "title": "示例课程",
-            "categoryId": category_id,
-            "summary": "课程简介",
-            "sensitivity": "CONFIDENTIAL",
-        },
-        headers=lecturer.headers({"Idempotency-Key": "bad-sensitivity"}),
-    )
-    assert_error(invalid_sensitivity, 400, "VALIDATION_ERROR")
-    assert table_count(db, "courses") == 0
-
 
 def test_create_requires_existing_enabled_category(actors: Any, db: Session) -> None:
     lecturer = actors.login(LECTURER_A)
@@ -622,36 +593,6 @@ def test_create_requires_existing_enabled_category(actors: Any, db: Session) -> 
     missing_response = create_course(lecturer, category_id=missing, idempotency_key="missing-cat")
     assert_error(missing_response, 400, "VALIDATION_ERROR")
     assert table_count(db, "courses") == 0
-
-
-def test_sensitivity_returned_by_every_course_response(actors: Any, db: Session) -> None:
-    lecturer = actors.login(LECTURER_A)
-    category_id = seed_category(db)
-
-    created = assert_ok(
-        create_course(
-            lecturer,
-            category_id=category_id,
-            title="敏感课程",
-            sensitivity="SENSITIVE",
-            idempotency_key="sensitive-create",
-        ),
-        status_code=201,
-    )
-    assert created["sensitivity"] == "SENSITIVE"
-    assert created["learningAssist"] == {"status": "DISABLED"}
-
-    course_id = created["id"]
-    assert get_course(lecturer, course_id).json()["data"]["sensitivity"] == "SENSITIVE"
-    assert preview_course(lecturer, course_id).json()["data"]["sensitivity"] == "SENSITIVE"
-    assert list_courses(lecturer).json()["data"]["items"][0]["sensitivity"] == "SENSITIVE"
-    assert read_dashboard(lecturer).json()["data"]["recentCourses"][0]["sensitivity"] == "SENSITIVE"
-    assert (
-        patch_course(lecturer, course_id, {"title": "敏感改名", "version": 0}).json()["data"][
-            "sensitivity"
-        ]
-        == "SENSITIVE"
-    )
 
 
 def test_admin_creates_course_for_assigned_lecturer(actors: Any, db: Session) -> None:
@@ -750,7 +691,6 @@ def test_detail_shows_rejection_reason_for_rejected_course(actors: Any, db: Sess
         "canSubmit": True,
         "canPreview": True,
         "canViewStats": False,
-        "canManageQuiz": True,
     }
 
 
@@ -857,52 +797,6 @@ def test_patch_requires_current_version(actors: Any, db: Session) -> None:
     assert course_version(db, course_id) == current + 1
 
 
-def test_course_title_update_reschedules_learning_assist(actors: Any, db: Session) -> None:
-    lecturer = actors.login(LECTURER_A)
-    category_id = seed_category(db)
-    seeded = seed_course(
-        db,
-        lecturer_id=lecturer.user_id,
-        category_id=category_id,
-        with_curriculum=True,
-    )
-    course_id = seeded["courseId"]
-    before = course_version(db, course_id)
-    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
-    old_job_id = seed_media_job(
-        db,
-        course_id=course_id,
-        job_type="LEARNING_ASSIST",
-        status="PENDING",
-        content_version=before,
-    )
-
-    data = assert_ok(patch_course(lecturer, course_id, {"title": "课程新标题", "version": before}))
-    reload(db)
-    rows = db.execute(
-        text(
-            "SELECT id, status, content_version FROM media_jobs"
-            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST' ORDER BY created_at"
-        ),
-        {"course_id": course_id},
-    ).all()
-    assert data["version"] == before + 1
-    assert rows[0][0] == old_job_id
-    assert rows[0][1] == "CANCELLED"
-    assert rows[1][1] == "PENDING"
-    assert rows[1][2] == data["version"]
-    content = db.execute(
-        text(
-            "SELECT status, source_version, summary FROM learning_assist_contents"
-            " WHERE course_id = :course_id"
-        ),
-        {"course_id": course_id},
-    ).one()
-    assert content[0] == "PENDING"
-    assert content[1] == data["version"]
-    assert content[2] is None
-
-
 def test_reads_do_not_advance_version_and_stale_followup_patch_conflicts(
     actors: Any, db: Session
 ) -> None:
@@ -961,7 +855,6 @@ def test_patch_without_content_change_keeps_version(actors: Any, db: Session) ->
                 "title": "示例课程",
                 "summary": "课程简介",
                 "categoryId": category_id,
-                "sensitivity": "NORMAL",
                 "version": version,
             },
         )
@@ -1089,105 +982,6 @@ def test_patch_allows_disabled_category_only_when_unchanged(actors: Any, db: Ses
     assert_error(unknown, 400, "VALIDATION_ERROR")
 
 
-def test_switching_to_sensitive_cancels_jobs_and_purges_generated_content(
-    actors: Any, db: Session
-) -> None:
-    lecturer = actors.login(LECTURER_A)
-    employee_id = user_id_of(db, EMPLOYEE)
-    category_id = seed_category(db)
-    seeded = seed_course(db, lecturer_id=lecturer.user_id, category_id=category_id)
-    course_id = seeded["courseId"]
-    curriculum = seed_curriculum(db, course_id=course_id)
-    seed_learning_assist(db, course_id=course_id, status="READY")
-    seed_ai_question_log(db, course_id=course_id, user_id=employee_id)
-    assist_job = seed_media_job(db, course_id=course_id, job_type="LEARNING_ASSIST")
-    asr_job = seed_media_job(
-        db, course_id=course_id, job_type="ASR", video_id=curriculum["videoId"]
-    )
-    metadata_job = seed_media_job(
-        db, course_id=course_id, job_type="VIDEO_METADATA", video_id=curriculum["videoId"]
-    )
-    version = course_version(db, course_id)
-
-    data = assert_ok(
-        patch_course(lecturer, course_id, {"sensitivity": "SENSITIVE", "version": version})
-    )
-    assert data["sensitivity"] == "SENSITIVE"
-    assert data["learningAssist"] == {"status": "DISABLED"}
-
-    reload(db)
-    statuses = {
-        job_id: str(
-            db.execute(
-                text("SELECT status FROM media_jobs WHERE id = :job_id"), {"job_id": job_id}
-            ).scalar()
-        )
-        for job_id in (assist_job, asr_job, metadata_job)
-    }
-    assert statuses[assist_job] == "CANCELLED"
-    assert statuses[asr_job] == "CANCELLED"
-    assert statuses[metadata_job] == "PENDING"
-    assert table_count(db, "learning_assist_contents") == 0
-    assert table_count(db, "ai_question_logs") == 0
-    cleanup_detail = db.execute(
-        text(
-            "SELECT detail_json FROM operation_logs"
-            " WHERE action = 'COURSE_SENSITIVE_CLEANUP' AND target_id = :course_id"
-        ),
-        {"course_id": course_id},
-    ).scalar_one()
-    cleanup_keys = set(json.loads(str(cleanup_detail))["derivedObjectKeys"])
-    assert f"derived/{course_id}/{curriculum['videoId']}/transcript.json" in cleanup_keys
-    assert f"derived/{course_id}/summary.json" in cleanup_keys
-
-    restored = assert_ok(
-        patch_course(lecturer, course_id, {"sensitivity": "NORMAL", "version": data["version"]})
-    )
-    assert restored["learningAssist"] == {"status": "PENDING"}
-    assert restored["sensitivity"] == "NORMAL"
-    reload(db)
-    latest_asr = db.execute(
-        text(
-            "SELECT status FROM media_jobs WHERE video_id=:video_id AND type='ASR'"
-            " ORDER BY created_at DESC, id DESC LIMIT 1"
-        ),
-        {"video_id": curriculum["videoId"]},
-    ).scalar_one()
-    latest_assist = db.execute(
-        text(
-            "SELECT status, content_version FROM media_jobs"
-            " WHERE course_id=:course_id AND type='LEARNING_ASSIST'"
-            " ORDER BY created_at DESC, id DESC LIMIT 1"
-        ),
-        {"course_id": course_id},
-    ).one()
-    assert latest_asr == "PENDING"
-    assert tuple(latest_assist) == ("PENDING", restored["version"])
-
-
-def test_sensitive_course_blocks_ai_writes_at_database_level(db: Session, actors: Any) -> None:
-    lecturer = actors.login(LECTURER_A)
-    category_id = seed_category(db)
-    seeded = seed_course(
-        db, lecturer_id=lecturer.user_id, category_id=category_id, sensitivity="SENSITIVE"
-    )
-
-    with pytest.raises(Exception) as raised:
-        db.execute(
-            text(
-                "INSERT INTO learning_assist_contents (course_id, status, summary,"
-                " source_version, version, created_at, updated_at)"
-                " VALUES (:course_id, 'READY', '摘要', 1, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))"
-            ),
-            {"course_id": seeded["courseId"]},
-        )
-        db.commit()
-    assert "SENSITIVE_AI_FORBIDDEN" in str(raised.value)
-    db.rollback()
-    assert table_count(db, "learning_assist_contents") == 0
-    assert seeded["sensitivity"] == "SENSITIVE"
-
-
 def test_learning_history_freezes_structure_but_not_course_metadata(
     actors: Any, db: Session
 ) -> None:
@@ -1229,7 +1023,12 @@ def test_preview_returns_catalog_and_does_not_touch_learning_data(
     seeded = seed_course(
         db, lecturer_id=lecturer.user_id, category_id=category_id, status="PUBLISHED"
     )
-    seed_media_job(db, course_id=seeded["courseId"], job_type="LEARNING_ASSIST")
+    seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="COVER_EXTRACT",
+        video_id=seeded["videoId"],
+    )
     before_learning = learning_table_counts(db)
     before_logs = table_count(db, "operation_logs")
     before_sessions = table_count(db, "sessions")
@@ -1237,13 +1036,11 @@ def test_preview_returns_catalog_and_does_not_touch_learning_data(
     data = assert_ok(preview_course(lecturer, seeded["courseId"]))
     assert set(data) == PREVIEW_FIELDS
     assert data["status"] == "PUBLISHED"
-    assert data["sensitivity"] == "NORMAL"
     assert data["visibleToLearner"] is True
     assert data["cover"] == {"status": "PLACEHOLDER", "url": PLACEHOLDER_URL}
     assert data["chapters"][0]["title"] == "第一章"
     assert data["videos"][0]["status"] == "READY"
     assert data["videos"][0]["durationSec"] == 600
-    assert data["learningAssist"] == {"status": "PENDING"}
     assert data["auditRecords"] == []
     assert data["validVideoCount"] == 1
     assert data["completedVideoRecordCount"] == 0
@@ -1252,7 +1049,6 @@ def test_preview_returns_catalog_and_does_not_touch_learning_data(
         "canSubmit": False,
         "canPreview": True,
         "canViewStats": True,
-        "canManageQuiz": True,
     }
     assert_no_percentage(data)
 
@@ -1335,20 +1131,6 @@ def test_preview_of_hidden_course(
     )
     actor = actors.login(username)
     assert_error(preview_course(actor, seeded["courseId"]), expected_status, expected_code)
-
-
-def test_preview_of_sensitive_course_disables_learning_assist(actors: Any, db: Session) -> None:
-    lecturer = actors.login(LECTURER_A)
-    category_id = seed_category(db)
-    seeded = seed_course(
-        db,
-        lecturer_id=lecturer.user_id,
-        category_id=category_id,
-        sensitivity="SENSITIVE",
-    )
-    data = assert_ok(preview_course(lecturer, seeded["courseId"]))
-    assert data["sensitivity"] == "SENSITIVE"
-    assert data["learningAssist"] == {"status": "DISABLED"}
 
 
 @pytest.fixture(scope="session")

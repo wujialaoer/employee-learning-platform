@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 
 import { createCategory, getAdminCategories, updateCategory } from '@/api/admin/categories'
 import { ApiError } from '@/api/client'
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import type { CategoryData } from '@/api/management/types'
-import { useUserStore } from '@/stores/user'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { formatDateTime } from '@/utils/format'
 
-const router = useRouter()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const categories = ref<CategoryData[]>([])
 const loading = ref(false)
 const submitting = ref(false)
@@ -61,11 +58,7 @@ async function loadCategories(preserveFeedback = false): Promise<void> {
     categories.value = await getAdminCategories()
     if (!preserveFeedback) statusText.value = `共 ${categories.value.length} 个分类。`
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/admin/categories'))
-      return
-    }
+    if (await handleSessionLost(error, '/admin/categories')) return
     errorMessage.value = error instanceof Error ? error.message : '分类加载失败'
     statusText.value = '分类加载失败，请重试。'
   } finally {
@@ -123,11 +116,7 @@ async function submitForm(): Promise<void> {
     editing.value = null
     await loadCategories(true)
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/admin/categories'))
-      return
-    }
+    if (await handleSessionLost(error, '/admin/categories')) return
     if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') {
       dialogOpen.value = false
       statusText.value = '分类版本已变化，已刷新列表，请重新编辑。'
@@ -141,13 +130,7 @@ async function submitForm(): Promise<void> {
   }
 }
 
-function formatTime(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(date)
-}
+const formatTime = formatDateTime
 
 onMounted(() => {
   void loadCategories()

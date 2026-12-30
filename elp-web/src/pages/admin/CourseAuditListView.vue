@@ -4,15 +4,15 @@ import { useRouter } from 'vue-router'
 
 import { getCourseAudits } from '@/api/admin/course-audits'
 import type { CourseAuditStatus } from '@/api/admin/course-audits'
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import { getEnabledCategories } from '@/api/management/courses'
-import type { CategoryData, CourseListData, CourseStatus } from '@/api/management/types'
+import type { CategoryData, CourseListData } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
-import { useUserStore } from '@/stores/user'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
+import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const audits = ref<CourseListData | null>(null)
 const categories = ref<CategoryData[]>([])
 const loading = ref(false)
@@ -34,20 +34,8 @@ const statusOptions: Array<{ value: CourseAuditStatus; label: string }> = [
   { value: 'REJECTED', label: '已驳回' },
   { value: 'OFFLINE', label: '已下架' },
 ]
-const statusLabels: Record<CourseStatus, string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
-const statusTagTypes: Record<CourseStatus, 'info' | 'warning' | 'success' | 'danger'> = {
-  DRAFT: 'info',
-  PENDING_REVIEW: 'warning',
-  PUBLISHED: 'success',
-  REJECTED: 'danger',
-  OFFLINE: 'info',
-}
+const statusLabels = COURSE_STATUS_LABELS
+const statusTagTypes = COURSE_STATUS_TAG_TYPES
 
 async function loadAudits(): Promise<void> {
   if (loading.value) return
@@ -67,11 +55,7 @@ async function loadAudits(): Promise<void> {
     })
     statusText.value = `共 ${audits.value.total} 门课程。`
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/admin/course-audits'))
-      return
-    }
+    if (await handleSessionLost(error, '/admin/course-audits')) return
     errorMessage.value = error instanceof Error ? error.message : '审核列表加载失败'
     statusText.value = '审核列表加载失败，请重试。'
   } finally {
@@ -108,20 +92,7 @@ function changePage(value: number): void {
   void loadAudits()
 }
 
-function formatTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
+const formatTime = formatDateTime
 
 onMounted(() => {
   void loadCategories()
@@ -198,13 +169,16 @@ onMounted(() => {
                     <CourseCoverImage :cover="row.cover" :alt="`${row.courseTitle} 封面`" />
                     <div class="course-cell-copy">
                       <strong>{{ row.courseTitle }}</strong>
-                      <span class="ui-sub">有效视频 {{ row.validVideoCount }} 个</span>
+                      <span class="ui-sub">版本 v{{ row.version }} · 有效视频 {{ row.validVideoCount }} 个</span>
                     </div>
                   </div>
                 </template>
               </el-table-column>
               <el-table-column prop="lecturer.displayName" label="讲师" min-width="120" />
               <el-table-column prop="category.name" label="分类" min-width="120" />
+              <el-table-column label="当前版本" width="90">
+                <template #default="{ row }">v{{ row.version }}</template>
+              </el-table-column>
               <el-table-column label="提交时间" min-width="170">
                 <template #default="{ row }">{{ formatTime(row.submittedAt) }}</template>
               </el-table-column>

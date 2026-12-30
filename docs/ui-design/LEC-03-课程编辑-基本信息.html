@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>课程编辑 · 基本信息 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+<style>
+  .cov-wrap { display: flex; gap: 16px; align-items: center; }
+  .cov-box { width: 224px; height: 130px; border-radius: 8px; overflow: hidden; border: 1px solid #e9ecf0; flex: none; }
+  .cov-box svg { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>教学工作台</a>
+    <a class="on">我的课程</a>
+    <a>评价与回复</a>
+    <a>课程统计</a>
+    <a>课程中心</a>
+    <a>我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar lec">李</div>
+    <div><div class="nm">李老师</div><div class="rl">讲师</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 讲师工作台 / 我的课程 / <b>课程编辑（基本信息）</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>编辑课程 · 合同审查与违约条款拆解</h1>
+      <p>课程编辑页仅包含 3 个标签页（基本信息、章节与视频、预览与审核）；保存时携带 version 乐观锁。</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <span class="tag r"><span class="dot"></span>已驳回（可修改重提）</span>
+      <span class="badge ver">版本 v2</span>
+      <button class="btn">返回我的课程</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <span class="tb on">1. 基本信息</span>
+      <span class="tb">2. 章节与视频</span>
+      <span class="tb">3. 预览与审核</span>
+    </div>
+
+    <div class="card-b" style="padding:24px;">
+      <div class="cols" style="grid-template-columns:1fr 340px;">
+        <div class="frm">
+          <div class="row">
+            <label for="t">课程名称</label>
+            <input id="t" class="input" value="合同审查与违约条款拆解">
+          </div>
+          <div class="row">
+            <label for="cat">课程分类</label>
+            <select id="cat" class="sel">
+              <option selected>合规风控</option>
+              <option>信息安全</option>
+              <option>岗位技能</option>
+              <option>职业素养</option>
+              <option>新员工</option>
+            </select>
+          </div>
+          <div class="row">
+            <label>授课讲师</label>
+            <div>
+              <input class="input" value="李老师（当前登录讲师，只读）" disabled>
+              <div class="hint">管理员代建或编辑课程时可指定授课讲师；讲师仅维护本人课程。</div>
+            </div>
+          </div>
+          <div class="row" style="align-items:start;">
+            <label style="padding-top:6px;">自动封面</label>
+            <div class="cov-wrap">
+              <div class="cov-box">
+                <svg viewBox="0 0 224 130" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <rect width="224" height="130" fill="url(#lc1)"/>
+                  <rect x="26" y="24" width="172" height="82" rx="10" fill="#FFFFFF" fill-opacity="0.86"/>
+                  <rect x="44" y="42" width="68" height="8" rx="4" fill="#2563EB" fill-opacity="0.28"/>
+                  <rect x="44" y="58" width="124" height="6" rx="3" fill="#CBD5E1"/>
+                  <rect x="44" y="72" width="96" height="6" rx="3" fill="#CBD5E1"/>
+                  <defs><linearGradient id="lc1" x1="0" y1="0" x2="224" y2="130" gradientUnits="userSpaceOnUse"><stop stop-color="#E5EDFF"/><stop offset="1" stop-color="#F5F8FF"/></linearGradient></defs>
+                </svg>
+              </div>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="tag g">✓ READY（首帧自动提取）</span>
+                  <button class="btn sm">更新封面</button>
+                </div>
+                <p class="hint" style="margin-top:8px;">系统自动从首个启用且 READY 的视频第一帧提取封面，提取失败时回退统一占位图；不提供讲师手动上传封面。</p>
+              </div>
+            </div>
+          </div>
+          <div class="row" style="align-items:start;">
+            <label for="intro" style="padding-top:8px;">课程简介</label>
+            <div>
+              <textarea id="intro" class="ta" rows="4">面向业务与采购岗位，系统讲解标准合同主体审查、标的与交付条款核对、违约责任与争议解决条款的常见风险点及修订建议。</textarea>
+              <div class="hint">纯文本存储与渲染（white-space: pre-wrap），不支持富文本或 HTML 标签。</div>
+            </div>
+          </div>
+          <div class="row">
+            <label></label>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <button class="btn p">保存基本信息</button>
+              <button class="btn">下一步：章节与视频</button>
+              <span class="hint" style="margin:0;">提交携带 version = 2</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="stack">
+          <div class="note warn">
+            <b>上次驳回原因（版本 v2 · 2026-12-18）</b><br>
+            第二章缺少实际违约条款对比案例视频，请补充完整后重新提交审核。
+          </div>
+          <div class="note">
+            <b>编辑权限与并发控制</b><br>
+            · 草稿与已驳回状态讲师可编辑；待审核与已发布状态内容锁定只读。<br>
+            · 已下架课程仅管理员可编辑。<br>
+            · 并发冲突返回 <code>409 VERSION_CONFLICT</code>，提示加载最新数据后再确认提交。
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

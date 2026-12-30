@@ -1,85 +1,87 @@
-# 企业员工学习平台 —— Podman Compose 部署编排（开发/演示/生产同一文件）
+# ==============================================================================
+# 企业员工学习平台 —— Podman Compose 统一部署编排（任务书 1222 核心闭环）
+# ==============================================================================
 #
-# 目录约定：本文件与根目录 Dockerfile 一起构成部署入口，仓库内其它文件不参与运行时挂载。
-#   podman-compose config          校验编排与环境变量
-#   podman-compose up -d --build   构建 web/api/worker/database/storage-init 并拉起
-#   podman-compose ps / down       查看与停止（down 默认保留宿主数据目录）
+# 【零配置开箱启动（推荐用于任意新设备演示与验收）】
+#   无需手动创建 `.env` 文件，在仓库根目录直接执行：
+#     podman-compose up -d --build     # 构建 5 个镜像并拉起完整 6 服务闭环
+#     podman-compose ps                # 查看各服务运行与健康状态
+#     podman-compose down              # 停止并移除容器（默认保留命名数据卷）
+#     podman-compose down -v           # 彻底清理容器与全部命名数据卷（重建空环境）
 #
-# 所有配置（nginx.conf、my.cnf、对象存储初始化脚本）在构建期 COPY 进镜像，
-# 容器只绑定两个宿主数据目录；这样在 macOS 的 libkrun Podman Machine 上也不会
-# 因为仓库路径未被共享而出现 statfs no such file or directory。
+#   启动后访问：
+#     - 平台前端 / API 统一入口：http://localhost:8080
+#     - Silo 对象存储控制台（仅回环）：http://127.0.0.1:9001
 #
-# 生产部署不再使用单独的 overlay 文件，改为在 .env 中显式设置：
-#   APP_ENV=production、SESSION_COOKIE_SECURE=true、AUTH_SECRET=<独立随机密钥>、
-#   TRUSTED_HOSTS=<真实域名,127.0.0.1>、CORS_ALLOWED_ORIGINS=https://<平台域名>、
-#   MINIO_PUBLIC_ENDPOINT=https://<媒体域名>、启用反向代理时 FORWARDED_ALLOW_IPS=<明确 CIDR>。
-# API 启动时会校验这些口径，不合规直接拒绝启动（见 elp-api/app/core/config.py 与 deploy/api/entrypoint.sh）。
-# 需要 HTTPS 时用 `NGINX_CONF=nginx-tls.conf podman-compose build web` 重建 web 镜像，
-# 在 web.ports 追加 443 映射（生产把 NGINX_HTTP_PORT 设为 80），并把证书目录加入
-# web.volumes（路径必须位于 Podman Machine 已共享的宿主目录）：
-#   - "${NGINX_TLS_DIR:?证书目录}:/etc/nginx/tls:ro"
+# 【配置分层约定】
+#   1. 容器拓扑、镜像标签、端口映射、可移植命名卷与开发演示默认凭据：集中在本文件；
+#   2. 应用业务默认值（会话 TTL、学习完成阈值 0.90、上传大小/配额、Worker 轮询/重试等）
+#      与生产强安全校验：集中于 `elp-api/app/core/config.py`（均可通过环境变量覆盖）；
+#   3. 所有运行配置（nginx.conf、my.cnf、对象存储 init.sh、统一 entrypoint.sh）均在
+#      `Dockerfile` 构建期写入镜像，容器不挂载仓库内源码路径，避免 macOS/Linux 权限与
+#      bind mount 差异。
+#
+# 【生产环境部署提醒】
+#   本文件内置的 `elp_dev_*` 密码仅供本地开发与毕业设计演示容器开箱使用。
+#   部署到正式环境时，必须通过外部环境变量覆盖以下参数（否则 `elp-api/app/core/config.py`
+#   会在启动阶段直接拒绝运行）：
+#     APP_ENV=production
+#     DEBUG=false
+#     SESSION_COOKIE_SECURE=true
+#     AUTH_SECRET=<32字节以上独立随机密钥>
+#     MARIADB_PASSWORD=<强密码，仅含 URL 安全字符 A-Za-z0-9._~->
+#     MARIADB_ROOT_PASSWORD=<强密码>
+#     MINIO_ROOT_PASSWORD=<强密码>
+#     MINIO_APP_PASSWORD=<强密码>
+#     TRUSTED_HOSTS=<真实业务域名,127.0.0.1>
+#     CORS_ALLOWED_ORIGINS=https://<真实平台域名>
+#     MINIO_PUBLIC_ENDPOINT=https://<真实媒体域名>
+#     TRUST_PROXY_HEADERS=true & FORWARDED_ALLOW_IPS=<反代明确 CIDR>
+# ==============================================================================
 
+# api / worker / migrate 共享的基础连接与安全环境（业务参数默认值由 elp-api/app/core/config.py 统一维护）
 x-app-environment: &app-environment
+  # 运行环境与日志
   APP_ENV: ${APP_ENV:-development}
   DEBUG: ${DEBUG:-false}
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   TZ: ${TZ:-Asia/Shanghai}
+  # 禁止内部容器通信走宿主机代理
   NO_PROXY: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
   no_proxy: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
-  DATABASE_URL: "mariadb+pymysql://${MARIADB_USER:-elp_app}:${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}@mariadb:3306/${MARIADB_DATABASE:-elp}?charset=utf8mb4"
-  DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-10}
-  DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-20}
-  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
-  SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
-  SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-7200}
-  LEARNING_SESSION_TTL_SECONDS: ${LEARNING_SESSION_TTL_SECONDS:-1800}
-  LEARNING_COMPLETION_THRESHOLD_RATIO: ${LEARNING_COMPLETION_THRESHOLD_RATIO:-0.90}
-  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080}
+
+  # 数据库连接（容器内固定访问 mariadb 服务；密码仅允许 URL 非保留字符）
+  DATABASE_URL: "mariadb+pymysql://${MARIADB_USER:-elp_app}:${MARIADB_PASSWORD:-elp_dev_db_2026}@mariadb:3306/${MARIADB_DATABASE:-elp}?charset=utf8mb4"
+
+  # 对象存储连接（Silo 兼容 MinIO S3 协议，环境变量沿用 MINIO_*）
   MINIO_INTERNAL_ENDPOINT: ${MINIO_INTERNAL_ENDPOINT:-http://minio:9000}
   MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
   MINIO_BUCKET: ${MINIO_BUCKET:-elp-media}
   MINIO_ACCESS_KEY: ${MINIO_APP_USER:-elp-app}
-  MINIO_SECRET_KEY: ${MINIO_APP_PASSWORD:?Set MINIO_APP_PASSWORD in .env}
-  # 认证/CSRF/封面签名独立密钥。未配置时仅开发环境回退 MINIO_APP_PASSWORD；
-  # 生产（APP_ENV=production）必须显式配置，否则 API 拒绝启动。
-  AUTH_SECRET: ${AUTH_SECRET:-}
+  MINIO_SECRET_KEY: ${MINIO_APP_PASSWORD:-elp_dev_silo_app_2026}
   MINIO_REGION: ${MINIO_REGION:-us-east-1}
-  MAX_VIDEO_SIZE_BYTES: ${MAX_VIDEO_SIZE_BYTES:-2147483648}
-  MAX_USER_STORAGE_BYTES: ${MAX_USER_STORAGE_BYTES:-10737418240}
-  PRESIGNED_UPLOAD_EXPIRES_SECONDS: ${PRESIGNED_UPLOAD_EXPIRES_SECONDS:-900}
+
+  # 认证域独立签名密钥（开发态留空自动回退 MINIO_SECRET_KEY；生产态必须显式注入）
+  AUTH_SECRET: ${AUTH_SECRET:-}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+  SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
+
+  # 主机白名单、CORS 来源与反向代理头信任边界
+  TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080}
+  TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
+  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
+
+  # 健康检查与服务启动参数
   HEALTHCHECK_PATH: ${HEALTHCHECK_PATH:-/api/v1/health}
   DEPENDENCY_WAIT_TIMEOUT_SECONDS: ${DEPENDENCY_WAIT_TIMEOUT_SECONDS:-180}
   API_WORKERS: ${API_WORKERS:-1}
   UVICORN_LOG_LEVEL: ${UVICORN_LOG_LEVEL:-info}
-  TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
-  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
-  TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1}
-  WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-5}
-  WORKER_UPLOADING_RETENTION_HOURS: ${WORKER_UPLOADING_RETENTION_HOURS:-24}
-  WORKER_MAX_RETRIES: ${WORKER_MAX_RETRIES:-3}
-  WORKER_TEMP_DIR: ${WORKER_TEMP_DIR:-/tmp/elp-worker}
-  MEDIA_JOB_LEASE_SECONDS: ${MEDIA_JOB_LEASE_SECONDS:-300}
-  AI_ENABLED: ${AI_ENABLED:-false}
-  # 留空时按 AI_PROVIDER 预设解析地址与模型；显式填写会覆盖预设，切换服务方时请一并清空。
-  AI_PROVIDER: ${AI_PROVIDER:-glm}
-  AI_BASE_URL: ${AI_BASE_URL:-}
-  AI_API_KEY: ${AI_API_KEY:-}
-  AI_MODEL: ${AI_MODEL:-}
-  AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-60}
-  # 实时问答服务方：inherit 跟随 AI_PROVIDER；指定其他服务方时密钥取 AI_QA_API_KEY。
-  AI_QA_PROVIDER: ${AI_QA_PROVIDER:-inherit}
-  AI_QA_API_KEY: ${AI_QA_API_KEY:-}
-  ASR_ENABLED: ${ASR_ENABLED:-false}
-  ASR_PROVIDER: ${ASR_PROVIDER:-remote}
-  ASR_BASE_URL: ${ASR_BASE_URL:-}
-  ASR_API_KEY: ${ASR_API_KEY:-}
-  ASR_MODEL: ${ASR_MODEL:-}
-  ASR_TIMEOUT_SECONDS: ${ASR_TIMEOUT_SECONDS:-300}
-  ASR_LOCAL_MODEL: ${ASR_LOCAL_MODEL:-mlx-community/whisper-large-v3-turbo}
-  ASR_LOCAL_MODEL_DIR: ${ASR_LOCAL_MODEL_DIR:-}
-  ASR_LANGUAGE: ${ASR_LANGUAGE:-zh}
 
 services:
+  # ----------------------------------------------------------------------------
+  # 1. 前端静态托管与反向代理（Vue 3 构建产物 + Nginx）
+  # ----------------------------------------------------------------------------
   web:
     build:
       context: .
@@ -88,8 +90,6 @@ services:
       args:
         NODE_IMAGE: ${NODE_IMAGE:-docker.io/library/node:26-alpine}
         NGINX_IMAGE: ${NGINX_IMAGE:-docker.io/library/nginx:stable-alpine-slim}
-        # 生产 HTTPS 改为 nginx-tls.conf，并按文件头说明补充证书挂载。
-        NGINX_CONF: ${NGINX_CONF:-nginx.conf}
     image: ${WEB_IMAGE:-elp-web:local}
     restart: unless-stopped
     ports:
@@ -97,13 +97,15 @@ services:
     depends_on:
       - api
     healthcheck:
-      # --no-check-certificate 对 http 探针无副作用，使同一条探针在 HTTPS 模式下也可用。
-      test: [ "CMD", "wget", "-Y", "off", "--quiet", "--no-check-certificate", "--tries=1", "--spider", "${WEB_HEALTHCHECK_URL:-http://127.0.0.1/healthz}" ]
+      test: [ "CMD", "wget", "-Y", "off", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/healthz" ]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 10s
 
+  # ----------------------------------------------------------------------------
+  # 2. 后端核心 API 服务（FastAPI + Python 3.14 + Uvicorn）
+  # ----------------------------------------------------------------------------
   api:
     build:
       context: .
@@ -117,8 +119,8 @@ services:
     environment: *app-environment
     expose:
       - "8000"
-    # 需要宿主直接访问容器内 API（如原生 Vite dev server 代理 /api → 127.0.0.1:8000）时取消
-    # 下面两行注释；若宿主自己运行 uvicorn 会占用 8000，此时保持注释或换宿主端口。
+    # 如需在宿主机直接访问容器 API（例如本地运行 Vite dev server 代理到 127.0.0.1:8000），
+    # 可取消下面两行注释：
     # ports:
     #   - "127.0.0.1:8000:8000"
     depends_on:
@@ -134,6 +136,9 @@ services:
       retries: 6
       start_period: 30s
 
+  # ----------------------------------------------------------------------------
+  # 3. 异步媒体处理 Worker（FFmpeg 提取视频元数据 VIDEO_METADATA 与封面 COVER_EXTRACT）
+  # ----------------------------------------------------------------------------
   worker:
     build:
       context: .
@@ -154,10 +159,11 @@ services:
       - migrate
     stop_grace_period: 30s
 
+  # ----------------------------------------------------------------------------
+  # 4. 数据库一次性迁移服务（复用 api 镜像，自动执行 alembic upgrade head 至 19 表基线）
+  # ----------------------------------------------------------------------------
   migrate:
-    # 与 api 同一构建产物（target: api），仅覆盖入口执行 alembic upgrade head。
-    # 必须重复声明 build：没有 build 块时 podman-compose 会把本地标签当作远程镜像名去
-    # 非限定注册表拉取，本机 elp-api:local 因此报 invalid character '<' 而不是直接使用。
+    # 必须声明 build：避免 podman-compose 将本地标签 elp-api:local 当作远程镜像拉取。
     build:
       context: .
       dockerfile: Dockerfile
@@ -168,12 +174,15 @@ services:
     image: ${API_IMAGE:-elp-api:local}
     restart: "no"
     environment: *app-environment
-    entrypoint: [ "/usr/local/bin/migrate" ]
+    command: [ "migrate" ]
     depends_on:
       - mariadb
       - minio
       - minio-init
 
+  # ----------------------------------------------------------------------------
+  # 5. 关系型数据库（MariaDB 13.0.2，强制 UTC 时区与 utf8mb4_0900_ai_ci）
+  # ----------------------------------------------------------------------------
   mariadb:
     build:
       context: .
@@ -186,26 +195,21 @@ services:
     environment:
       MARIADB_DATABASE: ${MARIADB_DATABASE:-elp}
       MARIADB_USER: ${MARIADB_USER:-elp_app}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD in .env}
-      # TZ only affects container log timestamps. Stored DATETIME(6) values are UTC.
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-elp_dev_db_2026}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-elp_dev_root_2026}
+      # TZ 仅影响容器日志时间；表字段 DATETIME(6) 一律按 --default-time-zone=+00:00 存 UTC。
       TZ: ${TZ:-Asia/Shanghai}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
-      # Server time zone must stay UTC so DEFAULT CURRENT_TIMESTAMP(6) stores UTC.
       - --default-time-zone=+00:00
     ports:
-      # 开发期把 3306 发布到宿主回环地址，供容器外的脚本、原生 Worker 与后端测试直连库。
-      # 生产部署删除本段（仅保留容器网络内访问）或保持 127.0.0.1 绑定；数据库端口不得
-      # 暴露公网。宿主 3306 已被其它实例占用时用 MARIADB_HOST_PORT 换端口。
-      # 只发布 IPv4 回环：本机 Podman Machine 的端口转发不接受同一容器端口的第二条
-      # 宿主绑定（加 [::1] 会 cannot bind tcp port :3306），因此宿主侧一律用 127.0.0.1，
-      # 不要用 localhost（macOS 优先解析 ::1 会连不上）。
+      # 仅绑定 IPv4 回环，便于本地调试/导入演示数据；若宿主 3306 已被占用可设置 MARIADB_HOST_PORT。
+      # 生产环境建议移除此 ports 段，仅允许容器内网访问。
       - "${MARIADB_HOST_BIND:-127.0.0.1}:${MARIADB_HOST_PORT:-3306}:3306"
     volumes:
-      # 宿主正式数据目录；同一目录不能同时被两个 MariaDB 实例写入。
-      - "${MARIADB_DATA_DIR:-/Users/woo/container/mariadb}:/var/lib/mysql"
+      # 跨设备可移植命名卷（新机器自动初始化，不依赖宿主机个人路径）。
+      - mariadb_data:/var/lib/mysql
     healthcheck:
       test: [ "CMD-SHELL", "MYSQL_PWD=\"$${MARIADB_ROOT_PASSWORD}\" mariadb-admin ping -h 127.0.0.1 -uroot --silent" ]
       interval: 10s
@@ -213,20 +217,17 @@ services:
       retries: 12
       start_period: 30s
 
+  # ----------------------------------------------------------------------------
+  # 6. 私有对象存储（Silo，兼容 MinIO S3 协议与磁盘格式，仅放行 raw/ 与 covers/）
+  # ----------------------------------------------------------------------------
   minio:
-    # MinIO 开源镜像已停更，这里改用 Silo（MinIO 的社区兼容分支，AGPLv3）。
-    # 服务名与 MINIO_* 变量名保持不变：Silo 沿用同一批环境变量、
-    # /minio/health/live 健康检查路径和 MinIO 磁盘格式，可直接读取既有数据目录。
-    # 镜像固定到发布标签而不是 latest：对象存储换版会直接影响磁盘格式与 S3 行为，
-    # 升级必须改 SILO_IMAGE（并与 SILO_MC_IMAGE 同步）后显式重建，不能随上游漂移。
     image: ${SILO_IMAGE:-docker.io/pgsty/silo:latest}
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
-      # Silo 兼容 MinIO 的 OPTIONS 预检处理，并为浏览器签名 POST 直传放行 POST。
-      # 视频流量不经过 nginx。
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-elp-root}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-elp_dev_silo_root_2026}
+      # 放行前端浏览器直传 presigned POST 的 CORS 预检来源
       MINIO_API_CORS_ALLOW_ORIGIN: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080}
       NO_PROXY: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
       no_proxy: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
@@ -235,8 +236,8 @@ services:
       - "${MINIO_API_BIND:-127.0.0.1}:${MINIO_API_PORT:-9000}:9000"
       - "${MINIO_CONSOLE_BIND:-127.0.0.1}:${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
-      # 宿主正式对象存储目录；同一目录不能同时被两个存储实例写入。
-      - "${MINIO_DATA_DIR:-/Users/woo/container/minio/data}:/data"
+      # 跨设备可移植命名卷（新机器自动初始化，不依赖宿主机个人路径）。
+      - minio_data:/data
     healthcheck:
       test: [ "CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live" ]
       interval: 10s
@@ -244,8 +245,10 @@ services:
       retries: 12
       start_period: 20s
 
+  # ----------------------------------------------------------------------------
+  # 7. 对象存储一次性初始化（创建私有 Bucket、版本生命周期与应用最小权限策略）
+  # ----------------------------------------------------------------------------
   minio-init:
-    # 初始化脚本已在构建期写入镜像，运行时无需挂载仓库文件。
     build:
       context: .
       dockerfile: Dockerfile
@@ -256,10 +259,10 @@ services:
     restart: "no"
     environment:
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-elp-root}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-elp_dev_silo_root_2026}
       MINIO_APP_USER: ${MINIO_APP_USER:-elp-app}
-      MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD:?Set MINIO_APP_PASSWORD in .env}
+      MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD:-elp_dev_silo_app_2026}
       MINIO_BUCKET: ${MINIO_BUCKET:-elp-media}
       MINIO_LIFECYCLE_NONCURRENT_DAYS: ${MINIO_LIFECYCLE_NONCURRENT_DAYS:-7}
       NO_PROXY: "localhost,127.0.0.1,mariadb,minio,api,worker,web"
@@ -267,5 +270,8 @@ services:
     depends_on:
       - minio
 
+# 跨设备可移植命名数据卷（执行 podman-compose down 默认保留；加 -v 一并清空）
 volumes:
+  mariadb_data:
+  minio_data:
   worker_tmp:

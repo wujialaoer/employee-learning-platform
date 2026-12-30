@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from app.core import security
+from app.api.v1._http import request_id_of as _request_id
 from app.core.responses import error_response
 from app.services.session import (
     CurrentSession,
@@ -20,10 +20,6 @@ router = APIRouter(tags=["video-stream"])
 CurrentSessionDependency = Annotated[CurrentSession, Depends(get_current_session)]
 RangeHeader = Annotated[str | None, Header(alias="Range")]
 IfRangeHeader = Annotated[str | None, Header(alias="If-Range")]
-
-
-def _request_id(request: Request) -> str:
-    return str(getattr(request.state, "request_id", "") or security.random_token())
 
 
 def _range_error(request_id: str, total_size: int) -> JSONResponse:

@@ -5,14 +5,18 @@ export interface CommentUser {
 
 export interface CommentReply {
   id: string
+  parentId?: string
   user: CommentUser
   content: string
+  isLecturerReply?: boolean
+  replies?: CommentReply[]
   createdAt: string
 }
 
 export interface CommentItem {
   id: string
   user: CommentUser
+  rating?: number | null
   content: string
   replies: CommentReply[]
   createdAt: string

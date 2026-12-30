@@ -12,8 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from app.core import security
-from app.core.responses import success_response
+from app.api.v1._http import NO_STORE, PRIVATE_NO_CACHE, request_id_of, success_json
 from app.schemas.category import (
     CategoryData,
     CreateCategoryRequest,
@@ -30,20 +29,6 @@ from app.services.session import (
 router = APIRouter(tags=["categories"])
 CurrentSessionDependency = Annotated[CurrentSession, Depends(get_current_session)]
 
-_NO_STORE = {"Cache-Control": "no-store"}
-_PRIVATE_NO_CACHE = {"Cache-Control": "private, no-cache"}
-
-
-def _request_id(request: Request) -> str:
-    return str(getattr(request.state, "request_id", "") or security.random_token())
-
-
-def _success_json[T](data: T, request: Request, headers: dict[str, str]) -> JSONResponse:
-    return JSONResponse(
-        content=success_response(data, _request_id(request)).model_dump(mode="json"),
-        headers=headers,
-    )
-
 
 @router.get("/categories", response_model=Envelope[list[CategoryData]])
 def read_categories(
@@ -53,7 +38,7 @@ def read_categories(
 ) -> JSONResponse:
     """Enabled categories for learner filtering and lecturer course editing (§7.1)."""
     data = service.list_categories(db, enabled_only=True)
-    return _success_json(data, request, _PRIVATE_NO_CACHE)
+    return success_json(data, request_id_of(request), headers=PRIVATE_NO_CACHE)
 
 
 @router.get("/admin/categories", response_model=Envelope[list[CategoryData]])
@@ -65,7 +50,7 @@ def read_admin_categories(
     """All categories, including disabled ones, for administrators only."""
     service.require_category_manage(current)
     data = service.list_categories(db, enabled_only=False)
-    return _success_json(data, request, _NO_STORE)
+    return success_json(data, request_id_of(request), headers=NO_STORE)
 
 
 @router.post("/admin/categories", response_model=Envelope[CategoryData])
@@ -78,7 +63,7 @@ def create_category(
     """Create a category at ``version=0``; the write path is CSRF-checked by the session layer."""
     service.require_category_manage(current)
     data = service.create_category(db, payload)
-    return _success_json(data, request, _NO_STORE)
+    return success_json(data, request_id_of(request), headers=NO_STORE)
 
 
 @router.patch("/admin/categories/{categoryId}", response_model=Envelope[CategoryData])
@@ -92,4 +77,4 @@ def update_category(
     """Rename, reorder, enable or disable a category with an optimistic-lock ``version``."""
     service.require_category_manage(current)
     data = service.update_category(db, categoryId, payload)
-    return _success_json(data, request, _NO_STORE)
+    return success_json(data, request_id_of(request), headers=NO_STORE)

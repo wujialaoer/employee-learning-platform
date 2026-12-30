@@ -60,3 +60,29 @@ def test_every_session_dependent_operation_declares_security(client) -> None:
                 missing.append(f"{method} {path}")
     assert checked > 0
     assert not missing, missing
+
+
+def test_openapi_matches_1222_53_core_operations(client) -> None:
+    """1222 收缩红线：OpenAPI 必须精确暴露 53 个核心操作，零范围外路径。"""
+    schema = client.get("/openapi.json").json()
+    ops = [
+        (method.upper(), path)
+        for path, item in sorted(schema["paths"].items())
+        for method in sorted(item.keys())
+        if method in {"get", "post", "put", "patch", "delete"}
+    ]
+    assert len(ops) == 53, f"expected 53 core operations, got {len(ops)}: {ops}"
+    forbidden_markers = (
+        "/learning-assist",
+        "/ai-questions",
+        "/quiz",
+        "/quizzes",
+        "/admin/users",
+        "/roles",
+        "/trends",
+        "/learners",
+    )
+    for method, path in ops:
+        for marker in forbidden_markers:
+            assert marker not in path, f"forbidden scope-out route present: {method} {path}"
+    assert ("PATCH", "/api/v1/users/me") not in ops

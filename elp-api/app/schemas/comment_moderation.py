@@ -1,4 +1,4 @@
-"""管理员评论处置契约模型。"""
+"""管理员评价处置契约模型（1222 核心闭环）。"""
 
 from __future__ import annotations
 
@@ -7,14 +7,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.schemas.comment import CommentUser
+from app.schemas.comment import CommentReply, CommentUser
 
 
 class AdminCommentItem(BaseModel):
     id: str
     course: dict[str, str]
     user: CommentUser
+    rating: int | None = None
     content: str
+    replies: list[CommentReply] = Field(default_factory=list)
     moderationStatus: Literal["VISIBLE", "HIDDEN"]
     moderationVersion: int
     version: int

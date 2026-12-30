@@ -37,7 +37,6 @@ _PERMISSION_ORDER = (
     "profile:self",
     "course:learn",
     "review:create",
-    "quiz:take",
     "course:create",
     "course:manage:own",
     "course:manage:all",
@@ -47,8 +46,6 @@ _PERMISSION_ORDER = (
     "review:moderate",
     "stats:own-courses",
     "stats:all",
-    "quiz:manage:own",
-    "user:manage",
 )
 _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "admin": frozenset(
@@ -61,8 +58,6 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "review:moderate",
             "stats:own-courses",
             "stats:all",
-            "quiz:manage:own",
-            "user:manage",
         }
     ),
     "lecturer": frozenset(
@@ -70,17 +65,13 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "profile:self",
             "course:learn",
             "review:create",
-            "quiz:take",
             "course:create",
             "course:manage:own",
             "course:reply:own",
             "stats:own-courses",
-            "quiz:manage:own",
         }
     ),
-    "employee": frozenset(
-        {"profile:self", "course:learn", "review:create", "quiz:take"}
-    ),
+    "employee": frozenset({"profile:self", "course:learn", "review:create"}),
 }
 
 # Equalize the work for unknown usernames without persisting a real credential.

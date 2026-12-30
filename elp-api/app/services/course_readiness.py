@@ -47,14 +47,6 @@ def validate_course_readiness(snapshot: CourseReadinessSnapshot) -> CourseReadin
                 field="summary",
             )
         )
-    if snapshot.sensitivity not in {"NORMAL", "SENSITIVE"}:
-        issues.append(
-            ReadinessIssue(
-                code="COURSE_SENSITIVITY_INVALID",
-                message="Course sensitivity is invalid",
-                field="sensitivity",
-            )
-        )
     if snapshot.coverStatus == "PENDING":
         issues.append(
             ReadinessIssue(

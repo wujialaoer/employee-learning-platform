@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>修改密码 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+<style>
+  .pwd-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 36px 24px; }
+  .pwd-card { width: 520px; }
+  .pwd-card .frm .row { grid-template-columns: 104px 1fr; }
+  .pwd-acts { display: flex; align-items: center; justify-content: space-between; margin-top: 20px; padding-top: 16px; border-top: 1px solid #f0f2f5; }
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar">张</div>
+    <div><div class="nm">张明</div><div class="rl">员工</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 公开页面 / <b>修改密码</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="pwd-wrap">
+  <section class="card pwd-card">
+    <div class="card-h">
+      <h2>修改登录密码</h2>
+      <span class="tag o"><span class="dot"></span>首次登录强制改密</span>
+    </div>
+    <div class="card-b">
+      <div class="note warn" style="margin-bottom:18px;">
+        检测到当前账号为首次登录（<code>mustChangePassword = true</code>），请先修改初始密码后再进入学习工作台。改密成功后旧会话将自动失效并轮换 CSRF 令牌。
+      </div>
+
+      <div class="frm">
+        <div class="row">
+          <label for="old">当前密码</label>
+          <input id="old" class="input" type="password" value="••••••••" placeholder="请输入当前登录密码">
+        </div>
+        <div class="row">
+          <label for="new">新密码</label>
+          <div>
+            <input id="new" class="input" type="password" value="••••••••••••" placeholder="请输入新密码（至少 8 位，含字母与数字）">
+            <div class="hint">密码框均保持隐藏输入，不提供明文显示切换；不可与当前密码相同。</div>
+          </div>
+        </div>
+        <div class="row">
+          <label for="cfm">确认新密码</label>
+          <input id="cfm" class="input" type="password" value="••••••••••••" placeholder="请再次输入新密码">
+        </div>
+      </div>
+
+      <div class="pwd-acts">
+        <button class="btn">退出登录</button>
+        <button class="btn p">确认修改密码</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

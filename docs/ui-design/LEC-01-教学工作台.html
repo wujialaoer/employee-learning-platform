@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>教学工作台 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a class="on">教学工作台</a>
+    <a>我的课程</a>
+    <a>评价与回复</a>
+    <a>课程统计</a>
+    <a>课程中心</a>
+    <a>我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user" title="姓名与角色只读展示 · 修改密码 · 退出登录">
+    <div class="avatar lec">李</div>
+    <div><div class="nm">李老师</div><div class="rl">讲师</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 讲师工作台 / <b>教学工作台</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>教学工作台</h1>
+      <p>管理本人名下课程、回复课程评价并查看学习统计；访问其他讲师已发布课程时按普通学员视图展示。</p>
+    </div>
+    <button class="btn p">+ 创建新课程</button>
+  </div>
+
+  <div class="metrics">
+    <div class="metric"><div class="lb">本人课程总数</div><div class="vl">6</div><div class="sb">仅统计本人归属课程</div></div>
+    <div class="metric"><div class="lb">草稿</div><div class="vl">1</div><div class="sb">可继续编辑或删空草稿</div></div>
+    <div class="metric"><div class="lb">待审核</div><div class="vl">1</div><div class="sb">审核期间内容锁定</div></div>
+    <div class="metric"><div class="lb">已发布</div><div class="vl">3</div><div class="sb">全员可见可学习</div></div>
+    <div class="metric"><div class="lb">已驳回</div><div class="vl">1</div><div class="sb">请查看原因后修改重提</div></div>
+    <div class="metric"><div class="lb">待回复评价</div><div class="vl">4</div><div class="sb">点击进入评价与回复</div></div>
+  </div>
+
+  <div class="cols" style="grid-template-columns:1fr 340px;">
+    <section class="card">
+      <div class="card-h">
+        <h2>最近维护课程</h2>
+        <a class="link">全部课程（6）→</a>
+      </div>
+      <table class="tbl">
+        <tr>
+          <th>课程名称</th>
+          <th>分类</th>
+          <th>状态</th>
+          <th class="num">有效视频</th>
+          <th class="num">学习人数</th>
+          <th>操作</th>
+        </tr>
+        <tr>
+          <td><div style="font-weight:600;">项目管理基础方法</div><div class="sub">版本 v3 · 提交于 2026-12-20 16:20</div></td>
+          <td>岗位技能</td>
+          <td><span class="tag o"><span class="dot"></span>待审核</span></td>
+          <td class="num">6</td>
+          <td class="num">0</td>
+          <td><div class="ops"><a class="link">预览</a><a class="link">查看详情</a></div></td>
+        </tr>
+        <tr>
+          <td><div style="font-weight:600;">企业合规与风险管理</div><div class="sub">版本 v4 · 均分 9.2 分</div></td>
+          <td>合规风控</td>
+          <td><span class="tag g"><span class="dot"></span>已发布</span></td>
+          <td class="num">7</td>
+          <td class="num">412</td>
+          <td><div class="ops"><a class="link">预览</a><a class="link">统计</a><a class="link">评价</a></div></td>
+        </tr>
+        <tr>
+          <td><div style="font-weight:600;">合同审查与违约条款拆解</div><div class="sub">版本 v2 · 驳回于 2026-12-18</div></td>
+          <td>合规风控</td>
+          <td><span class="tag r"><span class="dot"></span>已驳回</span></td>
+          <td class="num">4</td>
+          <td class="num">0</td>
+          <td><div class="ops"><a class="link">修改重提</a><a class="link">驳回原因</a></div></td>
+        </tr>
+        <tr>
+          <td><div style="font-weight:600;">新员工合规入门（草稿）</div><div class="sub">版本 v1 · 尚无章节与视频</div></td>
+          <td>新员工</td>
+          <td><span class="tag n">草稿</span></td>
+          <td class="num">0</td>
+          <td class="num">0</td>
+          <td><div class="ops"><a class="link">继续编辑</a><a class="link" style="color:#d93025;">删空草稿</a></div></td>
+        </tr>
+      </table>
+    </section>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-h"><h2>待处理事项</h2></div>
+        <div class="lrow">
+          <div class="ic" style="background:#fdecec;color:#d93025;">驳</div>
+          <div style="flex:1;min-width:0;">
+            <div class="tt">1 门课程已驳回待修改</div>
+            <div class="ds">合同审查与违约条款拆解 · 需补充第二章视频</div>
+          </div>
+          <a class="link">处理</a>
+        </div>
+        <div class="lrow">
+          <div class="ic">评</div>
+          <div style="flex:1;min-width:0;">
+            <div class="tt">4 条新评价待回复</div>
+            <div class="ds">企业合规与风险管理、跨部门协作与高效沟通</div>
+          </div>
+          <a class="link">回复</a>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>讲师权限说明</h2></div>
+        <div class="card-b" style="font-size:13px;color:#5c6470;line-height:1.75;">
+          讲师管理权限仅作用于本人课程；通过顶栏「课程中心」访问其他讲师的已发布课程时，自动切换为普通学员视角，可学习、评分与参与评论回复。
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

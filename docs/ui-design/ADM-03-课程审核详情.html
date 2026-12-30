@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>课程审核详情 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+<style>
+  .pv-grid { display: grid; grid-template-columns: 270px 1fr; gap: 16px; align-items: start; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #64748b; }
+  .iss { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; }
+  .iss div { display: flex; gap: 6px; }
+  .cover-box {
+    width: 224px;
+    height: 132px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #e9ecf0;
+    position: relative;
+    flex: none;
+  }
+  .cover-box svg { width: 100%; height: 100%; display: block; }
+  .cover-box .cap {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    background: rgba(15, 23, 42, .62);
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>平台工作台</a>
+    <a class="on">课程审核</a>
+    <a>全部课程</a>
+    <a>分类管理</a>
+    <a>评价管理</a>
+    <a>学习统计</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user" title="姓名与角色只读展示 · 修改密码 · 退出登录">
+    <div class="avatar adm">周</div>
+    <div><div class="nm">周管理</div><div class="rl">管理员</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 管理员工作台 / 课程审核 / <b>课程审核详情</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>课程审核详情</h1>
+      <p>按学员视角预览章节与私有视频流并核验元数据，预览不写入学习进度与统计。</p>
+    </div>
+    <button class="btn">返回审核列表</button>
+  </div>
+
+  <div class="cols" style="grid-template-columns:1fr 348px;">
+    <div class="stack">
+      <section class="card">
+        <div class="card-h">
+          <h2>课程基本信息</h2>
+          <span class="badge ver">当前版本 v3</span>
+        </div>
+        <div class="card-b" style="display:flex;gap:20px;align-items:flex-start;">
+          <div class="cover-box">
+            <svg viewBox="0 0 224 132" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="224" height="132" fill="url(#ag1)"/>
+              <rect x="26" y="26" width="172" height="80" rx="10" fill="#FFFFFF" fill-opacity="0.82"/>
+              <rect x="42" y="44" width="60" height="8" rx="4" fill="#2563EB" fill-opacity="0.28"/>
+              <rect x="42" y="60" width="124" height="6" rx="3" fill="#CBD5E1"/>
+              <rect x="42" y="74" width="96" height="6" rx="3" fill="#CBD5E1"/>
+              <circle cx="172" cy="48" r="10" fill="#DBEAFE"/>
+              <defs><linearGradient id="ag1" x1="0" y1="0" x2="224" y2="132" gradientUnits="userSpaceOnUse"><stop stop-color="#E5EDFF"/><stop offset="1" stop-color="#F5F8FF"/></linearGradient></defs>
+            </svg>
+            <span class="cap">自动封面 · READY</span>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:17px;font-weight:600;">项目管理基础方法</span>
+              <span class="tag o"><span class="dot"></span>待审核</span>
+            </div>
+            <p style="font-size:13px;color:#5c6470;line-height:1.7;margin:10px 0 14px;">面向新晋项目负责人，系统讲解项目立项、WBS 分解、排期评审与执行复盘的基础方法与企业常用模板。</p>
+            <dl class="desc two">
+              <dt>课程分类</dt><dd>岗位技能</dd>
+              <dt>授课讲师</dt><dd>李老师</dd>
+              <dt>学员可见</dt><dd>否（审核通过后公开）</dd>
+              <dt>封面状态</dt><dd><span class="tag g">✓ 已就绪（首帧提取）</span></dd>
+              <dt>启用章节</dt><dd>3 章</dd>
+              <dt>有效视频</dt><dd>6 个（总时长 2 小时 03 分）</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h">
+          <h2>章节目录与视频预览</h2>
+          <span style="font-size:12px;color:#64748b;">经 /preview-stream 鉴权播放 · 不创建学习会话、不计入统计</span>
+        </div>
+        <div class="card-b">
+          <div class="pv-grid">
+            <div class="chap" style="border:1px solid #f0f2f5;border-radius:8px;padding-bottom:6px;">
+              <h4>第一章 · 项目立项与目标</h4>
+              <ul>
+                <li class="on"><span class="tx">1.1 项目立项要素</span><span class="du">16:02</span></li>
+                <li><span class="tx">1.2 目标与干系人</span><span class="du">20:31</span></li>
+              </ul>
+              <h4>第二章 · 计划与排期</h4>
+              <ul>
+                <li><span class="tx">2.1 WBS 分解</span><span class="du">18:24</span></li>
+                <li><span class="tx">2.2 关键路径</span><span class="du">21:09</span></li>
+                <li><span class="tx">2.3 排期评审</span><span class="du">22:47</span></li>
+              </ul>
+              <h4>第三章 · 执行与复盘</h4>
+              <ul>
+                <li><span class="tx">3.1 执行跟踪与复盘</span><span class="du">24:12</span></li>
+              </ul>
+            </div>
+
+            <div>
+              <div class="player sm">
+                <div class="bg-grid"></div>
+                <div class="stream-tag">审核预览流 · 不计入学习进度</div>
+                <div class="play" aria-label="预览视频">▶</div>
+                <div class="ctrl">
+                  <div class="bar"><i style="width:12%"></i></div>
+                  <div class="ctrl-row">
+                    <span>▶</span>
+                    <span>1.1 项目立项要素 · 01:56 / 16:02</span>
+                    <span class="sp"></span>
+                    <span class="ctrl-pill">1080p</span>
+                    <span>⛶</span>
+                  </div>
+                </div>
+              </div>
+              <div class="hint" style="margin-top:10px;">当前预览：1.1 项目立项要素（启用 · READY）。视频文件存储于私有对象存储 Silo，统一经 API Range 接口鉴权输出。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h">
+          <h2>视频元数据（只读）</h2>
+          <span style="font-size:12px;color:#64748b;">Worker 异步提取后只读冻结 · 存储于 Silo</span>
+        </div>
+        <table class="tbl">
+          <tr>
+            <th style="width:26%;">视频标题</th>
+            <th>对象文件</th>
+            <th>处理状态</th>
+            <th>时长 / 分辨率</th>
+            <th class="num">文件大小</th>
+          </tr>
+          <tr><td>1.1 项目立项要素</td><td>raw/pm-01.mp4</td><td><span class="tag g">✓ READY</span></td><td>962 秒 / 1920 × 1080</td><td class="num">46.7 MB</td></tr>
+          <tr><td>1.2 目标与干系人</td><td>raw/pm-02.mp4</td><td><span class="tag g">✓ READY</span></td><td>1231 秒 / 1920 × 1080</td><td class="num">58.4 MB</td></tr>
+          <tr><td>2.1 WBS 分解</td><td>raw/pm-03.mp4</td><td><span class="tag g">✓ READY</span></td><td>1104 秒 / 1920 × 1080</td><td class="num">52.6 MB</td></tr>
+          <tr><td>2.2 关键路径</td><td>raw/pm-04.mp4</td><td><span class="tag g">✓ READY</span></td><td>1269 秒 / 1920 × 1080</td><td class="num">60.5 MB</td></tr>
+          <tr><td>2.3 排期评审</td><td>raw/pm-05.mp4</td><td><span class="tag g">✓ READY</span></td><td>1367 秒 / 1920 × 1080</td><td class="num">65.0 MB</td></tr>
+          <tr><td>3.1 执行跟踪与复盘</td><td>raw/pm-06.mp4</td><td><span class="tag g">✓ READY</span></td><td>1452 秒 / 1920 × 1080</td><td class="num">69.0 MB</td></tr>
+        </table>
+      </section>
+
+      <section class="card">
+        <div class="card-h">
+          <h2>审核记录（只读追加）</h2>
+          <span style="font-size:12px;color:#64748b;">所有状态变更仅追加记录，不可修改或删除</span>
+        </div>
+        <table class="tbl">
+          <tr>
+            <th>动作</th>
+            <th>操作人</th>
+            <th>状态变化</th>
+            <th>课程版本</th>
+            <th style="width:28%;">原因（纯文本）</th>
+            <th>时间</th>
+          </tr>
+          <tr><td>提交审核</td><td>李老师</td><td>草稿 → 待审核</td><td>v3</td><td>—</td><td>2026-12-20 16:20</td></tr>
+          <tr><td>驳回</td><td>周管理</td><td>待审核 → 已驳回</td><td>v2</td><td>第二章 2.2 视频缺少结尾案例总结，请补充后重新提交</td><td>2026-12-16 10:15</td></tr>
+          <tr><td>提交审核</td><td>李老师</td><td>草稿 → 待审核</td><td>v2</td><td>—</td><td>2026-12-15 09:40</td></tr>
+        </table>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-h">
+          <h2>审核操作</h2>
+          <span class="tag o"><span class="dot"></span>待审核</span>
+        </div>
+        <div class="card-b">
+          <div class="meta-row">
+            <span>当前版本：v3</span>
+            <span>提交时间：2026-12-20 16:20</span>
+            <span>审核时间：—</span>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:14px;">
+            <button class="btn p" style="flex:1;">审核通过</button>
+            <button class="btn d" style="flex:1;">驳回课程</button>
+          </div>
+          <p class="hint" style="margin-top:10px;">提交决策时携带当前课程 version 与 Idempotency-Key，服务端按当前版本重新校验发布条件；冲突返回 409 VERSION_CONFLICT。</p>
+          <div class="note" style="margin-top:12px;">
+            其他状态可用操作：已发布 → <b>下架</b>；已下架 → <b>重新上架</b>（当前版本已审核通过且未再编辑）或编辑后重新提交审核。
+          </div>
+        </div>
+      </section>
+
+      <section class="dialog">
+        <div class="dg-h">
+          <span>示例：驳回课程二次确认</span>
+          <span class="tag n">高风险操作</span>
+        </div>
+        <div class="dg-b">
+          <p>课程：<b>项目管理基础方法</b>（版本 v3）</p>
+          <div class="frm" style="margin-top:10px;">
+            <div class="row" style="grid-template-columns:1fr;">
+              <label style="text-align:left;">驳回原因（必填，对讲师可见，纯文本渲染）</label>
+              <textarea class="ta" rows="3" placeholder="请输入具体修改意见，将写入不可变审核记录…"></textarea>
+            </div>
+          </div>
+          <div class="confirm">
+            <span class="bx on">✓</span>
+            <span>我已核对课程版本与内容，确认驳回并追加审核记录。</span>
+          </div>
+        </div>
+        <div class="dg-f">
+          <button class="btn sm">取消</button>
+          <button class="btn d sm">确认驳回</button>
+        </div>
+      </section>
+
+      <section class="note err">
+        <b>422 COURSE_NOT_READY 校验项（不满足时拦截发布）</b>
+        <div class="iss">
+          <div><span>·</span><span>课程基本信息完整（标题、简介、分类、讲师）</span></div>
+          <div><span>·</span><span>至少包含一个启用章节</span></div>
+          <div><span>·</span><span>每个启用章节至少包含一个启用且 READY 视频</span></div>
+          <div><span>·</span><span>无启用中的 UPLOADING / PROCESSING / FAILED 视频</span></div>
+          <div><span>·</span><span>封面状态为 READY 或 PLACEHOLDER</span></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

@@ -20,10 +20,12 @@ export interface AdminAuditRecord {
   id: string
   courseId: string
   courseTitle: string
+  lecturer?: LecturerRef
   action: 'SUBMIT' | 'APPROVE' | 'REJECT' | 'OFFLINE' | 'REPUBLISH' | 'EDIT'
   operator: LecturerRef
   fromStatus: 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'OFFLINE' | null
   toStatus: 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'OFFLINE'
+  courseVersion?: number
   reason: string | null
   createdAt: string
 }

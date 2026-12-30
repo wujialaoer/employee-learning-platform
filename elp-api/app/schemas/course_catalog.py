@@ -1,4 +1,4 @@
-"""学员课程中心与课程详情契约模型（API 设计 §8.4、§8.5）。"""
+"""学员课程中心与课程详情契约模型（1222 核心闭环，API 设计 §8.4、§8.5）。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ CourseSort = Literal["latest", "recentlyLearned", "rating"]
 LearningStatus = Literal["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]
 LearningAction = Literal["START", "CONTINUE", "REVIEW"]
 VideoLearningStatus = Literal["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]
-LearningAssistStatus = Literal["DISABLED", "PENDING", "PROCESSING", "READY", "EMPTY", "FAILED"]
 
 
 class CategorySummary(BaseModel):
@@ -28,10 +27,6 @@ class CourseCoverData(BaseModel):
     url: str | None
 
 
-class LearningAssistData(BaseModel):
-    status: LearningAssistStatus
-
-
 class LearningSummary(BaseModel):
     status: LearningStatus
     completedVideoCount: int
@@ -46,13 +41,12 @@ class LearnerCapabilities(BaseModel):
     canViewDetail: bool
     canRate: bool
     canComment: bool
-    canTakeQuiz: bool = False
+    canReplyComments: bool = False
 
 
 class CourseCatalogItem(BaseModel):
     id: str
     title: str
-    sensitivity: Literal["NORMAL", "SENSITIVE"]
     summary: str
     category: CategorySummary
     lecturer: LecturerSummary
@@ -62,9 +56,7 @@ class CourseCatalogItem(BaseModel):
     learnerCount: int
     averageRating: float | None
     ratingCount: int
-    quizEnabled: bool = False
     learning: LearningSummary
-    learningAssist: LearningAssistData
     capabilities: LearnerCapabilities
 
 
@@ -96,7 +88,6 @@ class CourseListQuery(BaseModel):
 class CourseDetailHeader(BaseModel):
     id: str
     title: str
-    sensitivity: Literal["NORMAL", "SENSITIVE"]
     summary: str
     category: CategorySummary
     lecturer: LecturerSummary
@@ -130,21 +121,11 @@ class ViewerCapabilities(BaseModel):
     canRate: bool
     canComment: bool
     canReplyComments: bool = False
-    canTakeQuiz: bool = False
     canManageCourse: bool
-
-
-class CourseQuizSummary(BaseModel):
-    enabled: bool
-    title: str
-    questionCount: int
-    totalScore: int
 
 
 class CourseDetailData(BaseModel):
     course: CourseDetailHeader
     learning: LearningSummary
     chapters: list[CourseChapterDirectoryItem]
-    quiz: CourseQuizSummary | None = None
-    learningAssist: LearningAssistData
     viewerCapabilities: ViewerCapabilities

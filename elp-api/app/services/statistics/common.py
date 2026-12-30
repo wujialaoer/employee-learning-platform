@@ -1,4 +1,4 @@
-"""统计角色范围与 Asia/Shanghai 日期窗口。"""
+"""统计角色范围与 Asia/Shanghai 日期窗口（1222 核心闭环）。"""
 
 from __future__ import annotations
 
@@ -22,17 +22,10 @@ class StatisticsScope:
 
 @dataclass(frozen=True)
 class DateWindow:
-    start: date
-    end: date
-    utc_from: datetime
-    utc_to: datetime
-
-    @property
-    def previous(self) -> DateWindow:
-        days = (self.end - self.start).days + 1
-        end = self.start - timedelta(days=1)
-        start = end - timedelta(days=days - 1)
-        return window(start, end)
+    start: date | None
+    end: date | None
+    utc_from: datetime | None
+    utc_to: datetime | None
 
 
 def resolve_scope(current: CurrentSession) -> StatisticsScope:
@@ -42,13 +35,6 @@ def resolve_scope(current: CurrentSession) -> StatisticsScope:
     if "stats:own-courses" in permissions:
         return StatisticsScope(user_id=current.user.id, mode="OWN_COURSES")
     raise AuthError(403, "FORBIDDEN", "Statistics permission is required")
-
-
-def shanghai_offset_minutes(reference: datetime | None = None) -> int:
-    """Asia/Shanghai 相对 UTC 的偏移分钟数，供 SQL 按日分桶复用同一时区口径。"""
-    moment = reference or datetime.now(UTC)
-    offset = moment.astimezone(SHANGHAI).utcoffset() or timedelta(0)
-    return int(offset.total_seconds() // 60)
 
 
 def window(start: date, end: date) -> DateWindow:
@@ -63,7 +49,8 @@ def window(start: date, end: date) -> DateWindow:
 
 
 def query_window(query: StatisticsQuery) -> DateWindow:
-    assert query.date_from is not None and query.date_to is not None
+    if query.date_from is None or query.date_to is None:
+        return DateWindow(start=None, end=None, utc_from=None, utc_to=None)
     return window(query.date_from, query.date_to)
 
 
@@ -85,8 +72,11 @@ def scoped_courses(scope: StatisticsScope, query: StatisticsQuery) -> tuple[str,
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     cte = (
         "WITH scoped_courses AS ("
-        " SELECT c.id, c.title, c.lecturer_id, u.display_name AS lecturer_name"
-        " FROM courses c JOIN users u ON u.id = c.lecturer_id"
+        " SELECT c.id, c.title, c.status, c.category_id, cat.name AS category_name,"
+        "        c.lecturer_id, u.display_name AS lecturer_name"
+        " FROM courses c"
+        " JOIN users u ON u.id = c.lecturer_id"
+        " JOIN course_categories cat ON cat.id = c.category_id"
         f"{where})"
     )
     return cte, params

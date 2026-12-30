@@ -35,7 +35,6 @@ from tests.test_courses_support import (
     seed_category,
     seed_course,
     seed_curriculum,
-    seed_learning_assist,
     seed_learning_session,
     seed_media_job,
     table_count,
@@ -140,15 +139,6 @@ def test_create_chapter_increments_parent_version_and_rejects_duplicate_sort(
     assert data["chapter"]["title"] == "第二章"
     assert data["chapter"]["version"] == 0
     assert data["courseVersion"] == before + 1
-    reload(db)
-    assists = db.execute(
-        text(
-            "SELECT content_version, status FROM media_jobs"
-            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST'"
-        ),
-        {"course_id": seeded["courseId"]},
-    ).all()
-    assert assists == [(data["courseVersion"], "PENDING")]
 
     duplicate = create_chapter(
         lecturer,
@@ -198,52 +188,6 @@ def test_chapter_update_uses_resource_version_and_returns_latest_course_version(
     assert course_version(db, course_id) == before + 1
 
 
-def test_chapter_title_update_reschedules_learning_assist(actors: Any, db: Session) -> None:
-    lecturer = actors.login(LECTURER_A)
-    seeded = seed_editable_course(db)
-    course_id = seeded["courseId"]
-    before = course_version(db, course_id)
-    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
-    old_job_id = seed_media_job(
-        db,
-        course_id=course_id,
-        job_type="LEARNING_ASSIST",
-        status="PENDING",
-        content_version=before,
-    )
-
-    data = assert_ok(
-        patch_chapter(
-            lecturer,
-            course_id,
-            seeded["chapterId"],
-            {"title": "仅修改章节标题", "version": 0},
-        )
-    )
-    reload(db)
-    rows = db.execute(
-        text(
-            "SELECT id, status, content_version FROM media_jobs"
-            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST' ORDER BY created_at"
-        ),
-        {"course_id": course_id},
-    ).all()
-    assert rows[0][0] == old_job_id
-    assert rows[0][1] == "CANCELLED"
-    assert rows[1][1] == "PENDING"
-    assert rows[1][2] == data["courseVersion"]
-    content = db.execute(
-        text(
-            "SELECT status, source_version, summary FROM learning_assist_contents"
-            " WHERE course_id = :course_id"
-        ),
-        {"course_id": course_id},
-    ).one()
-    assert content[0] == "PENDING"
-    assert content[1] == data["courseVersion"]
-    assert content[2] is None
-
-
 def test_video_metadata_is_read_only_and_video_update_uses_version(
     actors: Any, db: Session
 ) -> None:
@@ -267,42 +211,12 @@ def test_video_metadata_is_read_only_and_video_update_uses_version(
 
     stale = patch_video(lecturer, course_id, video_id, {"title": "过期", "version": 1})
     assert_error(stale, 409, "VERSION_CONFLICT")
-    before = course_version(db, course_id)
-    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
-    old_job_id = seed_media_job(
-        db,
-        course_id=course_id,
-        job_type="LEARNING_ASSIST",
-        status="PENDING",
-        content_version=before,
-    )
     updated = assert_ok(
         patch_video(lecturer, course_id, video_id, {"title": "视频新标题", "version": 0})
     )
     assert updated["video"]["version"] == 1
     assert updated["video"]["durationSec"] == 600
     assert updated["courseVersion"] >= 2
-    rows = db.execute(
-        text(
-            "SELECT id, status, content_version FROM media_jobs"
-            " WHERE course_id = :course_id AND type = 'LEARNING_ASSIST' ORDER BY created_at"
-        ),
-        {"course_id": course_id},
-    ).all()
-    assert rows[0][0] == old_job_id
-    assert rows[0][1] == "CANCELLED"
-    assert rows[1][1] == "PENDING"
-    assert rows[1][2] == updated["courseVersion"]
-    content = db.execute(
-        text(
-            "SELECT status, source_version, summary FROM learning_assist_contents"
-            " WHERE course_id = :course_id"
-        ),
-        {"course_id": course_id},
-    ).one()
-    assert content[0] == "PENDING"
-    assert content[1] == updated["courseVersion"]
-    assert content[2] is None
 
 
 def test_learning_history_freezes_structure_even_for_admin_offline_course(
@@ -405,7 +319,6 @@ def test_delete_video_cleans_jobs_logs_quota_and_schedules_refresh(
     ).scalar_one()
     detail = json.loads(str(row))
     assert detail["rawObjectKey"].startswith("raw/")
-    assert any(key.startswith("derived/") for key in detail["derivedObjectKeys"])
     assert detail["retryable"] is True
     assert detail["storageDeleted"] is False
 
@@ -456,7 +369,7 @@ def test_delete_chapter_cleans_all_videos_and_writes_retryable_logs(
     assert table_count(db, "operation_logs", where="action = 'CHAPTER_DELETE_CLEANUP'") == 1
 
 
-def test_delete_video_schedules_cover_and_learning_assist_for_next_valid_video(
+def test_delete_video_schedules_cover_for_next_valid_video(
     actors: Any, db: Session
 ) -> None:
     lecturer = actors.login(LECTURER_A)
@@ -482,7 +395,6 @@ def test_delete_video_schedules_cover_and_learning_assist_for_next_valid_video(
     ).all()
     assert [(row[0], row[1], row[2], row[3]) for row in rows] == [
         ("COVER_EXTRACT", second["videoId"], data["courseVersion"], "PENDING"),
-        ("LEARNING_ASSIST", None, data["courseVersion"], "PENDING"),
     ]
 
 
@@ -512,12 +424,11 @@ def test_update_video_retries_record_changed(
     assert calls == 2
 
 
-def test_delete_last_video_clears_cover_and_learning_assist(actors: Any, db: Session) -> None:
+def test_delete_last_video_clears_cover(actors: Any, db: Session) -> None:
     lecturer = actors.login(LECTURER_A)
     seeded = seed_editable_course(db)
     course_id = seeded["courseId"]
     before = course_version(db, course_id)
-    seed_learning_assist(db, course_id=course_id, status="READY", source_version=before)
     db.execute(
         text(
             "UPDATE courses SET source_video_id = :video_id, cover_status = 'READY',"
@@ -529,7 +440,8 @@ def test_delete_last_video_clears_cover_and_learning_assist(actors: Any, db: Ses
     old_job_id = seed_media_job(
         db,
         course_id=course_id,
-        job_type="LEARNING_ASSIST",
+        job_type="COVER_EXTRACT",
+        video_id=seeded["videoId"],
         status="PENDING",
         content_version=before,
     )
@@ -538,7 +450,7 @@ def test_delete_last_video_clears_cover_and_learning_assist(actors: Any, db: Ses
         video_path(course_id, seeded["videoId"]),
         headers=lecturer.headers(),
     )
-    data = assert_ok(response)
+    assert_ok(response)
     reload(db)
     course = db.execute(
         text(
@@ -550,21 +462,9 @@ def test_delete_last_video_clears_cover_and_learning_assist(actors: Any, db: Ses
     assert course[0] is None
     assert course[1] == "PLACEHOLDER"
     assert course[2] is None
-    job = db.execute(
-        text("SELECT status FROM media_jobs WHERE id = :job_id"),
-        {"job_id": old_job_id},
-    ).scalar_one()
-    assert job == "CANCELLED"
-    content = db.execute(
-        text(
-            "SELECT status, source_version, summary FROM learning_assist_contents"
-            " WHERE course_id = :course_id"
-        ),
-        {"course_id": course_id},
-    ).one()
-    assert content[0] == "PENDING"
-    assert content[1] == data["courseVersion"]
-    assert content[2] is None
+    assert (
+        table_count(db, "media_jobs", where="id = :job_id", params={"job_id": old_job_id}) == 0
+    )
     assert table_count(
         db,
         "media_jobs",
@@ -645,7 +545,6 @@ def test_disabling_cover_source_video_clears_cover_and_schedules_next_source(
     ).all()
     assert [(row[0], row[1], row[2], row[3]) for row in rows] == [
         ("COVER_EXTRACT", second["videoId"], data["courseVersion"], "PENDING"),
-        ("LEARNING_ASSIST", None, data["courseVersion"], "PENDING"),
     ]
 
 

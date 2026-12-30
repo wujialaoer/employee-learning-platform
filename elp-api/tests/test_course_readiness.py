@@ -41,7 +41,6 @@ def snapshot(
         "title": "课程",
         "categoryId": "category-1",
         "summary": "简介",
-        "sensitivity": "NORMAL",
         "coverStatus": "PLACEHOLDER",
         "chapters": chapters,
     }

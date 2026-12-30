@@ -69,16 +69,42 @@ def seed_comment_course(db: Session) -> dict[str, Any]:
     )
 
 
-def test_hide_restore_updates_public_comments_but_not_ratings(
+def test_hide_restore_updates_public_comments_subtree_and_ratings(
     actors: Any, db: Session
 ) -> None:
     admin = actors.login(ADMIN)
     employee = actors.login(EMPLOYEE)
+    lecturer = actors.login(LECTURER_A)
     seeded = seed_comment_course(db)
     comment_id = seed_comment(db, course_id=seeded["courseId"], user_id=employee.user_id)
-    seed_rating(db, course_id=seeded["courseId"], user_id=employee.user_id, rating=5)
-    path = f"/api/v1/admin/comments/{comment_id}/moderation"
+    seed_rating(db, course_id=seeded["courseId"], user_id=employee.user_id, rating=4)
+    seed_rating(db, course_id=seeded["courseId"], user_id=lecturer.user_id, rating=10)
+    # 构造多层回复子树：讲师回复根评论，学员再回复讲师回复
+    first_reply = assert_ok(
+        lecturer.client.post(
+            f"/api/v1/management/comments/{comment_id}/replies",
+            json={"content": "一层讲师回复"},
+            headers=lecturer.headers(),
+        ),
+        status_code=201,
+    )
+    assert first_reply["isLecturerReply"] is True
+    nested_reply = assert_ok(
+        employee.client.post(
+            f"/api/v1/management/comments/{first_reply['id']}/replies",
+            json={"content": "二层追问回复"},
+            headers=employee.headers(),
+        ),
+        status_code=201,
+    )
+    assert nested_reply["parentId"] == first_reply["id"]
+    assert nested_reply["isLecturerReply"] is False
 
+    before_rating = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/rating"))
+    assert before_rating["summary"]["ratingCount"] == 2
+    assert before_rating["summary"]["averageRating"] == 7.0
+
+    path = f"/api/v1/admin/comments/{comment_id}/moderation"
     hidden = assert_ok(
         admin.client.post(
             path,
@@ -87,13 +113,20 @@ def test_hide_restore_updates_public_comments_but_not_ratings(
         )
     )
     assert hidden == {"moderationStatus": "HIDDEN", "moderationVersion": 1}
+
+    # 隐藏后：公开列表不可见（含多层回复子树）、平均评分排除该用户评分、管理端仍可见完整子树
     public = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/comments"))
-    assert public["total"] == 1
-    assert public["items"][0]["moderationStatus"] == "HIDDEN"
-    rating = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/rating"))
-    assert rating["summary"]["ratingCount"] == 1
+    assert public["total"] == 0
+    assert public["items"] == []
+    rating_hidden = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/rating"))
+    assert rating_hidden["summary"]["ratingCount"] == 1
+    assert rating_hidden["summary"]["averageRating"] == 10.0
+    admin_list = assert_ok(admin.client.get("/api/v1/admin/comments"))
+    assert admin_list["items"][0]["moderationStatus"] == "HIDDEN"
+    assert admin_list["items"][0]["replies"][0]["replies"][0]["content"] == "二层追问回复"
     assert table_count(db, "course_comment_moderation_records") == 1
 
+    # 恢复后：公开列表重新展示完整多层子树，平均评分重新计入
     restored = assert_ok(
         admin.client.post(
             path,
@@ -102,8 +135,16 @@ def test_hide_restore_updates_public_comments_but_not_ratings(
         )
     )
     assert restored == {"moderationStatus": "VISIBLE", "moderationVersion": 2}
-    public = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/comments"))
-    assert public["items"][0]["moderationStatus"] == "VISIBLE"
+    public_restored = assert_ok(
+        employee.client.get(f"/api/v1/courses/{seeded['courseId']}/comments")
+    )
+    assert public_restored["total"] == 1
+    assert public_restored["items"][0]["moderationStatus"] == "VISIBLE"
+    assert public_restored["items"][0]["replies"][0]["isLecturerReply"] is True
+    assert public_restored["items"][0]["replies"][0]["replies"][0]["content"] == "二层追问回复"
+    rating_restored = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/rating"))
+    assert rating_restored["summary"]["ratingCount"] == 2
+    assert rating_restored["summary"]["averageRating"] == 7.0
     assert table_count(db, "course_comment_moderation_records") == 2
 
 

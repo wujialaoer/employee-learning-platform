@@ -1,10 +1,6 @@
 import { ApiError, apiClient } from '@/api/client'
 import type { ApiEnvelope } from '@/api/types'
-import type {
-  StatisticsOverviewData,
-  StatisticsQuery,
-  StatisticsTrendData,
-} from './types'
+import type { StatisticsOverviewData, StatisticsQuery } from './types'
 
 function unwrapData<T>(envelope: ApiEnvelope<T> | undefined): T {
   const data = envelope?.data
@@ -15,6 +11,7 @@ function unwrapData<T>(envelope: ApiEnvelope<T> | undefined): T {
 }
 
 function appendQuery(params: URLSearchParams, query: StatisticsQuery): void {
+  if (query.range) params.set('range', query.range)
   if (query.dateFrom) params.set('dateFrom', query.dateFrom)
   if (query.dateTo) params.set('dateTo', query.dateTo)
   if (query.courseId) params.set('courseId', query.courseId)
@@ -30,21 +27,8 @@ export async function getStatisticsOverview(query: StatisticsQuery = {}): Promis
     { params },
   )
   const data = unwrapData(response.data)
-  if (!data?.metrics || !Array.isArray(data.courseRankings)) {
+  if (!data?.metrics || !data.learningStatusDistribution) {
     throw new ApiError('统计概况响应格式不正确', 'INVALID_RESPONSE')
   }
-  return data
-}
-
-export async function getStatisticsTrends(query: StatisticsQuery = {}): Promise<StatisticsTrendData> {
-  const params = new URLSearchParams()
-  appendQuery(params, query)
-  params.set('interval', 'day')
-  const response = await apiClient.get<ApiEnvelope<StatisticsTrendData>>(
-    '/management/statistics/trends',
-    { params },
-  )
-  const data = unwrapData(response.data)
-  if (!Array.isArray(data?.items)) throw new ApiError('统计趋势响应格式不正确', 'INVALID_RESPONSE')
   return data
 }

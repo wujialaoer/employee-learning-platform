@@ -2,8 +2,6 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import {
   deleteCourse,
   describeManagementError,
@@ -18,11 +16,13 @@ import type {
 } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
 import PermissionGate from '@/components/common/PermissionGate.vue'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
 import { PERMISSIONS } from '@/router/modules/permissions'
-import { useUserStore } from '@/stores/user'
+import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
-const userStore = useUserStore()
+const { userStore, handleSessionLost } = useSessionGuard()
 const categories = ref<CategoryData[]>([])
 const courses = ref<CourseListData | null>(null)
 const loading = ref(false)
@@ -50,20 +50,8 @@ const statusOptions: Array<{ value: CourseStatus; label: string }> = [
   { value: 'REJECTED', label: '已驳回' },
   { value: 'OFFLINE', label: '已下架' },
 ]
-const statusLabels: Record<CourseStatus, string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
-const statusTypes: Record<CourseStatus, 'info' | 'warning' | 'success' | 'danger'> = {
-  DRAFT: 'info',
-  PENDING_REVIEW: 'warning',
-  PUBLISHED: 'success',
-  REJECTED: 'danger',
-  OFFLINE: 'info',
-}
+const statusLabels = COURSE_STATUS_LABELS
+const statusTypes = COURSE_STATUS_TAG_TYPES
 
 function openDelete(course: ManagementCourseItem): void {
   deleteTarget.value = course
@@ -93,21 +81,6 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
-
 async function loadCourses(): Promise<void> {
   const generation = ++requestGeneration
   const query = {
@@ -132,11 +105,7 @@ async function loadCourses(): Promise<void> {
     statusText.value = `共 ${result.total} 门课程。`
   } catch (error) {
     if (generation !== requestGeneration) return
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/lecturer/courses'))
-      return
-    }
+    if (await handleSessionLost(error, '/lecturer/courses')) return
     errorMessage.value = describeManagementError(error).message
     statusText.value = '课程列表加载失败，请重试。'
   } finally {
@@ -269,9 +238,6 @@ onMounted(() => {
                 <div class="course-cell-copy">
                   <div class="course-title-row">
                     <strong>{{ row.courseTitle }}</strong>
-                    <el-tag :type="row.sensitivity === 'SENSITIVE' ? 'warning' : 'info'" size="small">
-                      {{ row.sensitivity === 'SENSITIVE' ? '敏感' : '普通' }}
-                    </el-tag>
                   </div>
                   <span class="course-cell-meta">
                     有效视频 {{ row.validVideoCount }} · 已完成视频记录 {{ row.completedVideoRecordCount }} · 学习人数 {{ row.learnerCount }}

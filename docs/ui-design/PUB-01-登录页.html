@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>登录 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <div class="sp"></div>
+  <span style="font-size:12px;color:#64748b;">内部培训系统 · 预置账号登录</span>
+</header>
+
+<main class="login">
+  <section class="lf">
+    <div class="eyebrow">ENTERPRISE INTERNAL TRAINING</div>
+    <h2>专注企业内训闭环<br>课程 · 学习 · 评价 · 统计</h2>
+    <p>面向企业内部员工、讲师与管理员三类角色构建，支持课程维护与审核上架、私有视频流式播放、断点续播与进度汇总、评价互动与合规治理。</p>
+    <div class="feat">
+      <div class="fi-box">
+        <b>权限隔离</b>
+        <span>三角色路由与接口级鉴权，数据按归属严格隔离</span>
+      </div>
+      <div class="fi-box">
+        <b>私有媒体</b>
+        <span>Silo 签名直传，课程视频经 API Range 流式播放</span>
+      </div>
+      <div class="fi-box">
+        <b>过程留痕</b>
+        <span>审核记录、评价处置与学习进度全程可追溯</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="rt">
+    <div class="box">
+      <h1>账号登录</h1>
+      <div class="en">SIGN IN TO WORKSPACE</div>
+      <p class="sub">请使用企业系统预置账号登录；登录后将依据角色权限自动进入对应工作台。</p>
+
+      <div class="frm">
+        <div class="row">
+          <label for="u">登录账号</label>
+          <input id="u" class="input" type="text" value="employee" placeholder="请输入系统预置账号">
+        </div>
+        <div class="row">
+          <label for="p">登录密码</label>
+          <input id="p" class="input" type="password" value="••••••••••••" placeholder="请输入登录密码">
+        </div>
+        <button class="btn p" style="margin-top:6px;">登录</button>
+      </div>
+
+      <div class="sec">
+        <div>· 本平台仅限企业内部使用，不开放公开注册、找回密码或第三方登录。</div>
+        <div>· 预置账号首次登录须强制修改默认密码后方可访问业务功能。</div>
+        <div>· 若账号已被停用或忘记密码，请联系企业系统管理员协助处理。</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

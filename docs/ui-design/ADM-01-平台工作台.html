@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>平台工作台 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a class="on">平台工作台</a>
+    <a>课程审核</a>
+    <a>全部课程</a>
+    <a>分类管理</a>
+    <a>评价管理</a>
+    <a>学习统计</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar adm">周</div>
+    <div><div class="nm">周管理</div><div class="rl">管理员</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 管理员工作台 / <b>平台工作台</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>平台工作台</h1>
+      <p>查看全平台课程审核、课程总量、学习状态分布与近期审核动态；不设用户管理后台与趋势图。</p>
+    </div>
+    <button class="btn p">进入课程审核（3 待审）</button>
+  </div>
+
+  <div class="metrics">
+    <div class="metric"><div class="lb">待审核课程</div><div class="vl" style="color:#c26a00;">3</div><div class="sb">需人工审核通过后公开</div></div>
+    <div class="metric"><div class="lb">课程总数</div><div class="vl">26</div><div class="sb">含草稿、待审、已发布与下架</div></div>
+    <div class="metric"><div class="lb">已发布课程</div><div class="vl" style="color:#1a9e55;">18</div><div class="sb">当前对员工可见</div></div>
+    <div class="metric"><div class="lb">全平台学习人数</div><div class="vl">684</div><div class="sb">累计去重学习人次</div></div>
+    <div class="metric"><div class="lb">已隐藏评价</div><div class="vl">2</div><div class="sb">仅管理端可见，不计入均分</div></div>
+  </div>
+
+  <div class="cols" style="grid-template-columns:1fr 360px;">
+    <div class="stack">
+      <section class="card">
+        <div class="card-h">
+          <h2>最近审核记录（只读追加）</h2>
+          <a class="link">前往课程审核列表 →</a>
+        </div>
+        <table class="tbl">
+          <tr>
+            <th>课程名称</th>
+            <th>讲师</th>
+            <th>动作</th>
+            <th>状态变化</th>
+            <th>版本</th>
+            <th>操作时间</th>
+          </tr>
+          <tr>
+            <td style="font-weight:600;">项目管理基础方法</td>
+            <td>李老师</td>
+            <td>提交审核</td>
+            <td><span class="tag o"><span class="dot"></span>草稿 → 待审核</span></td>
+            <td>v3</td>
+            <td>2026-12-20 16:20</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;">合同审查与违约条款拆解</td>
+            <td>李老师</td>
+            <td>驳回</td>
+            <td><span class="tag r"><span class="dot"></span>待审核 → 已驳回</span></td>
+            <td>v2</td>
+            <td>2026-12-18 11:05</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;">供应链合规与采购审查</td>
+            <td>王老师</td>
+            <td>审核通过</td>
+            <td><span class="tag g"><span class="dot"></span>待审核 → 已发布</span></td>
+            <td>v2</td>
+            <td>2026-12-16 09:30</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;">2025 旧版制度宣贯</td>
+            <td>陈老师</td>
+            <td>下架</td>
+            <td><span class="tag n">已发布 → 已下架</span></td>
+            <td>v3</td>
+            <td>2026-12-12 17:15</td>
+          </tr>
+        </table>
+      </section>
+
+      <section class="grid-3">
+        <div class="card card-b">
+          <div style="font-weight:600;margin-bottom:6px;">课程审核</div>
+          <p class="hint" style="margin:0 0 12px;">预览待审课程视频与元数据，执行通过、驳回或下架。</p>
+          <a class="link">进入课程审核 →</a>
+        </div>
+        <div class="card card-b">
+          <div style="font-weight:600;margin-bottom:6px;">全部课程管理</div>
+          <p class="hint" style="margin:0 0 12px;">全量课程检索、下架编辑、重新上架与空草稿清理。</p>
+          <a class="link">管理全部课程 →</a>
+        </div>
+        <div class="card card-b">
+          <div style="font-weight:600;margin-bottom:6px;">学习数据统计</div>
+          <p class="hint" style="margin:0 0 12px;">查看全平台与单课程学习人数、学习次数、完成人数。</p>
+          <a class="link">查看学习统计 →</a>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-h">
+          <h2>全平台学习状态分布</h2>
+          <span style="font-size:12px;color:#64748b;">按人数数量</span>
+        </div>
+        <div class="card-b">
+          <div class="dist-list">
+            <div class="dist-item">
+              <div class="dh"><span class="tag g"><span class="dot"></span>已完成</span><b>418 人</b></div>
+              <div class="dist-track g"><i style="width:74%"></i></div>
+            </div>
+            <div class="dist-item">
+              <div class="dh"><span class="tag o"><span class="dot"></span>学习中</span><b>294 人</b></div>
+              <div class="dist-track o"><i style="width:52%"></i></div>
+            </div>
+            <div class="dist-item">
+              <div class="dh"><span class="tag n">未开始</span><b>186 人</b></div>
+              <div class="dist-track n"><i style="width:33%"></i></div>
+            </div>
+          </div>
+          <p class="hint" style="margin-top:14px;">仅展示基础状态人数分布，不输出课程完成百分比与时间趋势曲线。</p>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

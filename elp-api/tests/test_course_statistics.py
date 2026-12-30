@@ -73,8 +73,15 @@ def test_course_list_sorts_paginates_and_filters(db: Session, actors: ActorFacto
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     assert data["total"] == 2 and data["totalPages"] == 1
-    assert data["items"][0]["courseId"] == seeded["courseA"]
-    assert data["items"][0]["learnerCount"] == 2
+    first = data["items"][0]
+    assert first["courseId"] == seeded["courseA"]
+    assert first["learnerCount"] == 2
+    assert first["learningSessionCount"] == 3
+    assert first["status"] == "PUBLISHED"
+    assert first["category"]["name"] == "统计分类"
+    # lecturer_b 根评论被隐藏，其 courseA 评分排除，仅剩 employee 的 10 分
+    assert first["ratingCount"] == 1
+    assert first["averageRating"] == 10.0
     page_two = admin.client.get(
         COURSES_URL,
         params={**date_params(), "page": 2, "pageSize": 1, "sort": "learnerCount"},
@@ -84,38 +91,14 @@ def test_course_list_sorts_paginates_and_filters(db: Session, actors: ActorFacto
     keyword = admin.client.get(COURSES_URL, params={**date_params(), "keyword": "讲师甲"})
     assert keyword.status_code == 200
     assert keyword.json()["data"]["total"] == 1
+    all_range = admin.client.get(COURSES_URL, params={"range": "all"})
+    assert all_range.status_code == 200
+    assert all_range.json()["data"]["total"] == 2
     assert_error(admin.client.get(COURSES_URL, params={"sort": "title"}), 400, "VALIDATION_ERROR")
     assert_no_percentage(data)
 
 
-def test_course_detail_reuses_overview_metrics_and_distributions(
-    db: Session, actors: ActorFactory
-) -> None:
-    seeded = seed_statistics_data(db)
-    admin = actors.login(ADMIN)
-    response = admin.client.get(f"{COURSES_URL}/{seeded['courseA']}", params=date_params())
-    assert response.status_code == 200, response.text
-    data = response.json()["data"]
-    assert data["course"]["id"] == seeded["courseA"]
-    assert data["metrics"]["learnerCount"] == 2
-    assert data["metrics"]["completedVideoCount"] == 1
-    assert data["metrics"]["ratingCount"] == 2
-    assert len(data["trends"]) == 1
-    assert data["trends"][0]["learningSessionCount"] == 3
-    assert data["videoStatusDistribution"] == {
-        "notStartedCount": 0,
-        "inProgressCount": 1,
-        "completedCount": 1,
-    }
-    assert data["learnerStatusDistribution"] == {
-        "notStartedCount": 0,
-        "inProgressCount": 1,
-        "completedCount": 1,
-    }
-    assert_no_percentage(data)
-
-
-def test_in_progress_uses_cutoff_state_in_overview_rankings_and_course_list(
+def test_in_progress_uses_cutoff_state_in_overview_and_course_list(
     db: Session, actors: ActorFactory
 ) -> None:
     course = seed_course(
@@ -175,48 +158,11 @@ def test_in_progress_uses_cutoff_state_in_overview_rankings_and_course_list(
     assert overview.status_code == 200, overview.text
     overview_data = overview.json()["data"]
     assert overview_data["metrics"]["inProgressLearnerCount"] == 2
-    assert overview_data["courseRankings"][0]["inProgressLearnerCount"] == 2
 
     listed = admin.client.get(COURSES_URL, params=params)
     assert listed.status_code == 200, listed.text
     assert listed.json()["data"]["items"][0]["inProgressLearnerCount"] == 2
-
-    detail = admin.client.get(f"{COURSES_URL}/{course['courseId']}", params=params)
-    assert detail.status_code == 200, detail.text
-    assert detail.json()["data"]["learnerStatusDistribution"] == {
-        "notStartedCount": 0,
-        "inProgressCount": 2,
-        "completedCount": 1,
-    }
-
-
-def test_learners_return_counts_times_and_support_filters(
-    db: Session, actors: ActorFactory
-) -> None:
-    seeded = seed_statistics_data(db)
-    admin = actors.login(ADMIN)
-    url = f"{COURSES_URL}/{seeded['courseA']}/learners"
-    response = admin.client.get(url)
-    assert response.status_code == 200, response.text
-    data = response.json()["data"]
-    assert data["total"] == 2
-    by_status = {item["status"]: item for item in data["items"]}
-    assert by_status["IN_PROGRESS"]["completedVideoCount"] == 0
-    assert by_status["IN_PROGRESS"]["totalVideoCount"] == 1
-    assert by_status["COMPLETED"]["completedVideoCount"] == 1
-    assert by_status["COMPLETED"]["completedAt"] is not None
-    for item in data["items"]:
-        for field in ("lastLearnedAt", "startedAt", "completedAt"):
-            value = item[field]
-            assert value is None or value.endswith("Z")
-    completed = admin.client.get(url, params={"status": "COMPLETED"})
-    assert completed.status_code == 200
-    assert completed.json()["data"]["total"] == 1
-    keyword = admin.client.get(url, params={"keyword": "course-employee"})
-    assert keyword.status_code == 200
-    assert keyword.json()["data"]["total"] == 1
-    assert keyword.json()["data"]["items"][0]["status"] == "IN_PROGRESS"
-    assert_no_percentage(data)
+    assert_no_percentage(listed.json()["data"])
 
 
 def test_lecturer_scope_hides_other_courses_and_denies_employees(
@@ -229,28 +175,16 @@ def test_lecturer_scope_hides_other_courses_and_denies_employees(
     own = lecturer_a.client.get(COURSES_URL, params=date_params())
     assert own.status_code == 200
     assert {item["courseId"] for item in own.json()["data"]["items"]} == {seeded["courseA"]}
-    assert_error(
-        lecturer_b.client.get(f"{COURSES_URL}/{seeded['courseA']}"),
-        404,
-        "COURSE_NOT_FOUND",
-    )
-    assert_error(
-        lecturer_b.client.get(f"{COURSES_URL}/{seeded['courseA']}/learners"),
-        404,
-        "COURSE_NOT_FOUND",
-    )
+    own_b = lecturer_b.client.get(COURSES_URL, params=date_params())
+    assert own_b.status_code == 200
+    assert {item["courseId"] for item in own_b.json()["data"]["items"]} == {seeded["courseB"]}
     assert_error(employee.client.get(COURSES_URL), 403, "FORBIDDEN")
-    assert_error(
-        employee.client.get(f"{COURSES_URL}/{seeded['courseA']}/learners"),
-        403,
-        "FORBIDDEN",
-    )
 
 
 def test_course_statistics_use_bounded_query_counts(
     db: Session, actors: ActorFactory, engine: Engine
 ) -> None:
-    seeded = seed_statistics_data(db)
+    seed_statistics_data(db)
     admin = actors.login(ADMIN)
     statements: list[str] = []
 
@@ -260,11 +194,7 @@ def test_course_statistics_use_bounded_query_counts(
     event.listen(engine, "before_cursor_execute", capture)
     try:
         listed = admin.client.get(COURSES_URL, params=date_params())
-        detail = admin.client.get(f"{COURSES_URL}/{seeded['courseA']}", params=date_params())
-        learners = admin.client.get(f"{COURSES_URL}/{seeded['courseA']}/learners")
     finally:
         event.remove(engine, "before_cursor_execute", capture)
     assert listed.status_code == 200, listed.text
-    assert detail.status_code == 200, detail.text
-    assert learners.status_code == 200, learners.text
-    assert len([statement for statement in statements if "FROM scoped_courses" in statement]) <= 14
+    assert len([statement for statement in statements if "FROM scoped_courses" in statement]) <= 8

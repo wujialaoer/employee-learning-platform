@@ -38,7 +38,6 @@ from app.services.course_access import (
     category_reference,
     cover_reference,
     extract_signal_code,
-    learning_assist_status,
     load_visible_course,
     require_create_permission,
     require_dashboard_access,
@@ -60,7 +59,6 @@ from tests.test_courses_support import (
     seed_category,
     seed_course,
     seed_curriculum,
-    seed_learning_assist,
     seed_learning_session,
     table_count,
     user_id_of,
@@ -78,17 +76,9 @@ API_ERROR_CODES = {
     "COURSE_CONTENT_LOCKED",
     "INVALID_STATE_TRANSITION",
     "COURSE_NOT_READY",
-    "AI_ASSISTANCE_DISABLED",
     "INTERNAL_ERROR",
-    # 学习进度与测验域的 API §16 已定义码（触发表兜底映射需要）。
     "SEQUENCE_CONFLICT",
     "SESSION_SUPERSEDED",
-    "QUIZ_SNAPSHOT_CONFLICT",
-    "QUIZ_HAS_ACTIVE_ATTEMPTS",
-    "QUIZ_ANSWER_INVALID",
-    "QUIZ_SCORE_INVALID",
-    "ATTEMPT_ALREADY_SUBMITTED",
-    "ATTEMPT_ANSWERS_REQUIRED",
     "COURSE_NOT_PUBLISHED",
 }
 
@@ -119,7 +109,6 @@ def facts(**overrides: Any) -> CourseFacts:
         "id": "course-1",
         "lecturer_id": "user-course-lecturer-a",
         "status": "DRAFT",
-        "sensitivity": "NORMAL",
         "version": 0,
         "cover_status": "PENDING",
         "published_at": None,
@@ -134,7 +123,6 @@ def access(scope: str = "own", *, user_id: str = "user-course-lecturer-a") -> Co
             "profile:self",
             "course:create",
             "stats:own-courses",
-            "quiz:manage:own",
             "course:manage:all" if scope == "all" else "course:manage:own",
         }
     )
@@ -216,21 +204,18 @@ def test_capabilities_matrix() -> None:
             "canSubmit": True,
             "canPreview": True,
             "canViewStats": False,
-            "canManageQuiz": True,
         },
         "PUBLISHED": {
             "canEdit": False,
             "canSubmit": False,
             "canPreview": True,
             "canViewStats": True,
-            "canManageQuiz": True,
         },
         "OFFLINE": {
             "canEdit": False,
             "canSubmit": False,
             "canPreview": True,
             "canViewStats": True,
-            "canManageQuiz": True,
         },
     }
     for status, want in expected.items():
@@ -273,16 +258,6 @@ def test_cover_reference_uses_placeholder_until_p0_08c_signs_tokens() -> None:
     ready = cover_reference(facts(cover_status="READY"))
     assert ready.status == "READY"
     assert ready.url is None
-
-
-def test_learning_assist_status_derivation() -> None:
-    assert learning_assist_status("SENSITIVE", "READY") == "DISABLED"
-    assert learning_assist_status("NORMAL", None) == "PENDING"
-    assert learning_assist_status("NORMAL", "PROCESSING") == "PROCESSING"
-    assert learning_assist_status("NORMAL", "READY") == "READY"
-    assert learning_assist_status("NORMAL", "EMPTY") == "EMPTY"
-    assert learning_assist_status("NORMAL", "FAILED") == "FAILED"
-    assert learning_assist_status("NORMAL", "UNKNOWN") == "PENDING"
 
 
 def test_category_reference_reads_parameterized_sql_columns() -> None:
@@ -425,27 +400,6 @@ def test_illegal_status_transition_signal_is_mapped_end_to_end(db: Session) -> N
     assert (raised.value.status_code, raised.value.code) == (409, "INVALID_STATE_TRANSITION")
     db.rollback()
     assert course_version(db, seeded["courseId"]) == 0
-
-
-def test_sensitive_ai_signal_is_mapped_end_to_end(db: Session) -> None:
-    lecturer_id = user_id_of(db, LECTURER_A)
-    category_id = seed_category(db)
-    seeded = seed_course(db, lecturer_id=lecturer_id, category_id=category_id)
-    seed_learning_assist(db, course_id=seeded["courseId"], status="READY")
-
-    with pytest.raises(AuthError) as raised:
-        run_mapped_write(
-            db,
-            "UPDATE courses SET sensitivity = 'SENSITIVE', version = version + 1"
-            " WHERE id = :course_id",
-            {"course_id": seeded["courseId"]},
-        )
-    assert (raised.value.status_code, raised.value.code) == (409, "INVALID_STATE_TRANSITION")
-    db.rollback()
-    reload(db)
-    assert db.execute(
-        text("SELECT sensitivity FROM courses WHERE id=:id"), {"id": seeded["courseId"]}
-    ).scalar() == "NORMAL"
 
 
 def test_unknown_database_error_is_not_invented_as_business_code(db: Session) -> None:

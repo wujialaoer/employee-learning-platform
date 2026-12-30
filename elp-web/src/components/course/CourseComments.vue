@@ -9,6 +9,8 @@ import type { CommentItem, CommentListData, CommentReply } from '@/api/comment-t
 import CommentForm from '@/components/course/CommentForm.vue'
 import CommentModerationDialog from '@/components/comment/CommentModerationDialog.vue'
 import CommentReplyForm from '@/components/comment/CommentReplyForm.vue'
+import CommentReplyTree from '@/components/comment/CommentReplyTree.vue'
+import { formatDateTime } from '@/utils/format'
 
 const props = defineProps<{
   courseId: string
@@ -116,19 +118,7 @@ async function submitModeration(payload: {
   }
 }
 
-function formatTime(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
+const formatTime = formatDateTime
 
 async function loadComments(): Promise<void> {
   const currentGeneration = ++generation
@@ -176,12 +166,13 @@ function initialOf(displayName: string): string {
   return Array.from(displayName.trim())[0]?.toUpperCase() || '学'
 }
 
-function canReplyTo(_comment: CommentItem): boolean {
-  return props.canReplyComments
+function countReplies(replies: CommentReply[] | undefined): number {
+  if (!replies || replies.length === 0) return 0
+  return replies.reduce((sum, item) => sum + 1 + countReplies(item.replies), 0)
 }
 
-function replyLabel(reply: CommentReply): string {
-  return reply.user.id === props.lecturerId ? '讲师' : ''
+function canReplyTo(_comment: CommentItem): boolean {
+  return props.canReplyComments
 }
 
 function startReply(commentId: string): void {
@@ -315,11 +306,17 @@ onBeforeUnmount(() => {
           <span v-if="comment.moderationStatus === 'HIDDEN'" class="ui-meta own-hidden">仅自己可见</span>
         </div>
         <p class="ui-tx">{{ comment.content }}</p>
-        <div v-if="comment.replies.length" class="replies" aria-label="回复列表">
-          <p v-for="reply in comment.replies" :key="reply.id" class="reply-item">
-            <b>{{ reply.user.displayName }}<template v-if="replyLabel(reply)">（{{ replyLabel(reply) }}）</template>：</b>{{ reply.content }}
-            <time class="ui-meta" :datetime="reply.createdAt">{{ formatTime(reply.createdAt) }}</time>
-          </p>
+        <div v-if="comment.replies.length" class="reply-tree-wrap">
+          <CommentReplyTree
+            :replies="comment.replies"
+            :lecturer-id="lecturerId"
+            :can-reply="canReplyTo(comment)"
+            :replying-id="replyingId"
+            :reply-submitting="replySubmitting"
+            @start-reply="startReply"
+            @submit-reply="submitReply"
+            @cancel-reply="cancelReply"
+          />
         </div>
         <div v-if="canReplyTo(comment)" class="ui-ft">
           <template v-if="replyingId === comment.id">
@@ -332,7 +329,7 @@ onBeforeUnmount(() => {
           </template>
           <template v-else>
             <button type="button" class="ui-btn link" @click="startReply(comment.id)">回复</button>
-            <span class="ui-meta">{{ comment.replies.length }} 条回复</span>
+            <span class="ui-meta">{{ countReplies(comment.replies) }} 条回复</span>
           </template>
         </div>
       </article>
@@ -349,7 +346,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <p v-if="manageMode" class="ui-hint block manage-note">
-      管理视图下同时展示公开评论与已隐藏评论，不展示回复列表；已隐藏评论不进入公开列表与公开回复展示，不物理删除，处置记录只追加，课程评分不受影响。
+      管理视图下同时展示公开评论与已隐藏评论；隐藏后该评价及其下多层回复仅管理端可见，且该用户评分不计入平均评分，恢复后重新公开并重新计入平均评分。
     </p>
 
     <el-dialog
@@ -436,31 +433,8 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.replies {
-  display: grid;
-  gap: 6px;
+.reply-tree-wrap {
   margin: 0 0 8px 42px;
-  padding: 10px 12px;
-  border-radius: var(--elp-radius-md);
-  background: #f8f9fb;
-  color: var(--elp-text-secondary);
-  font-size: 13px;
-}
-
-.reply-item {
-  margin: 0;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.reply-item b {
-  color: var(--elp-text);
-  font-weight: 500;
-}
-
-.reply-item time {
-  margin-left: 8px;
 }
 
 .ui-ft .ui-btn.link {

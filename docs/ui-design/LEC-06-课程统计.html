@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>课程统计 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a>教学工作台</a>
+    <a>我的课程</a>
+    <a>评价与回复</a>
+    <a class="on">课程统计</a>
+    <a>课程中心</a>
+    <a>我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user">
+    <div class="avatar lec">李</div>
+    <div><div class="nm">李老师</div><div class="rl">讲师</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 讲师工作台 / <b>课程学习统计</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>本人课程学习统计</h1>
+      <p>仅聚合本人名下课程数据（按 Asia/Shanghai 日期口径）；不展示课程完成百分比、学习趋势图及学员明细。</p>
+    </div>
+    <span style="font-size:12px;color:#64748b;">统计口径：服务端实时聚合 · 隐藏评价不计入评分</span>
+  </div>
+
+  <div class="fbar">
+    <select class="sel" style="width:150px;height:32px;"><option>近 30 天</option><option>近 90 天</option><option>全部时间</option></select>
+    <select class="sel" style="width:200px;height:32px;"><option>全部本人课程</option><option>企业合规与风险管理</option><option>反商业贿赂与职业操守</option><option>跨部门协作与高效沟通</option></select>
+    <select class="sel" style="width:130px;height:32px;"><option>全部分类</option><option>合规风控</option><option>职业素养</option><option>岗位技能</option></select>
+    <div class="sp"></div>
+    <button class="btn">重置</button>
+    <button class="btn p">查询</button>
+  </div>
+
+  <div class="metrics" style="grid-template-columns:repeat(7, 1fr);">
+    <div class="metric"><div class="lb">学习人数</div><div class="vl">683</div><div class="sb">去重员工人次</div></div>
+    <div class="metric"><div class="lb">学习次数</div><div class="vl">2,418</div><div class="sb">有效学习会话数</div></div>
+    <div class="metric"><div class="lb">学习中人数</div><div class="vl">214</div><div class="sb">存在未完成视频</div></div>
+    <div class="metric"><div class="lb">完成人数</div><div class="vl">469</div><div class="sb">全部视频已完成</div></div>
+    <div class="metric"><div class="lb">已完成视频总数</div><div class="vl">2,894</div><div class="sb">累计达标视频条数</div></div>
+    <div class="metric"><div class="lb">评分数</div><div class="vl">565</div><div class="sb">仅含公开有效评分</div></div>
+    <div class="metric"><div class="lb">平均评分</div><div class="vl" style="color:#2563eb;">9.1</div><div class="sb">满分 10 分</div></div>
+  </div>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>本人课程统计明细表</h2>
+      <span style="font-size:12px;color:#64748b;">支持按学习人数、完成人数与平均评分排序</span>
+    </div>
+    <table class="tbl">
+      <tr>
+        <th>课程名称</th>
+        <th>分类</th>
+        <th>状态</th>
+        <th class="num">学习人数</th>
+        <th class="num">学习次数</th>
+        <th class="num">学习中人数</th>
+        <th class="num">完成人数</th>
+        <th class="num">已完成视频总数</th>
+        <th class="num">评分数</th>
+        <th class="num">平均评分</th>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">企业合规与风险管理</td>
+        <td>合规风控</td>
+        <td><span class="tag g"><span class="dot"></span>已发布</span></td>
+        <td class="num">412</td>
+        <td class="num">1,540</td>
+        <td class="num">138</td>
+        <td class="num">274</td>
+        <td class="num">1,864</td>
+        <td class="num">328</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">9.2</td>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">反商业贿赂与职业操守</td>
+        <td>合规风控</td>
+        <td><span class="tag g"><span class="dot"></span>已发布</span></td>
+        <td class="num">176</td>
+        <td class="num">582</td>
+        <td class="num">42</td>
+        <td class="num">134</td>
+        <td class="num">812</td>
+        <td class="num">176</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">9.1</td>
+      </tr>
+      <tr>
+        <td style="font-weight:600;">跨部门协作与高效沟通</td>
+        <td>职业素养</td>
+        <td><span class="tag g"><span class="dot"></span>已发布</span></td>
+        <td class="num">95</td>
+        <td class="num">296</td>
+        <td class="num">34</td>
+        <td class="num">61</td>
+        <td class="num">218</td>
+        <td class="num">61</td>
+        <td class="num" style="font-weight:600;color:#2563eb;">8.7</td>
+      </tr>
+      <tr class="dim">
+        <td>项目管理基础方法</td>
+        <td>岗位技能</td>
+        <td><span class="tag o"><span class="dot"></span>待审核</span></td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">—</td>
+      </tr>
+    </table>
+    <div class="pager" style="padding:14px 20px;">
+      <span style="margin-right:auto;color:#64748b;">共 4 门课程记录</span>
+      <span class="pg">‹</span>
+      <span class="pg on">1</span>
+      <span class="pg">›</span>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

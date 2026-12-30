@@ -73,7 +73,7 @@ def engine(integration_database_url: str) -> Iterator[Engine]:
         ELP_DEMO_INITIAL_PASSWORD=INITIAL_PASSWORD,
     )
     result = subprocess.run(
-        ["uv", "run", "python", str(REPO_ROOT / "preparation/database/demo/seed_demo.py")],
+        ["uv", "run", "python", str(REPO_ROOT / "database/demo/seed_demo.py")],
         cwd=REPO_ROOT / "elp-api",
         env=env,
         capture_output=True,

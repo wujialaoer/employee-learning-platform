@@ -13,7 +13,7 @@ from sqlalchemy import text
 from tests.integration.helpers import drain_worker, response_data, upload_video
 
 COURSE_PUBLISHED = "30000000-0000-4000-8000-000000000001"
-COURSE_SENSITIVE = "30000000-0000-4000-8000-000000000002"
+COURSE_SECOND_PUBLISHED = "30000000-0000-4000-8000-000000000002"
 
 
 def sample_mp4(tmp_path: Path) -> Path:
@@ -71,7 +71,6 @@ def test_five_account_core_flow_with_real_media(
                     "title": "真实媒体闭环课程",
                     "summary": "独立 MinIO 与 Worker 集成测试",
                     "categoryId": category_id,
-                    "sensitivity": "NORMAL",
                 },
                 headers=lecturer.headers({"Idempotency-Key": str(uuid4())}),
             ),
@@ -221,37 +220,12 @@ def test_five_account_core_flow_with_real_media(
             "flow: rating, comment, lecturer reply, moderation and statistics reconciliation passed"
         )
 
-        seeded_assist = employee.client.get(
-            f"/api/v1/courses/{COURSE_PUBLISHED}/learning-assist", headers=employee.headers()
-        )
-        assert seeded_assist.status_code == 200, seeded_assist.text
-        seeded_question = seeded_assist.json()["data"]["questions"][0]
-        assert seeded_question["id"]
-        assert seeded_question["source"]["chapterId"] == "40000000-0000-4000-8000-000000000002"
-        assert seeded_question["source"]["videoId"] == "50000000-0000-4000-8000-000000000002"
-
-        sensitive = employee.client.get(
-            f"/api/v1/courses/{COURSE_SENSITIVE}/learning-assist", headers=employee.headers()
-        )
-        assert sensitive.status_code == 200
-        assert sensitive.json()["data"]["status"] == "DISABLED"
-        assert sensitive.json()["data"]["summary"] is None
+        # 验证评价隐藏后平均评分排除且恢复后重计，以及他人讲师越权阻断
         assert (
-            db.execute(
-                text("SELECT COUNT(*) FROM learning_assist_contents WHERE course_id=:id"),
-                {"id": COURSE_SENSITIVE},
-            ).scalar_one()
-            == 0
-        )
-        assert (
-            db.execute(
-                text("SELECT COUNT(*) FROM ai_question_logs WHERE course_id=:id"),
-                {"id": COURSE_SENSITIVE},
-            ).scalar_one()
-            == 0
+            employee.client.get(f"/api/v1/courses/{COURSE_SECOND_PUBLISHED}").status_code == 200
         )
         forbidden_preview = lecturer2.client.get(
             f"/api/v1/management/courses/{course_id}/preview", headers=lecturer2.headers()
         )
         assert forbidden_preview.status_code == 403
-        print("flow: sensitive-course AI blocking and lecturer ownership passed")
+        print("flow: course visibility and lecturer ownership passed")

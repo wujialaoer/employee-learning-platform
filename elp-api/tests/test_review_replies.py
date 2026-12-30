@@ -228,3 +228,55 @@ def test_reply_requires_csrf_and_valid_length(actors: Any, db: Session) -> None:
         text("SELECT COUNT(*) FROM course_comments WHERE parent_id=:comment_id"),
         {"comment_id": comment_id},
     ) == 0
+
+
+def test_multilevel_replies_support_arbitrary_depth_and_lecturer_flag(
+    actors: Any, db: Session
+) -> None:
+    owner = actors.login(LECTURER_A)
+    employee = actors.login(EMPLOYEE)
+    other_lecturer = actors.login(LECTURER_B)
+    seeded = seed_comment_course(db, LECTURER_A, "多层回复课程")
+    root_id = seed_comment(db, course_id=seeded["courseId"], user_id=employee.user_id)
+
+    l1 = assert_ok(
+        owner.client.post(
+            f"/api/v1/management/comments/{root_id}/replies",
+            json={"content": "讲师一层回复"},
+            headers=owner.headers(),
+        ),
+        status_code=201,
+    )
+    assert l1["parentId"] == root_id
+    assert l1["isLecturerReply"] is True
+
+    l2 = assert_ok(
+        employee.client.post(
+            f"/api/v1/management/comments/{l1['id']}/replies",
+            json={"content": "学员二层回复"},
+            headers=employee.headers(),
+        ),
+        status_code=201,
+    )
+    assert l2["parentId"] == l1["id"]
+    assert l2["isLecturerReply"] is False
+
+    l3 = assert_ok(
+        other_lecturer.client.post(
+            f"/api/v1/management/comments/{l2['id']}/replies",
+            json={"content": "他人讲师三层回复"},
+            headers=other_lecturer.headers(),
+        ),
+        status_code=201,
+    )
+    assert l3["parentId"] == l2["id"]
+    assert l3["isLecturerReply"] is False
+
+    public = assert_ok(employee.client.get(f"/api/v1/courses/{seeded['courseId']}/comments"))
+    assert public["total"] == 1
+    tree_l1 = public["items"][0]["replies"][0]
+    assert tree_l1["id"] == l1["id"] and tree_l1["isLecturerReply"] is True
+    tree_l2 = tree_l1["replies"][0]
+    assert tree_l2["id"] == l2["id"] and tree_l2["isLecturerReply"] is False
+    tree_l3 = tree_l2["replies"][0]
+    assert tree_l3["id"] == l3["id"] and tree_l3["isLecturerReply"] is False

@@ -1,4 +1,4 @@
-"""课程独立评分查询与更新。"""
+"""课程独立评分查询与提交（1222 口径：隐藏评价用户评分暂不计入公开均分，恢复后重计）。"""
 
 from __future__ import annotations
 
@@ -14,6 +14,16 @@ from app.schemas.rating import RatingData, RatingSummary, SaveRatingRequest
 from app.services.course_catalog import require_learn_permission
 from app.services.permissions import permissions_for_roles
 from app.services.session import AuthError, CurrentSession
+
+VISIBLE_RATING_FILTER = """
+NOT EXISTS (
+  SELECT 1 FROM course_comments cc
+  WHERE cc.course_id = r.course_id
+    AND cc.user_id = r.user_id
+    AND cc.parent_id IS NULL
+    AND cc.moderation_status = 'HIDDEN'
+)
+"""
 
 
 def _published_course(
@@ -38,15 +48,15 @@ def get_rating(db: Session, current: CurrentSession, course_id: str) -> RatingDa
     _published_course(db, current, course_id)
     summary_row = db.execute(
         text(
-            "SELECT COUNT(*) AS rating_count, AVG(rating) AS average_rating"
-            " FROM course_ratings WHERE course_id = :course_id"
+            "SELECT COUNT(*) AS rating_count, AVG(r.rating) AS average_rating"
+            f" FROM course_ratings r WHERE r.course_id = :course_id AND {VISIBLE_RATING_FILTER}"
         ),
         {"course_id": course_id},
     ).mappings().one()
     distribution_rows = db.execute(
         text(
-            "SELECT rating, COUNT(*) AS count FROM course_ratings"
-            " WHERE course_id = :course_id GROUP BY rating"
+            "SELECT r.rating, COUNT(*) AS count FROM course_ratings r"
+            f" WHERE r.course_id = :course_id AND {VISIBLE_RATING_FILTER} GROUP BY r.rating"
         ),
         {"course_id": course_id},
     ).mappings().all()

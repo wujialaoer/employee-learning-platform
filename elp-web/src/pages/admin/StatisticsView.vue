@@ -1,27 +1,19 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 
 import { getAdminCategories } from '@/api/admin/categories'
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import { describeManagementError, listCourses } from '@/api/management/courses'
-import type { CategoryData, CourseListData } from '@/api/management/types'
-import { getStatisticsOverview, getStatisticsTrends } from '@/api/statistics/overview'
-import type { StatisticsOverviewData, StatisticsTrendData } from '@/api/statistics/types'
-import { getAdminCourseStatistics } from '@/api/statistics/admin'
-import type { CourseStatisticsListData } from '@/api/statistics/admin'
-import AdminTrendChart from '@/components/statistics/AdminTrendChart.vue'
-import CourseLearnersDrawer from '@/components/statistics/CourseLearnersDrawer.vue'
-import LearnerCourseDrawer from '@/components/statistics/LearnerCourseDrawer.vue'
+import type { CategoryData, CourseListData, CourseStatus } from '@/api/management/types'
+import { getAdminCourseStatistics, type CourseStatisticsListData } from '@/api/statistics/admin'
+import { getStatisticsOverview } from '@/api/statistics/overview'
+import type { StatisticsOverviewData, StatisticsRange } from '@/api/statistics/types'
 import LearningOverview from '@/components/statistics/LearningOverview.vue'
-import QuizStatisticsPanel from '@/components/statistics/QuizStatisticsPanel.vue'
-import { useUserStore } from '@/stores/user'
+import LearningStatusDistribution from '@/components/statistics/LearningStatusDistribution.vue'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { COURSE_STATUS_LABELS } from '@/constants/course'
 
-const router = useRouter()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const overview = ref<StatisticsOverviewData | null>(null)
-const trends = ref<StatisticsTrendData | null>(null)
 const courseStats = ref<CourseStatisticsListData | null>(null)
 const categories = ref<CategoryData[]>([])
 const courseOptions = ref<Array<{ id: string; title: string }>>([])
@@ -34,33 +26,23 @@ const errorMessage = ref('')
 const courseError = ref('')
 const statusText = ref('正在加载管理员统计……')
 const filters = reactive({
-  dateFrom: shanghaiDate(-29), dateTo: shanghaiDate(0), courseId: '', categoryId: '',
-  lecturerId: '', keyword: '',
+  range: '30d' as StatisticsRange,
+  courseId: '',
+  categoryId: '',
+  lecturerId: '',
+  keyword: '',
 })
 const sort = ref<'learnerCount' | 'completedLearnerCount' | 'completedVideoCount' | 'averageRating'>('learnerCount')
 const page = ref(1)
 const pageSize = ref(20)
-const drawerOpen = ref(false)
-const drawerCourse = ref({ id: '', title: '' })
-const learnerDrawerOpen = ref(false)
-const selectedLearner = ref({ id: '', name: '' })
 let overviewRequestGeneration = 0
 let courseStatsRequestGeneration = 0
 
-function shanghaiDate(offset: number): string {
-  const date = new Date()
-  date.setUTCDate(date.getUTCDate() + offset)
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(date)
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
-  return `${values.year}-${values.month}-${values.day}`
-}
+const statusLabels = COURSE_STATUS_LABELS
 
 function commonQuery() {
   return {
-    dateFrom: filters.dateFrom,
-    dateTo: filters.dateTo,
+    range: filters.range,
     courseId: filters.courseId || undefined,
     categoryId: filters.categoryId || undefined,
     lecturerId: filters.lecturerId || undefined,
@@ -69,15 +51,15 @@ function commonQuery() {
 
 async function loadAllCourseOptions(): Promise<CourseListData['items']> {
   const items: CourseListData['items'] = []
-  let page = 1
+  let current = 1
   let totalPages = 1
   do {
-    const data = await listCourses({ page, pageSize: 100 })
+    const data = await listCourses({ page: current, pageSize: 100 })
     items.push(...data.items)
     totalPages = data.totalPages || Math.ceil(data.total / data.pageSize)
-    page += 1
+    current += 1
     if (data.items.length === 0) break
-  } while (page <= totalPages)
+  } while (current <= totalPages)
   return items
 }
 
@@ -103,17 +85,16 @@ async function loadOptions(): Promise<void> {
 
 async function loadCourseStats(): Promise<void> {
   const generation = ++courseStatsRequestGeneration
-  const query = {
-    ...commonQuery(),
-    keyword: filters.keyword || undefined,
-    sort: sort.value,
-    page: page.value,
-    pageSize: pageSize.value,
-  }
   courseLoading.value = true
   courseError.value = ''
   try {
-    const result = await getAdminCourseStatistics(query)
+    const result = await getAdminCourseStatistics({
+      ...commonQuery(),
+      keyword: filters.keyword.trim() || undefined,
+      sort: sort.value,
+      page: page.value,
+      pageSize: pageSize.value,
+    })
     if (generation !== courseStatsRequestGeneration) return
     courseStats.value = result
   } catch (error) {
@@ -132,23 +113,17 @@ async function loadAll(): Promise<void> {
   errorMessage.value = ''
   statusText.value = '正在加载管理员统计……'
   try {
-    const query = commonQuery()
-    const [overviewData, trendData] = await Promise.all([
-      getStatisticsOverview(query),
-      getStatisticsTrends(query),
-    ])
+    const overviewData = await getStatisticsOverview(commonQuery())
     if (generation !== overviewRequestGeneration) return
     overview.value = overviewData
-    trends.value = trendData
-    statusText.value = `统计区间：${overviewData.dateRange.from} 至 ${overviewData.dateRange.to}`
+    statusText.value =
+      overviewData.dateRange.from === null
+        ? `统计区间：全部时间至 ${overviewData.dateRange.to}`
+        : `统计区间：${overviewData.dateRange.from} 至 ${overviewData.dateRange.to}`
     await loadCourseStats()
   } catch (error) {
     if (generation !== overviewRequestGeneration) return
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/admin/statistics'))
-      return
-    }
+    if (await handleSessionLost(error, '/admin/statistics')) return
     errorMessage.value = error instanceof Error ? error.message : '管理员统计加载失败'
     statusText.value = '管理员统计加载失败，请重试。'
   } finally {
@@ -163,22 +138,20 @@ function applyFilters(): void {
 
 function resetFilters(): void {
   Object.assign(filters, {
-    dateFrom: shanghaiDate(-29), dateTo: shanghaiDate(0), courseId: '', categoryId: '',
-    lecturerId: '', keyword: '',
+    range: '30d' as StatisticsRange,
+    courseId: '',
+    categoryId: '',
+    lecturerId: '',
+    keyword: '',
   })
   sort.value = 'learnerCount'
   page.value = 1
   void loadAll()
 }
 
-function openLearners(courseId: string, title: string): void {
-  drawerCourse.value = { id: courseId, title }
-  drawerOpen.value = true
-}
-
-function openLearnerDetail(learnerId: string, learnerName: string): void {
-  selectedLearner.value = { id: learnerId, name: learnerName }
-  learnerDrawerOpen.value = true
+function changePage(next: number): void {
+  page.value = next
+  void loadCourseStats()
 }
 
 onMounted(() => {
@@ -191,45 +164,51 @@ onMounted(() => {
   <main class="page-stack admin-statistics">
     <header class="page-heading">
       <div class="page-heading-copy">
-        <h1>学习统计</h1>
-        <p class="muted">平台全量口径与讲师统计一致；不展示完成百分比。</p>
+        <h1>学习数据统计</h1>
+        <p class="muted">全平台统一统计口径；展示学习人数、学习次数、完成人数、状态分布与课程统计，不输出课程完成百分比。</p>
       </div>
       <div class="page-actions">
         <el-button :loading="loading" @click="loadAll">刷新</el-button>
       </div>
     </header>
 
-    <section class="ui-card filter-panel" aria-labelledby="statistics-filter-title">
-      <h2 id="statistics-filter-title" class="sr-only">统计筛选</h2>
-      <el-form label-position="left" @submit.prevent="applyFilters">
-        <div class="filter-grid">
-          <el-form-item label="开始日期"><el-input v-model="filters.dateFrom" type="date" /></el-form-item>
-          <el-form-item label="结束日期"><el-input v-model="filters.dateTo" type="date" /></el-form-item>
-          <el-form-item label="课程">
-            <el-select v-model="filters.courseId" clearable placeholder="全部课程" class="full-width">
-              <el-option v-for="course in courseOptions" :key="course.id" :label="course.title" :value="course.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="分类">
-            <el-select v-model="filters.categoryId" clearable placeholder="全部分类" class="full-width">
-              <el-option v-for="category in categories" :key="category.id" :label="category.name" :value="category.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="讲师">
-            <el-select v-model="filters.lecturerId" clearable placeholder="全部讲师" class="full-width">
-              <el-option v-for="lecturer in lecturerOptions" :key="lecturer.id" :label="lecturer.displayName" :value="lecturer.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="课程名称关键词"><el-input v-model="filters.keyword" clearable /></el-form-item>
+    <p class="sr-only" role="status" aria-live="polite">{{ statusText }}</p>
+
+    <section class="ui-card" aria-labelledby="admin-stats-filter">
+      <el-form class="ui-card-b ui-fbar" @submit.prevent="applyFilters">
+        <h2 id="admin-stats-filter" class="sr-only">统计筛选</h2>
+        <div class="ui-fi">
+          时间范围
+          <el-radio-group v-model="filters.range" @change="applyFilters">
+            <el-radio-button value="30d">近 30 天</el-radio-button>
+            <el-radio-button value="90d">近 90 天</el-radio-button>
+            <el-radio-button value="all">全部时间</el-radio-button>
+          </el-radio-group>
         </div>
-        <div class="filter-actions">
-          <el-button type="primary" native-type="submit" :loading="loading">应用筛选</el-button>
-          <el-button :disabled="loading" @click="resetFilters">重置</el-button>
+        <div class="ui-fi">
+          分类
+          <el-select v-model="filters.categoryId" clearable placeholder="全部分类" style="width: 150px" @change="applyFilters">
+            <el-option v-for="category in categories" :key="category.id" :label="category.name" :value="category.id" />
+          </el-select>
         </div>
+        <div class="ui-fi">
+          讲师
+          <el-select v-model="filters.lecturerId" clearable placeholder="全部讲师" style="width: 150px" @change="applyFilters">
+            <el-option v-for="lecturer in lecturerOptions" :key="lecturer.id" :label="lecturer.displayName" :value="lecturer.id" />
+          </el-select>
+        </div>
+        <div class="ui-fi">
+          课程
+          <el-select v-model="filters.courseId" clearable placeholder="全部课程" style="width: 190px" @change="applyFilters">
+            <el-option v-for="course in courseOptions" :key="course.id" :label="course.title" :value="course.id" />
+          </el-select>
+        </div>
+        <el-input v-model="filters.keyword" placeholder="搜索课程标题" clearable style="width: 180px" />
+        <el-button :disabled="loading" @click="resetFilters">重置</el-button>
+        <el-button type="primary" native-type="submit" :loading="loading">筛选</el-button>
       </el-form>
       <el-alert
         v-if="optionsError"
-        class="options-error"
         type="error"
         :closable="false"
         show-icon
@@ -240,288 +219,112 @@ onMounted(() => {
       </el-alert>
     </section>
 
-    <p class="page-status" role="status" aria-live="polite">{{ statusText }}</p>
-    <el-alert v-if="errorMessage" type="error" :closable="false" show-icon title="统计加载失败" :description="errorMessage" />
-    <section v-if="loading && !overview" class="surface-panel state-panel" aria-label="正在加载管理员统计">
-      <el-skeleton :rows="8" animated />
-    </section>
+    <el-alert
+      v-if="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+      title="统计加载失败"
+      :description="errorMessage"
+    >
+      <el-button type="primary" plain :loading="loading" @click="loadAll">重新加载</el-button>
+    </el-alert>
+
+    <div v-if="loading && !overview" class="ui-card ui-card-b">
+      <el-skeleton :rows="8" animated aria-label="正在加载管理员统计" />
+    </div>
 
     <template v-else-if="overview">
-      <section class="surface-panel overview-panel">
-        <LearningOverview :metrics="overview.metrics" :distribution="overview.learningStatusDistribution" />
-      </section>
-
-      <section class="table-panel trend-panel" aria-label="学习人数趋势与明细">
-        <AdminTrendChart :items="trends?.items ?? []" />
-      </section>
-
-      <section class="table-panel course-statistics-panel" aria-labelledby="course-statistics-title">
-        <div class="table-toolbar">
-          <div class="panel-heading table-heading">
-            <div>
-              <h2 id="course-statistics-title">课程统计与排行</h2>
-              <p>按当前筛选区间汇总，可进入课程查看学员明细。</p>
-            </div>
-          </div>
-          <el-select
-            v-model="sort"
-            class="sort-select"
-            aria-label="课程统计排序"
-            @change="page = 1; loadCourseStats()"
-          >
-            <el-option label="按学习人数" value="learnerCount" />
-            <el-option label="按已完成人数" value="completedLearnerCount" />
-            <el-option label="按完成视频数" value="completedVideoCount" />
-            <el-option label="按平均评分" value="averageRating" />
-          </el-select>
+      <section class="ui-card" aria-labelledby="admin-overview-title">
+        <div class="ui-card-h">
+          <h2 id="admin-overview-title">全平台学习概览</h2>
+          <span class="ui-meta">数据范围：全部课程</span>
         </div>
-        <div v-if="courseError" class="panel-message">
-          <el-alert type="error" :closable="false" show-icon title="课程统计加载失败" :description="courseError" />
-        </div>
-        <el-skeleton v-else-if="courseLoading && !courseStats" class="table-skeleton" :rows="6" animated />
-        <div v-else-if="courseStats && courseStats.items.length === 0" class="page-empty page-empty--inset">
-          <strong>暂无符合条件的课程统计</strong>
-          <p>可以调整日期、课程或关键词后重新应用筛选。</p>
-        </div>
-        <div v-else-if="courseStats" class="table-scroll">
-          <el-table :data="courseStats.items" stripe v-loading="courseLoading" aria-label="课程统计与排行">
-            <el-table-column prop="courseTitle" label="课程" min-width="180" />
-            <el-table-column prop="lecturer.displayName" label="讲师" min-width="120" />
-            <el-table-column prop="learnerCount" label="学习人数" min-width="110" />
-            <el-table-column prop="inProgressLearnerCount" label="学习中人数" min-width="120" />
-            <el-table-column prop="completedLearnerCount" label="已完成人数" min-width="120" />
-            <el-table-column prop="completedVideoCount" label="完成视频数" min-width="120" />
-            <el-table-column prop="ratingCount" label="评分数" min-width="120" />
-            <el-table-column label="平均评分" min-width="110">
-              <template #default="{ row }">{{ row.averageRating === null ? '暂无' : row.averageRating.toFixed(1) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="120" fixed="right">
-              <template #default="{ row }"><el-button link type="primary" @click="openLearners(row.courseId, row.courseTitle)">学员明细</el-button></template>
-            </el-table-column>
-          </el-table>
-        </div>
-        <div v-if="courseStats && courseStats.total > 0" class="table-footer table-pagination">
-          <el-pagination
-            :current-page="page" :page-size="pageSize" :total="courseStats.total"
-            layout="prev, pager, next, total" @current-change="page = $event; loadCourseStats()"
-          />
+        <div class="ui-card-b">
+          <LearningOverview :metrics="overview.metrics" :distribution="overview.learningStatusDistribution" />
         </div>
       </section>
 
-      <section class="table-panel" aria-labelledby="course-comparison-title">
-        <div class="table-toolbar">
-          <div class="panel-heading table-heading">
-            <div>
-              <h2 id="course-comparison-title">课程完成人数对比</h2>
-              <p>对比当前区间与上一等长区间的完成人数。</p>
-            </div>
+      <LearningStatusDistribution
+        :distribution="overview.learningStatusDistribution"
+        title="基础学习状态分布（按人数）"
+      />
+
+      <section class="ui-card" aria-labelledby="admin-course-stats-title">
+        <div class="ui-card-h">
+          <h2 id="admin-course-stats-title">课程统计明细</h2>
+          <div class="ui-ops">
+            <span class="ui-meta">排序</span>
+            <el-select v-model="sort" style="width: 150px" @change="applyFilters">
+              <el-option label="按学习人数" value="learnerCount" />
+              <el-option label="按完成人数" value="completedLearnerCount" />
+              <el-option label="按完成视频数" value="completedVideoCount" />
+              <el-option label="按平均评分" value="averageRating" />
+            </el-select>
           </div>
         </div>
-        <div v-if="overview.completedCourseComparison.length === 0" class="page-empty page-empty--inset">
-          <strong>当前区间暂无完成对比</strong>
-          <p>筛选区间内产生完成记录后，这里会显示对比数据。</p>
+
+        <el-alert
+          v-if="courseError"
+          type="error"
+          :closable="false"
+          show-icon
+          title="课程统计加载失败"
+          :description="courseError"
+        />
+        <div v-else-if="courseLoading && !courseStats" class="ui-card-b">
+          <el-skeleton :rows="5" animated />
         </div>
-        <div v-else class="table-scroll">
-          <el-table :data="overview.completedCourseComparison" stripe aria-label="课程完成人数对比">
-            <el-table-column prop="courseTitle" label="课程" min-width="220" />
-            <el-table-column prop="completedLearnerCount" label="当前区间完成人数" min-width="170" />
-            <el-table-column prop="previousCompletedLearnerCount" label="上一等长区间完成人数" min-width="190" />
-          </el-table>
+        <div v-else-if="!courseStats || courseStats.items.length === 0" class="ui-empty">
+          当前筛选条件下暂无课程统计数据。
+        </div>
+        <el-table v-else :data="courseStats.items" v-loading="courseLoading" stripe>
+          <el-table-column prop="courseTitle" label="课程名称" min-width="200" />
+          <el-table-column prop="category.name" label="分类" min-width="110" />
+          <el-table-column prop="lecturer.displayName" label="讲师" min-width="110" />
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.status === 'PUBLISHED' ? 'success' : 'info'">
+                {{ statusLabels[row.status as CourseStatus] ?? row.status }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="learnerCount" label="学习人数" min-width="100" />
+          <el-table-column prop="learningSessionCount" label="学习次数" min-width="100" />
+          <el-table-column prop="inProgressLearnerCount" label="学习中人数" min-width="110" />
+          <el-table-column prop="completedLearnerCount" label="完成人数" min-width="100" />
+          <el-table-column prop="completedVideoCount" label="已完成视频数" min-width="120" />
+          <el-table-column prop="ratingCount" label="评分数" min-width="90" />
+          <el-table-column label="平均评分" min-width="100">
+            <template #default="{ row }">{{ row.averageRating === null ? '暂无' : row.averageRating.toFixed(1) }}</template>
+          </el-table-column>
+        </el-table>
+
+        <div v-if="courseStats && courseStats.total > 0" class="ui-pager">
+          <span class="ui-meta">共 {{ courseStats.total }} 门课程 · 第 {{ page }} / {{ Math.max(courseStats.totalPages, 1) }} 页</span>
+          <div class="ui-pg">
+            <button type="button" class="ui-btn sm" :disabled="courseLoading || page <= 1" @click="changePage(page - 1)">上一页</button>
+            <button type="button" class="ui-btn sm" :disabled="courseLoading || page >= courseStats.totalPages" @click="changePage(page + 1)">下一页</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="ui-card" aria-labelledby="admin-comment-summary">
+        <div class="ui-card-h">
+          <h2 id="admin-comment-summary">评价统计摘要</h2>
+        </div>
+        <div class="ui-card-b">
+          <p class="ui-meta">
+            公开评价 {{ overview.commentSummary.visibleCount }} 条；已隐藏评价 {{ overview.commentSummary.hiddenCount }} 条（隐藏评价仅管理端可见且不计入平均评分）。
+          </p>
         </div>
       </section>
     </template>
-
-    <section class="quiz-panel table-panel" aria-label="测验统计">
-      <QuizStatisticsPanel scope="ALL_COURSES" :course-options="courseOptions" />
-    </section>
-
-    <CourseLearnersDrawer
-      v-model="drawerOpen"
-      :course-id="drawerCourse.id"
-      :course-title="drawerCourse.title"
-      @view-learner="openLearnerDetail"
-    />
-    <LearnerCourseDrawer
-      v-model="learnerDrawerOpen"
-      :user-id="selectedLearner.id"
-      :learner-name="selectedLearner.name"
-      :course-options="courseOptions"
-      :category-options="categories"
-    />
   </main>
 </template>
 
 <style scoped>
 .admin-statistics {
   min-width: 0;
-}
-
-.page-eyebrow {
-  display: block;
-  margin-bottom: 7px;
-  color: var(--elp-primary);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 2px;
-}
-
-.page-status {
-  min-height: 20px;
-  margin: 0;
-  color: var(--elp-muted);
-  font-size: 13px;
-}
-
-.filter-panel {
-  padding: 16px 20px;
-}
-
-.state-panel,
-.overview-panel {
-  padding: 20px;
-}
-
-.filter-panel :deep(.el-form) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.filter-grid {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-width: 0;
-}
-
-.filter-grid :deep(.el-form-item) {
-  min-width: 0;
-  margin: 0;
-}
-
-.filter-grid :deep(.el-input),
-.filter-grid :deep(.el-select) {
-  width: 160px;
-}
-
-.filter-grid :deep(.el-input__wrapper),
-.filter-grid :deep(.el-select__wrapper) {
-  min-height: 32px;
-}
-
-.filter-actions {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-left: auto;
-}
-
-.options-error {
-  margin-top: 16px;
-}
-
-.full-width {
-  width: 160px;
-}
-
-.overview-panel {
-  padding: 0;
-}
-
-.overview-panel :deep(.learning-overview) {
-  padding: 16px 20px;
-}
-
-.trend-panel {
-  padding: 0;
-  overflow: hidden;
-}
-
-.trend-panel :deep(.admin-trend) {
-  min-width: 0;
-}
-
-.trend-panel :deep(.admin-trend h2) {
-  color: var(--elp-navy);
-}
-
-.trend-panel :deep(.admin-trend .empty),
-.trend-panel :deep(.admin-trend .date) {
-  color: var(--elp-muted);
-}
-
-.trend-panel :deep(.admin-trend .track) {
-  background: var(--elp-border);
-}
-
-.trend-panel :deep(.admin-trend .bar) {
-  background: var(--elp-primary);
-}
-
-.table-heading {
-  margin-bottom: 0;
-}
-
-.sort-select {
-  width: 200px;
-  max-width: 100%;
-}
-
-.panel-message,
-.table-skeleton {
-  padding: 20px;
-}
-
-.page-empty--inset {
-  margin: 20px;
-  border: 0;
-  background: var(--elp-surface-soft);
-}
-
-.table-scroll {
-  width: 100%;
-  min-width: 0;
-  overflow-x: auto;
-}
-
-.table-pagination :deep(.el-pagination) {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px 4px;
-}
-
-.quiz-panel {
-  min-width: 0;
-  overflow: hidden;
-}
-
-@media (max-width: 760px) {
-  .page-heading {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .page-actions {
-    width: 100%;
-  }
-}
-
-@media (max-width: 680px) {
-  .filter-panel,
-  .state-panel {
-    padding: 16px;
-  }
-
-  .filter-actions {
-    justify-content: flex-start;
-    margin-left: 0;
-  }
-
-  .sort-select {
-    width: 100%;
-  }
 }
 </style>

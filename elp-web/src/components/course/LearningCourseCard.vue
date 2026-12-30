@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 
 import type { MyLearningItem } from '@/api/learning/types'
+import { formatDateTime } from '@/utils/format'
 
 const props = defineProps<{ item: MyLearningItem }>()
 const emit = defineEmits<{
@@ -17,19 +18,7 @@ watch(
   },
 )
 
-function formatTime(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
+const formatTime = formatDateTime
 </script>
 
 <template>
@@ -38,7 +27,7 @@ function formatTime(value: string): string {
       <button
         type="button"
         class="cover"
-        :aria-label="`查看《${item.courseTitle}》课程详情（${item.status === 'COMPLETED' ? '已完成' : '学习中'}${item.sensitivity === 'SENSITIVE' ? '，敏感课程' : ''}）`"
+        :aria-label="`查看《${item.courseTitle}》课程详情（${item.status === 'COMPLETED' ? '已完成' : '学习中'}）`"
         @click="emit('detail', item.courseId)"
       >
         <img v-if="item.cover.url && !coverFailed" :src="item.cover.url" alt="" @error="coverFailed = true" />
@@ -48,7 +37,6 @@ function formatTime(value: string): string {
         <el-tag size="small" :type="item.status === 'COMPLETED' ? 'success' : 'primary'">
           {{ item.status === 'COMPLETED' ? '已完成' : '学习中' }}
         </el-tag>
-        <el-tag v-if="item.sensitivity === 'SENSITIVE'" size="small" type="danger">敏感</el-tag>
       </div>
     </div>
 

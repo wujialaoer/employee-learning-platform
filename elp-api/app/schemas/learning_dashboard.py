@@ -1,4 +1,4 @@
-"""学习工作台与我的学习契约模型（API 设计 §8.2、§8.3）。"""
+"""学习工作台与我的学习契约模型（1222 核心闭环，API 设计 §8.2、§8.3）。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 LearningTab = Literal["learning", "completed"]
 LearningAction = Literal["START", "CONTINUE", "REVIEW"]
+MyLearningSort = Literal["recent_desc", "recent_asc", "recent"]
 
 
 class LearningCoverData(BaseModel):
@@ -23,10 +24,6 @@ class LearningCategory(BaseModel):
 class LearningLecturer(BaseModel):
     id: str
     displayName: str
-
-
-class LearningAssistData(BaseModel):
-    status: Literal["DISABLED", "PENDING", "PROCESSING", "READY", "EMPTY", "FAILED"]
 
 
 class ContinueLearningData(BaseModel):
@@ -45,14 +42,12 @@ class MyLearningItem(BaseModel):
     cover: LearningCoverData
     lecturer: LearningLecturer
     category: LearningCategory
-    sensitivity: Literal["NORMAL", "SENSITIVE"]
     status: Literal["IN_PROGRESS", "COMPLETED"]
     completedVideoCount: int
     totalVideoCount: int
     lastLearnedAt: str
     nextVideoId: str | None
     action: LearningAction
-    learningAssist: LearningAssistData
 
 
 class LearningSummary(BaseModel):
@@ -82,7 +77,7 @@ class MyLearningQuery(BaseModel):
     tab: LearningTab = "learning"
     keyword: str | None = Field(default=None, max_length=100)
     categoryId: str | None = None
-    sort: Literal["recent"] = "recent"
+    sort: MyLearningSort = "recent_desc"
     page: int = Field(default=1, ge=1)
     pageSize: int = Field(default=20, ge=1, le=100)
 

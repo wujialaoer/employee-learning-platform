@@ -731,12 +731,6 @@ def test_force_change_password_whitelist(
     assert_error(response, 403, "FIRST_LOGIN_PASSWORD_CHANGE_REQUIRED")
 
     assert client.get("/api/v1/users/me").status_code == 200
-    response = client.patch(
-        "/api/v1/users/me",
-        json={"displayName": "强制改密期间仍允许的资料名称", "version": 0},
-        headers={"X-CSRF-Token": csrf_token},
-    )
-    assert response.status_code == 200, response.text
     assert client.get("/api/v1/auth/csrf").status_code == 200
 
     response = client.post(

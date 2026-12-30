@@ -1,10 +1,12 @@
-import type { CommentUser } from '@/api/comment-types'
+import type { CommentReply, CommentUser } from '@/api/comment-types'
 
 export interface AdminCommentItem {
   id: string
   course: { id: string; title: string }
   user: CommentUser
+  rating?: number | null
   content: string
+  replies?: CommentReply[]
   moderationStatus: 'VISIBLE' | 'HIDDEN'
   moderationVersion: number
   version: number

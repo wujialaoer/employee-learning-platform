@@ -4,7 +4,7 @@
 ``Idempotency-Key`` 之外的授权、状态权限、乐观锁、幂等和数据库错误映射全部由
 ``app.services.courses`` 与 ``app.services.course_access`` 完成。
 
-缓存按 §2.6：管理接口一律 ``Cache-Control: no-store``。所有响应包含 ``sensitivity``，
+缓存按 §2.6：管理接口一律 ``Cache-Control: no-store``。
 列表只用 ``completedVideoRecordCount`` / ``validVideoCount`` 表达数量，不输出完成百分比。
 ``POST``/``PATCH`` 需要 ``X-CSRF-Token``，由会话层逐请求校验；``POST`` 另按 §2.5
 要求 ``Idempotency-Key``。
@@ -15,8 +15,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
 
-from app.core import security
-from app.core.responses import success_response
+from app.api.v1._http import request_id_of as _request_id
+from app.api.v1._http import success_json as _success_json
 from app.schemas.common import Envelope
 from app.schemas.course import (
     CourseDeleteData,
@@ -40,20 +40,6 @@ CurrentSessionDependency = Annotated[CurrentSession, Depends(get_current_session
 ListQueryDependency = Annotated[CourseListQuery, Query()]
 # 缺失键由服务层按 §16 返回 400 INVALID_REQUEST，因此这里必须允许 FastAPI 传入默认值。
 IdempotencyKeyHeader = Annotated[str | None, Header(alias="Idempotency-Key")]
-
-_NO_STORE = {"Cache-Control": "no-store"}
-
-
-def _request_id(request: Request) -> str:
-    return str(getattr(request.state, "request_id", "") or security.random_token())
-
-
-def _success_json[T](data: T, request_id: str, status_code: int = 200) -> JSONResponse:
-    return JSONResponse(
-        content=success_response(data, request_id).model_dump(mode="json"),
-        status_code=status_code,
-        headers=_NO_STORE,
-    )
 
 
 @router.get("/management/courses", response_model=Envelope[CourseListData])

@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 
 import type { CoursePreviewData } from '@/api/management/preview'
+import { COURSE_STATUS_LABELS } from '@/constants/course'
 
 const props = defineProps<{ preview: CoursePreviewData }>()
 const coverFailed = ref(false)
@@ -13,22 +14,7 @@ watch(
   },
 )
 
-const assistLabels: Record<CoursePreviewData['learningAssist']['status'], string> = {
-  DISABLED: '已禁用',
-  PENDING: '待处理',
-  PROCESSING: '处理中',
-  READY: '已就绪',
-  EMPTY: '暂无内容',
-  FAILED: '生成失败',
-}
-
-const statusLabels: Record<CoursePreviewData['status'], string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
+const statusLabels = COURSE_STATUS_LABELS
 </script>
 
 <template>
@@ -41,16 +27,13 @@ const statusLabels: Record<CoursePreviewData['status'], string> = {
       <div class="title-row">
         <h1 id="preview-title">{{ preview.title }}</h1>
         <el-tag type="primary" effect="plain" size="small">{{ statusLabels[preview.status] }}</el-tag>
-        <el-tag :type="preview.sensitivity === 'SENSITIVE' ? 'warning' : 'info'" size="small">
-          {{ preview.sensitivity === 'SENSITIVE' ? '敏感' : '普通' }}
-        </el-tag>
+        <el-tag type="info" size="small">版本 v{{ preview.version }}</el-tag>
       </div>
       <p class="summary">{{ preview.summary }}</p>
       <el-descriptions :column="2" :border="false">
         <el-descriptions-item label="分类">{{ preview.category.name }}</el-descriptions-item>
         <el-descriptions-item label="讲师">{{ preview.lecturer.displayName }}</el-descriptions-item>
         <el-descriptions-item label="学员可见">{{ preview.visibleToLearner ? '是' : '否' }}</el-descriptions-item>
-        <el-descriptions-item label="学习辅助">{{ assistLabels[preview.learningAssist.status] }}</el-descriptions-item>
         <el-descriptions-item label="有效视频">{{ preview.validVideoCount }}</el-descriptions-item>
         <el-descriptions-item label="已完成视频记录">{{ preview.completedVideoRecordCount }}</el-descriptions-item>
       </el-descriptions>

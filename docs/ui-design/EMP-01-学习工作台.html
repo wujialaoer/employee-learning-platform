@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>学习工作台 · 企业员工学习平台</title>
+<link rel="stylesheet" href="assets/ui.css">
+<style>
+  .hero-c { display: flex; gap: 20px; align-items: center; }
+  .hero-cv {
+    width: 240px;
+    height: 136px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #e9ecf0;
+    flex: none;
+  }
+  .hero-cv svg { width: 100%; height: 100%; display: block; }
+  .hero-bd { flex: 1; min-width: 0; }
+  .hero-bd h3 { font-size: 17px; font-weight: 600; margin-top: 6px; }
+  .hero-bd .meta { display: flex; gap: 16px; font-size: 12px; color: #64748b; margin-top: 8px; flex-wrap: wrap; }
+  .hero-bd .acts { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">学</div>
+    <div><b>企业员工学习平台</b><span>ENTERPRISE LEARNING</span></div>
+  </div>
+  <nav class="nav" aria-label="主导航">
+    <a class="on">学习工作台</a>
+    <a>课程中心</a>
+    <a>我的学习</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="user" title="姓名与角色只读展示 · 修改密码 · 退出登录">
+    <div class="avatar">张</div>
+    <div><div class="nm">张明</div><div class="rl">员工</div></div>
+    <span class="caret">▾</span>
+  </div>
+</header>
+
+<div class="crumb">
+  首页 / 学员工作台 / <b>学习工作台</b>
+  <span class="sp"></span>
+  <span class="meta">内部培训 · 权限隔离 · 过程留痕</span>
+</div>
+
+<main class="main">
+  <div class="page-h">
+    <div>
+      <h1>欢迎回来，张明</h1>
+      <p>当前角色：员工 · 可随时继续上次未完成的课程，或前往课程中心浏览全部已发布课程。</p>
+    </div>
+    <button class="btn p">浏览课程中心</button>
+  </div>
+
+  <div class="stats">
+    <div class="it">
+      <div class="lb">学习中课程</div>
+      <div class="vl">3</div>
+      <div class="sb">含 13 个待完成视频</div>
+    </div>
+    <div class="it">
+      <div class="lb">已完成课程</div>
+      <div class="vl">4</div>
+      <div class="sb">全部视频已达完成门槛，可随时复习</div>
+    </div>
+    <div class="it">
+      <div class="lb">已完成视频总数</div>
+      <div class="vl">26</div>
+      <div class="sb">仅连续正向播放计入有效学习</div>
+    </div>
+    <div class="it">
+      <div class="lb">已发表评价 / 评分</div>
+      <div class="vl">5</div>
+      <div class="sb">1～10 分评分 · 纯文本互动交流</div>
+    </div>
+  </div>
+
+  <div class="cols" style="grid-template-columns:1fr 340px;">
+    <div class="stack">
+      <section class="card">
+        <div class="card-h">
+          <h2>继续学习</h2>
+          <span style="font-size:12px;color:#64748b;">最近学习于 2026-12-20 14:22</span>
+        </div>
+        <div class="card-b hero-c">
+          <div class="hero-cv">
+            <svg viewBox="0 0 240 136" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="240" height="136" fill="url(#eh1)"/>
+              <circle cx="204" cy="28" r="46" fill="#2563EB" fill-opacity="0.09"/>
+              <rect x="24" y="34" width="68" height="58" rx="8" fill="#FFFFFF" fill-opacity="0.84"/>
+              <rect x="36" y="48" width="44" height="6" rx="3" fill="#93B4F5"/>
+              <rect x="36" y="60" width="32" height="6" rx="3" fill="#CBD5E1"/>
+              <path d="M108 94L142 52L170 78L196 46L224 94H108Z" fill="#2563EB" fill-opacity="0.14"/>
+              <defs><linearGradient id="eh1" x1="0" y1="0" x2="240" y2="136" gradientUnits="userSpaceOnUse"><stop stop-color="#E6EEFF"/><stop offset="1" stop-color="#F5F8FF"/></linearGradient></defs>
+            </svg>
+          </div>
+          <div class="hero-bd">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="tag b">合规风控</span>
+              <span class="tag o"><span class="dot"></span>学习中</span>
+            </div>
+            <h3>企业合规与风险管理</h3>
+            <div class="meta">
+              <span>当前视频：2.2 风险识别与评估方法</span>
+              <span>上次位置：12:48</span>
+              <span>已完成 2 / 7 个视频</span>
+            </div>
+            <div class="acts">
+              <button class="btn p">继续学习</button>
+              <button class="btn">查看课程详情</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h">
+          <h2>最近学习课程</h2>
+          <a class="link">查看全部学习记录 →</a>
+        </div>
+        <div class="lrow">
+          <div class="mini-cv">安</div>
+          <div style="flex:1;min-width:0;">
+            <div class="tt">信息安全与数据合规</div>
+            <div class="ds">信息安全 · 王老师 · 已完成 1 / 6 个视频 · 最近学习 2026-12-18 17:40</div>
+          </div>
+          <span class="tag o"><span class="dot"></span>学习中</span>
+          <button class="btn p sm">继续学习</button>
+        </div>
+        <div class="lrow">
+          <div class="mini-cv">办</div>
+          <div style="flex:1;min-width:0;">
+            <div class="tt">办公软件效率提升实务</div>
+            <div class="ds">岗位技能 · 陈老师 · 已完成 3 / 5 个视频 · 最近学习 2026-12-16 11:15</div>
+          </div>
+          <span class="tag o"><span class="dot"></span>学习中</span>
+          <button class="btn p sm">继续学习</button>
+        </div>
+        <div class="lrow">
+          <div class="mini-cv">新</div>
+          <div style="flex:1;min-width:0;">
+            <div class="tt">新员工入职培训（修订版）</div>
+            <div class="ds">新员工 · 陈老师 · 已完成 6 / 6 个视频 · 最近学习 2026-12-12 16:08</div>
+          </div>
+          <span class="tag g"><span class="dot"></span>已完成</span>
+          <button class="btn sm">复习课程</button>
+        </div>
+        <div class="lrow">
+          <div class="mini-cv">合</div>
+          <div style="flex:1;min-width:0;">
+            <div class="tt">反商业贿赂与职业操守</div>
+            <div class="ds">合规风控 · 李老师 · 已完成 5 / 5 个视频 · 最近学习 2026-12-10 09:32</div>
+          </div>
+          <span class="tag g"><span class="dot"></span>已完成</span>
+          <button class="btn sm">复习课程</button>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-h"><h2>学习规则说明</h2></div>
+        <div class="card-b" style="display:grid;gap:10px;font-size:13px;color:#5c6470;line-height:1.7;">
+          <div>· 平台不设必修任务与截止日期，可按岗位需要自主选择已发布课程学习。</div>
+          <div>· 课程进度按<b>学习状态</b>与<b>已完成视频数 / 有效视频总数</b>统计，不展示完成百分比。</div>
+          <div>· 再次进入已完成视频时默认从头播放，播放器同步提供“继续上次位置”入口。</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>快捷入口</h2></div>
+        <div class="card-b" style="display:grid;gap:10px;">
+          <button class="btn" style="justify-content:flex-start;">前往课程中心 · 浏览 18 门已发布课程</button>
+          <button class="btn" style="justify-content:flex-start;">进入我的学习 · 查看学习中与已完成</button>
+          <button class="btn" style="justify-content:flex-start;">修改登录密码 · 账号安全维护</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>企业员工学习平台</span>
+  <span class="sp"></span>
+  <span class="dim">仅限企业内部使用 · 权限隔离 · 过程留痕</span>
+</footer>
+</body>
+</html>

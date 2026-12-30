@@ -33,7 +33,6 @@ from tests.test_courses_support import (
 )
 
 OVERVIEW_URL = "/api/v1/management/statistics/overview"
-TRENDS_URL = "/api/v1/management/statistics/trends"
 DASHBOARD_URL = "/api/v1/admin/dashboard"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -199,20 +198,22 @@ def assert_no_percentage(value) -> None:
 def test_overview_reconciles_learning_completion_and_visible_reviews(
     db: Session, actors: ActorFactory
 ) -> None:
-    seeded = seed_statistics_data(db)
+    seed_statistics_data(db)
     admin = actors.login(ADMIN)
     response = admin.client.get(OVERVIEW_URL, params=date_params())
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     assert data["scope"] == "ALL_COURSES"
+    # 1222 口径：lecturer_b 在 courseA 有 HIDDEN 根评论，其评分（2 分）不计入公开统计；
+    # 有效评分为 employee@courseA (10) + employee@courseB (8) => ratingCount=2, averageRating=9.0。
     assert data["metrics"] == {
         "learnerCount": 2,
         "learningSessionCount": 3,
         "inProgressLearnerCount": 1,
         "completedLearnerCount": 1,
         "completedVideoCount": 1,
-        "ratingCount": 3,
-        "averageRating": 6.7,
+        "ratingCount": 2,
+        "averageRating": 9.0,
     }
     assert data["learningStatusDistribution"] == {
         "notStartedCount": 0,
@@ -220,47 +221,36 @@ def test_overview_reconciles_learning_completion_and_visible_reviews(
         "completedCount": 1,
     }
     assert data["commentSummary"] == {"visibleCount": 2, "hiddenCount": 1}
-    ranking = next(item for item in data["courseRankings"] if item["courseId"] == seeded["courseA"])
-    assert ranking["learnerCount"] == 2
-    assert ranking["completedLearnerCount"] == 1
-    assert ranking["completedVideoCount"] == 1
-    assert ranking["ratingCount"] == 2
-    comparison = next(
-        item for item in data["completedCourseComparison"] if item["courseId"] == seeded["courseA"]
-    )
-    assert comparison["completedLearnerCount"] == 1
-    assert comparison["previousCompletedLearnerCount"] == 0
+    assert "courseRankings" not in data
+    assert "completedCourseComparison" not in data
     assert_no_percentage(data)
 
 
 def test_lecturer_scope_is_forced_and_employees_are_denied(
     db: Session, actors: ActorFactory
 ) -> None:
-    seeded = seed_statistics_data(db)
+    seed_statistics_data(db)
     lecturer_a = actors.login(LECTURER_A)
     lecturer_b = actors.login(LECTURER_B)
     employee = actors.login(EMPLOYEE)
     own = lecturer_a.client.get(OVERVIEW_URL, params=date_params())
     assert own.status_code == 200, own.text
     assert own.json()["data"]["scope"] == "OWN_COURSES"
-    assert {item["courseId"] for item in own.json()["data"]["courseRankings"]} == {
-        seeded["courseA"]
-    }
-    assert own.json()["data"]["metrics"]["ratingCount"] == 2
+    assert own.json()["data"]["metrics"]["ratingCount"] == 1
+    assert own.json()["data"]["metrics"]["averageRating"] == 10.0
     ignored = lecturer_b.client.get(
         OVERVIEW_URL,
         params={**date_params(), "lecturerId": user_id_of(db, LECTURER_A)},
     )
     assert ignored.status_code == 200
-    assert {item["courseId"] for item in ignored.json()["data"]["courseRankings"]} == {
-        seeded["courseB"]
-    }
     assert ignored.json()["data"]["metrics"]["learnerCount"] == 0
+    assert ignored.json()["data"]["metrics"]["ratingCount"] == 1
+    assert ignored.json()["data"]["metrics"]["averageRating"] == 8.0
     assert_error(employee.client.get(OVERVIEW_URL, params=date_params()), 403, "FORBIDDEN")
     assert_error(lecturer_a.client.get(DASHBOARD_URL), 403, "FORBIDDEN")
 
 
-def test_admin_dashboard_and_trends_reconcile_and_fill_zero_dates(
+def test_admin_dashboard_reconciles_summary_and_status_distribution(
     db: Session, actors: ActorFactory
 ) -> None:
     seed_statistics_data(db)
@@ -273,7 +263,6 @@ def test_admin_dashboard_and_trends_reconcile_and_fill_zero_dates(
         "courseCount": 2,
         "publishedCourseCount": 2,
         "learnerCount": 2,
-        # D-046 口径：pendingModerationCount = 已隐藏未恢复的评价数。
         "pendingModerationCount": 1,
     }
     assert data["learningStatusDistribution"] == {
@@ -281,29 +270,8 @@ def test_admin_dashboard_and_trends_reconcile_and_fill_zero_dates(
         "inProgressCount": 1,
         "completedCount": 1,
     }
-    today = datetime.now(SHANGHAI).date()
-    start = today - timedelta(days=2)
-    trends = admin.client.get(
-        TRENDS_URL,
-        params={"dateFrom": start.isoformat(), "dateTo": today.isoformat(), "interval": "day"},
-    )
-    assert trends.status_code == 200, trends.text
-    items = trends.json()["data"]["items"]
-    assert len(items) == 3
-    assert [item["date"] for item in items] == [
-        start.isoformat(),
-        (start + timedelta(days=1)).isoformat(),
-        today.isoformat(),
-    ]
-    assert items[0] == {
-        "date": start.isoformat(),
-        "learnerCount": 0,
-        "learningSessionCount": 0,
-        "completedVideoCount": 0,
-    }
-    assert items[-1]["learnerCount"] == 2
-    assert items[-1]["learningSessionCount"] == 3
-    assert items[-1]["completedVideoCount"] == 1
+    assert isinstance(data["recentAuditRecords"], list)
+    assert_no_percentage(data)
 
 
 def test_shanghai_midnight_is_counted_on_the_local_date(db: Session, actors: ActorFactory) -> None:
@@ -373,7 +341,6 @@ def test_average_rating_uses_half_up_for_overview_and_rankings(
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     assert data["metrics"]["averageRating"] == 8.3
-    assert data["courseRankings"][0]["averageRating"] == 8.3
 
 
 def test_overview_uses_bounded_query_count_and_validates_range(
@@ -404,8 +371,7 @@ def test_overview_uses_bounded_query_count_and_validates_range(
         400,
         "VALIDATION_ERROR",
     )
-    assert_error(
-        admin.client.get(TRENDS_URL, params={"interval": "week"}),
-        400,
-        "VALIDATION_ERROR",
-    )
+    all_range = admin.client.get(OVERVIEW_URL, params={"range": "all"})
+    assert all_range.status_code == 200, all_range.text
+    assert all_range.json()["data"]["dateRange"]["from"] is None
+    assert all_range.json()["data"]["metrics"]["learningSessionCount"] == 3

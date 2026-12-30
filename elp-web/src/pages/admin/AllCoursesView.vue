@@ -5,15 +5,15 @@ import { useRouter } from 'vue-router'
 import { getAdminCategories } from '@/api/admin/categories'
 import { changeCourseStatus } from '@/api/admin/course-status'
 import { ApiError } from '@/api/client'
-import { loginLocation } from '@/api/auth/redirect'
-import { isSessionLost } from '@/api/auth/auth'
 import { listCourses, newIdempotencyKey, deleteCourse } from '@/api/management/courses'
 import type { CategoryData, CourseListData, CourseStatus, ManagementCourseItem } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
-import { useUserStore } from '@/stores/user'
+import { useSessionGuard } from '@/composables/useSessionGuard'
+import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
+import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
-const userStore = useUserStore()
+const { handleSessionLost } = useSessionGuard()
 const courses = ref<CourseListData | null>(null)
 const categories = ref<CategoryData[]>([])
 const loading = ref(false)
@@ -45,12 +45,8 @@ const statusOptions: Array<{ value: CourseStatus; label: string }> = [
   { value: 'REJECTED', label: '已驳回' },
   { value: 'OFFLINE', label: '已下架' },
 ]
-const statusLabels: Record<CourseStatus, string> = {
-  DRAFT: '草稿', PENDING_REVIEW: '待审核', PUBLISHED: '已发布', REJECTED: '已驳回', OFFLINE: '已下架',
-}
-const statusTagTypes: Record<CourseStatus, 'info' | 'warning' | 'success' | 'danger'> = {
-  DRAFT: 'info', PENDING_REVIEW: 'warning', PUBLISHED: 'success', REJECTED: 'danger', OFFLINE: 'info',
-}
+const statusLabels = COURSE_STATUS_LABELS
+const statusTagTypes = COURSE_STATUS_TAG_TYPES
 
 async function loadCourses(preserveFeedback = false): Promise<void> {
   if (loading.value) return
@@ -72,11 +68,7 @@ async function loadCourses(preserveFeedback = false): Promise<void> {
     })
     if (!preserveFeedback) statusText.value = `共 ${courses.value.total} 门课程。`
   } catch (error) {
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/admin/courses'))
-      return
-    }
+    if (await handleSessionLost(error, '/admin/courses')) return
     errorMessage.value = error instanceof Error ? error.message : '课程加载失败'
     statusText.value = '课程加载失败，请重试。'
   } finally {
@@ -165,11 +157,7 @@ async function confirmOffline(): Promise<void> {
     await loadCourses(true)
   } catch (error) {
     offlineTarget.value = null
-    if (isSessionLost(error)) {
-      userStore.clearSession()
-      await router.replace(loginLocation('/admin/courses'))
-      return
-    }
+    if (await handleSessionLost(error, '/admin/courses')) return
     if (error instanceof ApiError && (error.code === 'VERSION_CONFLICT' || error.code === 'INVALID_STATE_TRANSITION')) {
       statusText.value = '课程版本或状态已变化，已刷新列表，请重新确认。'
     } else {
@@ -182,14 +170,7 @@ async function confirmOffline(): Promise<void> {
   }
 }
 
-function formatTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(date)
-}
+const formatTime = formatDateTime
 
 onMounted(() => {
   void loadCategories()
@@ -271,6 +252,8 @@ onMounted(() => {
           </el-table-column>
           <el-table-column prop="lecturer.displayName" label="讲师" min-width="120" />
           <el-table-column prop="category.name" label="分类" min-width="120" />
+          <el-table-column prop="validVideoCount" label="有效视频" width="90" />
+          <el-table-column prop="learnerCount" label="学习人数" width="90" />
           <el-table-column label="状态" width="110">
             <template #default="{ row }">
               <el-tag :type="statusTagTypes[row.status]" size="small">{{ statusLabels[row.status] }}</el-tag>

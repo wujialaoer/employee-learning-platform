@@ -1,4 +1,4 @@
-"""课程就绪校验的不可变快照与结构化问题模型。"""
+"""课程就绪校验的不可变快照与结构化问题模型（1222 核心闭环）。"""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-CourseSensitivity = Literal["NORMAL", "SENSITIVE"]
 CoverStatus = Literal["PENDING", "READY", "PLACEHOLDER"]
 VideoStatus = Literal["UPLOADING", "PROCESSING", "READY", "FAILED"]
 
@@ -40,7 +39,6 @@ class CourseReadinessSnapshot(BaseModel):
     title: str
     categoryId: str
     summary: str
-    sensitivity: CourseSensitivity
     coverStatus: CoverStatus
     chapters: tuple[ReadinessChapter, ...]
 

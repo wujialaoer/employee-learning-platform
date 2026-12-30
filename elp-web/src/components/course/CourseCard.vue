@@ -41,15 +41,14 @@ function formatDuration(seconds: number): string {
       <button
         type="button"
         class="cover"
-        :aria-label="`查看《${course.title}》课程详情${course.sensitivity === 'SENSITIVE' ? '（敏感课程）' : ''}`"
+        :aria-label="`查看《${course.title}》课程详情`"
         @click="emit('detail', course.id)"
       >
         <img v-if="course.cover.url && !coverFailed" :src="course.cover.url" alt="" @error="coverFailed = true" />
         <span v-else class="cover-placeholder">暂无封面</span>
       </button>
       <div class="ui-bs">
-        <el-tag size="small" type="info">课程</el-tag>
-        <el-tag v-if="course.sensitivity === 'SENSITIVE'" size="small" type="danger">敏感</el-tag>
+        <el-tag size="small" type="info">{{ course.category.name }}</el-tag>
       </div>
     </div>
 

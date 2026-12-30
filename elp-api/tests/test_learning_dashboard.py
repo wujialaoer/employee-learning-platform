@@ -192,7 +192,19 @@ def test_my_learning_tabs_filters_pagination_and_user_isolation(
     actors: Any, db: Session
 ) -> None:
     employee = actors.login(EMPLOYEE)
-    learning = seed_started_course(db, user_id=employee.user_id, title="学习中课程")
+    now = datetime.now(UTC)
+    learning_old = seed_started_course(
+        db,
+        user_id=employee.user_id,
+        title="较早学习中课程",
+        last_learned_at=now - timedelta(hours=2),
+    )
+    learning = seed_started_course(
+        db,
+        user_id=employee.user_id,
+        title="学习中课程",
+        last_learned_at=now,
+    )
     completed = seed_started_course(
         db, user_id=employee.user_id, title="已完成课程", completed=True
     )
@@ -201,8 +213,29 @@ def test_my_learning_tabs_filters_pagination_and_user_isolation(
     learning_data = assert_ok(
         employee.client.get("/api/v1/me/learning/courses", params={"tab": "learning"})
     )
-    assert learning_data["total"] == 1
+    assert learning_data["total"] == 2
     assert learning_data["items"][0]["courseId"] == learning["courseId"]
+    assert learning_data["items"][0]["category"]["id"] == learning["categoryId"]
+    assert learning_data["items"][0]["category"]["name"] == "分类-学习中课程"
+
+    asc_data = assert_ok(
+        employee.client.get(
+            "/api/v1/me/learning/courses", params={"tab": "learning", "sort": "recent_asc"}
+        )
+    )
+    desc_data = assert_ok(
+        employee.client.get(
+            "/api/v1/me/learning/courses", params={"tab": "learning", "sort": "recent_desc"}
+        )
+    )
+    assert [i["courseId"] for i in asc_data["items"]] == [
+        learning_old["courseId"],
+        learning["courseId"],
+    ]
+    assert [i["courseId"] for i in desc_data["items"]] == [
+        learning["courseId"],
+        learning_old["courseId"],
+    ]
 
     completed_data = assert_ok(
         employee.client.get("/api/v1/me/learning/courses", params={"tab": "completed"})

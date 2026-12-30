@@ -4,6 +4,7 @@ export interface ManagementCommentItem {
   id: string
   course: { id: string; title: string }
   user: CommentUser
+  rating?: number | null
   content: string
   moderationStatus: 'VISIBLE' | 'HIDDEN'
   version: number

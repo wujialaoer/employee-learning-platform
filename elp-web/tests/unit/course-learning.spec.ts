@@ -140,7 +140,8 @@ describe('course learning page and player', () => {
     expect(root.querySelectorAll('.page-heading')).toHaveLength(1)
     expect(root.querySelector('.player-shell')).not.toBeNull()
     expect(root.querySelector('.learning-side-panel')).not.toBeNull()
-    expect(root.querySelector('.ai-launcher')).not.toBeNull()
+    expect(root.querySelector('.ai-launcher')).toBeNull()
+    expect(root.textContent).not.toMatch(/AI 学习|实时 AI 问答|课程测验/)
     const video = root.querySelector('video')!
     expect(video.getAttribute('src')).toBe(`/api/v1/courses/${COURSE_ID}/videos/video-1/stream`)
     expect(video.getAttribute('aria-label')).toBe('学习视频：视频一')
@@ -174,22 +175,16 @@ describe('course learning page and player', () => {
     expect(root.textContent?.toLowerCase()).not.toContain('completionrate')
   })
 
-  it('shows the optional quiz entry under the player even for a sensitive course', async () => {
-    mock.onGet(DETAIL_URL).reply(200, ok({
-      ...DETAIL,
-      course: { ...DETAIL.course, sensitivity: 'SENSITIVE' },
-      quiz: { title: '课程测验', questionCount: 2, totalScore: 20 },
-      learningAssist: { status: 'DISABLED' },
-      viewerCapabilities: { ...DETAIL.viewerCapabilities, canTakeQuiz: true },
-    }))
+  it('shows only chapter directory in side panel with zero AI or quiz entries', async () => {
+    mock.onGet(DETAIL_URL).reply(200, ok(DETAIL))
     mock.onPost(SESSION_URL).reply(200, ok(SESSION))
     const root = await mount(CourseLearnView)
     await until(() => root.textContent?.includes('视频一') === true, () => root.textContent ?? '')
-    expect(root.textContent).toContain('课程测验（选做）')
-    expect(root.textContent).toContain('不影响视频学习和进度保存')
+    expect(root.textContent).toContain('章节目录')
+    expect(root.textContent).not.toContain('课程测验')
     expect(root.textContent).not.toContain('实时 AI 问答')
     expect(root.textContent).not.toContain('AI 学习')
-    expect(root.querySelector('.assist-panel-slot')).toBeNull()
+    expect(root.querySelector('.ai-launcher')).toBeNull()
     expect(root.querySelector('video')?.getAttribute('src')).toContain('/stream')
   })
 

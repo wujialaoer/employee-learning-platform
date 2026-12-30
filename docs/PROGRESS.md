@@ -1,21 +1,18 @@
 # 项目进度管理
 
-> 工程基线日期：2026-11-27；毕业设计任务基线：2026-12-10（任务书 1210）
-> 当前阶段：任务书 1210 核心验收对齐与论文/答辩准备
+> 工程基线日期：2026-11-27；毕业设计任务基线：2026-12-22（任务书 1222 / 开题报告 1222）
+> 当前阶段：任务书 1222 核心闭环全面收缩改造与验收完成（待人工复核及论文/答辩准备）
 > 任务定义见 [TASKS.md](TASKS.md)，工程与安全约定见 [AGENTS.md](../AGENTS.md)。  
 > 本文件是任务状态、证据、风险、阻塞、决策和周期记录的唯一来源。
 
 ## 1. 当前概况
 
-- 毕业设计任务书已更新为 `docs/吴振禾毕业论文（设计）任务书1210.doc`：核心验收为 6 项目标，AI 问答、学习辅助（ASR/摘要/预置问答）、选做测验、用户管理与统计明细为工程扩展，不计入核心验收；任务映射、成果形式与学校进程见 `docs/TASKS.md` §2。
-- 需求、页面、API、数据库和部署设计已形成文档。
-- 数据库 SQL、初始化数据、约束/冒烟脚本和部署骨架已存在；已在 MariaDB 13.0.2 独立空库完成两遍安装、冒烟、约束和恢复完整性测试，确认 26 表、248 个基础表字段、52 个命名触发器、6 个视图；恢复检查可正确拒绝非 UTC 服务器和孤儿外键行。课程结构冻结遗漏已修复，Alembic head 为 `0006_rating_ten_and_self_reply`；CR-12 全新安装、旧评价数据迁移、CR-13 十分制评分迁移和全新 Alembic 三条路径均通过复验。
-- 运行基线已切换为 MariaDB 13.0.2、Python 3.14、Node.js 26 LTS；本地开发可复用实测为 13.0.2 的 `mariadb:latest`，生产与最终验收固定 `mariadb:13.0.2`。Compose、Dockerfile、环境变量示例、Python 3.14 哈希锁文件、Word 技术方案 V2.7 与 16 周实施手册 V1.1 已同步。仓库现有两份 Word：完整技术方案与 16 周实施手册；数据库设计仍以 Markdown 为唯一基线，没有对应 DOCX。
-- `elp-api/` 已建立 Python 3.14 + uv 工程：FastAPI 统一响应/健康检查、SQLAlchemy/MinIO、Alembic canonical SQL 基线、Worker 与 pytest/Ruff/mypy；P0 业务接口已实现，P1 实时 AI、测验和用户管理后端已接入共享路由并通过真实 MariaDB 专项测试。
-- `elp-web/` 已建立 Node.js 26 + Vue 3/TypeScript/Vite 工程：Router/Pinia/Element Plus/Axios、内存会话、P0 业务页面与 Vitest；P1 实时 AI 抽屉、用户管理和学员明细已实现，测验前后端已接入共享路由。
-- web/api/worker 镜像已构建，使用正式数据目录和可见配置覆盖的完整 Compose 链路已验证：web/API/MariaDB/MinIO 健康、Worker 运行、迁移幂等、Bucket 私有、CORS 与生命周期通过；MariaDB 与 MinIO 正式目录分别为 `/Users/woo/container/mariadb`、`/Users/woo/container/minio/data`，同一目录不得被两个实例同时写入。MinIO 初始化已移除不受支持的中断上传生命周期规则，未完成上传由 Worker 清理；默认 Compose 的项目配置文件 bind mount 仍受 R-10 限制。
-- 三篇参考文献 PDF 已归档于 `preparation/参考文献/`；16 周实施手册已定制为 V1.1，开题报告框架与文献综述仍按 GRAD-01 完善，PR-01 保持闭环。
-- PR-00～PR-09 已完成；W1～W15 已实现并完成自动化回归、真实服务全链路与独立干净环境部署验收。2026-12-01～12-03 完成 CR-14 十项交互修复、CR-15 全局审查修复、对象存储 Silo 切换、部署入口重构、strict-audit 修复轮（D-065）与部署修正（D-066）；2026-12-05 完成第二轮严格审查与修复（CR-16 / D-068）：后端 534 项（2 项跳过）与 2 项真实服务集成测试、前端 32 文件 367 项、Ruff/mypy/type-check/build 通过；接口矩阵已在临时栈按 66 路径 / 81 唯一操作重跑通过（85 例，84 通过/1 跳过），真实五角色业务闭环 14/14（未配置外部 AI），28 条路由矩阵结论沿用 CR-14 候选。认证态原生浏览器、Edge、读屏、200% 缩放仍待用户补证，不声明 P0/P1 冻结。
+- **2026-12-25 已按 D-075 全面收缩至任务书 1222 与开题报告 1222 核心闭环口径**：
+  - 数据库（`preparation/database/` + Alembic head `0008_contract_1222_core`）：精确收缩为 **19 张核心业务表 / 188 个字段 / 38 个命名触发器 / 5 个读模型视图**（删除 7 张测验/AI/学习辅助表、视图 `v_available_quizzes`、`courses.sensitivity` 及 14 个范围外触发器）；`media_jobs.type` 仅保留 `('VIDEO_METADATA', 'COVER_EXTRACT')`；支持全员无限多层/多条回复防环校验；隐藏根评论联动隐藏整棵回复子树并排除该用户在本课程的评分，恢复后重新公开并重新计入平均评分。
+  - 后端（`elp-api/`）：精确暴露 **53 个核心 API 操作 / 43 条路径 / 12 项核心权限**；彻底移除测验、学习辅助、实时 AI 问答、`sensitivity`、用户与账号管理、`PATCH /users/me` 及统计趋势/单课程详情/学员明细接口与 Worker 处理器；`ruff check .`、`mypy app`、`models_vs_sql.py`（0 差异）、pytest **402 项通过**（376 主集 + 26 分类专项）及真实 MariaDB + Silo + FFmpeg 集成测试 **2/2 通过**。
+  - 前端（`elp-web/`）：对照 `UI参考/1222收缩版/`（25 份设计稿）落地 **23 个独立页面 / 24 条显式路由**（恢复 `/lecturer/comments` 与 `/admin/comments`，移除 `/profile`、`/quizzes*`、`/admin/users`、AI 浮球/抽屉、顶栏搜索/铃铛/审批徽标与趋势/学员抽屉）；实现纯文本递归多层回复树 `CommentReplyTree` 与基础数量状态分布图 `LearningStatusDistribution`；`vue-tsc`、**23 文件 271 项 Vitest** 与 `vite build` 全部通过。
+  - 部署与容器：`podman-compose.yml`、`.env.example`、`Dockerfile`、`preparation/deploy/minio/init.sh` 已清理全部 `AI_*`/`ASR_*` 变量与 `derived/*` 策略；5 个镜像目标构建通过，独立网络 MariaDB + Silo + `storage-init` + Alembic `migrate` + API + Worker + Nginx 全栈健康检查通过；红线扫描 0 越界命中；`UI参考/` 零修改；未执行 `git commit` / `git push`。
+- 历史阶段概况（供追溯）：此前曾按任务书 1210 实现含 P1 扩展的 26 表/81 操作版本，详见下方 §9 决策 D-059～D-074 及 §10 周期记录。
 
 ## 2. 状态定义与更新规则
 
@@ -280,6 +277,9 @@
 | 2026-12-03 | D-067 | 按用户“简洁、清爽、功能布局合理”的要求重出第三套 UI 设计稿：沿用已定稿的上中下骨架（顶部 Header + 次级面包屑 + 中部内容 + 底部页脚，无左侧栏），视觉改为低密度清爽风——白底浅灰画布、发丝分隔线、无阴影卡片、无框统计条、单一主色；覆盖当前路由全量 21 个页面（登录、强制改密、学员工作台、我的学习、课程中心、课程详情、播放学习页、测验中心、答题页、个人中心、讲师工作台/课程管理/课程编辑/统计、管理员工作台、审核列表/详情、课程管理、分类、用户、平台统计），页面模块仅含已实现能力，移除旧稿中超出范围的公告/待办截止/必修等表达，并显式标注状态机与统计口径约束 | 用户要求对现有设计重新出一稿简洁清爽设计图且各页面一张；经确认采用 HTML 高保真稿 + Chrome 无头截图工艺（与 D-054/D-055 同工艺），不使用 AI 生图 | `UI参考/简洁清爽稿/` 下 21 个 HTML、共享 `assets/ui.css`、`shot.sh` 与 21 张 PNG（1440 宽 @2x）；未修改业务代码 |
 | 2026-12-05 | D-068 | 落实第二轮严格审查（CR-16）修复：Alembic 0005 在拷贝旧评分时按 `rating * 2` 换算到 1～10 分量纲并补回归测试；集成夹具每次登录重新取得一次性预登录 Token，孤儿对象断言对齐保留期口径；新增 `preparation/scripts/test/backend_tests.sh` 作为后端 pytest 统一入口（隔离 MariaDB 13306，拒绝 3306），并重写 README/AGENTS §8 的命令与前置；生产启动校验收紧为必须显式 `AUTH_SECRET`、`TRUSTED_HOSTS` 须含真实域名（保留 127.0.0.1 供容器内健康探针）、`DEBUG=false`；Silo 与 mc 固定到 `RELEASE.2026-11-12T00-00-00Z`；修正过时数字、`.env.example` 过时注释、Word V2.9 与测验统计测试的上海日期 | 用户要求“按优先级全部修复、清理”；审查证据 `docs/evidence/strict-audit-20261205.md`。其中“生产必须显式 AUTH_SECRET”收紧了 D-029→D-047 保留的生产回退兼容路径：生产升级前须先在 `.env` 设置 `AUTH_SECRET`，开发环境回退不变；AGENTS §8 新增“迁移搬运数据须在带数据旧库验证”“相关改动须跑真实集成”两条完成标准 | `elp-api/alembic/versions/0005_split_ratings_comments.py`、`elp-api/app/core/config.py`、`elp-api/tests/`、`preparation/scripts/test/backend_tests.sh`、`podman-compose.yml`、`Dockerfile`、`.env.example`、AGENTS、README、数据库设计文档、Word 技术方案、PROGRESS |
 | 2026-12-15 | D-072 | 以 `docs/吴振禾毕业论文（设计）任务书1210.doc` 作为毕业设计核心验收基线：核心为 6 项目标（需求与设计、认证权限、课程/章节/视频管理与审核上下架、课程浏览/播放/进度、评价/回复/统计、核心测试与部署演示/论文答辩）；AI 问答、学习辅助（ASR/摘要/预置问答）、选做测验、用户管理、统计明细为工程扩展，不计入核心验收；学校进程按 2026-11-30～2027-04-15 执行。任务书「隐藏评价仅管理端可见，恢复后重新进入公开列表并计入平均评分」与 CR-12 评分/评论分离实现冲突，按用户确认保持现实现并记录差异：隐藏/恢复只作用于评论，评分聚合不受影响，论文与答辩按本口径说明 | 用户提供的新任务书与批注意见；任务书要求核心闭环收敛、论文与答辩为主线；CR-12/D-059 已验收评分与评论分离 | AGENTS §1/§3/§4.5/§8/§9、TASKS §2/§5/§6/§7、PROGRESS §3/§5/§6/§7/§8；不改变现有代码、API、数据库和已验收证据 |
+| 2026-12-25 | D-073 | 严格以 `preparation/吴振禾毕业论文（设计）任务书1222.docx` 与 `preparation/吴振禾开题报告1222.docx` 为唯一基准完成前后端设计文档同步收缩（仅文档，不改代码）：剔除学习辅助/转音频/ASR/摘要/预置问答、实时 AI 问答、课程敏感性分级（`sensitivity`）、选做测验、用户与账号管理、个人资料编辑（`/profile` 与 `PATCH /users/me`）、统计趋势/单课程详情/学员明细/单学员跨课程明细；对象存储统一标注为 Silo（`pgsty/silo`，环境变量沿用 `MINIO_*`）；评价隐藏/恢复口径按 1222 原文统一为“隐藏评价仅管理端可见（其下回复一并隐藏，不计入平均评分），恢复后重新进入公开列表并计入平均评分”；按用户确认**保留评论区全员可相互回复、支持多层/多条回复且不限制条数**（本人课程讲师回复标注“讲师回复”） | 用户明确要求以 1222 版本严格收缩前后端设计文档，并指定保留全员无限多层/多条回复 | `preparation/企业员工学习平台_前端页面规划.md`（686 行，24 条显式路由）、`preparation/企业员工学习平台_后端API接口设计.md`（749 行，53 个核心操作）；课程中心设计稿 `preparation/design-1222/course_center_ui_mockup.jpg`；未改动源码、数据库 SQL/文档、`AGENTS.md` 或现有测试 |
+| 2026-12-25 | D-074 | 基于 D-073 与 `UI参考/1222收缩版/设计稿要求.md` 采用纯 HTML/CSS + Chrome Headless（`1440px`、`@2x`、`--hide-scrollbars`）搭建 1222 收缩版全量桌面端 UI 设计稿：覆盖全部 23 个独立页面 / 24 条显式路由，落地为 25 份 HTML + 25 张高清晰 PNG（将 `LEC-03` 拆分为基本信息、章节与视频、预览与审核 3 个 Tab 页面）；采用低密度政务蓝体系（`#f6f7f9` 画布、`#ffffff` 卡片、`#2563eb` 主蓝、64px 顶栏、40px 面包屑栏与深蓝渐变页脚），严格剔除所有 1222 收缩范围外元素（无 `/profile`、顶栏搜索、消息铃铛、AI 浮球/问答、敏感角标、测验、用户管理、趋势图、学员明细抽屉及课程/视频完成度百分比）并完整呈现保留能力（1–10 评分、全员无限多层回复与讲师回复标识、管理端隐藏/恢复评价、Silo 直传与配额进度条、已看完视频二次进入从头播并保留“继续上次位置”、`/404` 固定文案与 `/change-password` 三密码框无明文切换） | 解决 AI 生成设计稿小字粘连问题，为 1222 收缩版论文截图与前端改造提供统一、高清晰、100% 路由与业务口径对齐的静态页面基准 | 新增 `UI参考/1222收缩版/`（含 `assets/ui.css`、`shot.sh`、`measure-height.mjs`、`heights.json` 及 25 套 HTML/PNG）；`UI参考/` 下既有 4 个历史版本完全保留未改动；未改动应用源码、数据库文档及 Git 提交状态 |
+| 2026-12-25 | D-075 | **1222 核心闭环全面代码与部署收缩改造**：以任务书 1222、开题报告 1222、收缩后设计文档及 `UI参考/1222收缩版/` 为唯一基准，完成数据库/Alembic、后端 API/Worker、前端 Vue、测试套件、部署配置与 `AGENTS.md` 全栈收缩；① 数据库收缩为 19 表 / 188 字段 / 38 触发器 / 5 视图并新增幂等迁移 `0008_contract_1222_core`；② 后端收敛为 53 核心操作 / 12 项权限，新增 `media_queue.py` 使用数据库单时钟 `func.utc_timestamp(6)` 消除宿主/容器毫秒时钟偏移；③ 前端收敛为 23 页 / 24 显式路由，恢复 `/lecturer/comments` 与 `/admin/comments`，新增纯文本递归多层回复树 `CommentReplyTree` 与基础数量分布图 `LearningStatusDistribution`；④ 统计接口保留 `dateFrom`/`dateTo` 并新增可选 `range`（`30d`/`90d`/`all`）以支持设计稿“全部时间”；⑤ 清理部署配置全部 `AI_*`/`ASR_*` 变量及 `derived/*` 策略，全部验证均在一次性隔离容器完成，未触碰 `/Users/woo/container/*` 与本地 `.env` | 用户明确要求将数据库、后端、前端、测试与部署全面收缩改造至 1222 核心闭环，100% 落地任务书 6 项目标并严禁保留任何范围外能力 | `preparation/database/**`、`elp-api/**`、`elp-web/**`、`podman-compose.yml`、`.env.example`、`Dockerfile`、`preparation/deploy/minio/init.sh`、`AGENTS.md`、`docs/PROGRESS.md`；`UI参考/` 零修改；未执行 `git commit`/`git push` |
 
 ## 10. 周期记录
 
@@ -347,6 +347,9 @@
 | 2026-12-01 | PR-06, PR-07 | 按 D-064 完成部署入口重构：根目录新增单文件多 target `Dockerfile`（web/api/worker/database/storage-init）与 `podman-compose.yml`，删除 `preparation/podman-compose.yml`、`preparation/podman-compose.prod.yml` 与三个服务各自的 Dockerfile；`my.cnf`、`nginx.conf`、`init.sh`、`tls-guard.sh` 改为构建期 COPY 进镜像；`.env.example` 移到根目录并与 `preparation/.env` 一并迁移键名；备份/恢复/改密脚本的 compose_dir 改为仓库根并显式传 `-f`；`tls-guard.sh` 仅在配置监听 443 时启用占位符检查；同步 README、AGENTS、API/数据库文档与 Word V2.8 | 根目录 `podman-compose config` 通过；`podman-compose up -d --build` 生成 5 张本地镜像且零 `statfs` 报错（原报错复现路径已消除）；mariadb/minio/api/web healthy，minio-init 与 migrate 退出 0 并跑到 `0007_open_comment_replies`；`GET /api/v1/health` 返回 `UP/UP/UP`；web 首页与 `/healthz` 200，日志显示 `[tls-guard] HTTP-only nginx config; TLS placeholder check skipped`；数据库变量实测 `log_bin_trust_function_creators=1`、`slow_query_log=1`、`sync_binlog=1`、`binlog_expire_logs_seconds=604800`、`collation_server=utf8mb4_0900_ai_ci` 证明镜像内 `elp.cnf` 生效；验证使用独立数据目录，正式目录未被写入 | 验证期间宿主共享的 `mariadb` 容器出现一次正常关停（数据完整、`exitcode=0`），已重新拉起并确认 13.0.2 可连接；Silo 与 mc 仍只有 `latest` 标签可用；HTTPS 需按 README 手工切 `NGINX_CONF=nginx-tls.conf` 并提供证书目录 | 用户确认后提交本轮改动；需要时在真实数据目录上跑一次完整演示与 HTTPS 变体验证 |
 | 2026-12-05 | 按 D-068 | 执行第二轮严格审查并按优先级修复：H1 评分量纲迁移、H2 集成夹具与孤儿清理断言、M1 测试统一入口与文档命令、M2/M5 生产配置校验、M3 镜像固定、L3/L4 过时数字与日期；e2e 脚本报告路径改为可配置并在临时栈重跑接口矩阵与业务闭环；清理本地 `.env` 过时注释与镜像标签，移除上次中断遗留的孤儿容器 | `bash preparation/scripts/test/backend_tests.sh --integration`：508 passed/2 skipped + 26 passed + 集成 2 passed（合计 534/2）；ruff、mypy 通过；带数据旧库升级评分 6,8,8,10；全新/旧库/恢复三路径结构与 install.sql 一致；`podman-compose config` 通过；Word postcheck 修改前后一致；临时栈 5 个镜像目标构建通过，接口矩阵 85 例覆盖 81 个唯一操作（84 通过/1 跳过），业务闭环 14/14 | 单人审查、无独立复核；外部 AI 实时问答与浏览器人工验收未执行；本机拉取 Docker Hub 基础镜像会卡住，web 镜像重建需 `--pull=never`；R-19、R-20 登记 | 用户复核 CR-16 改动后提交 |
 | 2026-12-15 | GRAD-01, GRAD-02 | 按任务书 1210 对齐项目管理文档：AGENTS 范围与验收、TASKS 6 项目标映射/P1 降为工程扩展/学校进程与成果形式/GRAD-04、PROGRESS 决策 D-072 与风险/里程碑/待确认项 | 文档级对齐；Markdown 链接与 `git diff --check` 通过；未改代码、数据库、API 与既有验收证据 | 任务书评价口径与 CR-12 实现差异已按 D-072 记录；论文正文尚未开始 | 按 TASKS §2.4 推进 GRAD-01 开题与 GRAD-02 论文初稿；未提交 Git |
+| 2026-12-25 | GRAD-01 | 完成分支合并评估（不合并）、切回 `main`（`27f8b42`）并推送全部 7 个本地分支至 `origin`；按任务书 1222 与开题报告 1222 严格同步收缩前后端设计文档（D-073），并按确认保留评论区全员可相互回复/无限多层多条回复；生成课程中心桌面端 UI 设计稿并保存到 `preparation/design-1222/course_center_ui_mockup.jpg` | `git push --all -u origin` 全部成功；前后端 24 条显式路由完全一致、53 个核心 API 操作、残留词扫描无现行越界规格；设计稿视觉核对通过 | AI 生成设计稿存在部分极小中文字笔画粘连；现有仓库代码、数据库设计文档（仍为 1 层回复与旧表结构）及 `AGENTS.md` 尚未按 D-073 同步 | 如需用于论文定稿的高清晰截图，可补出 HTML/CSS 静态课程中心设计稿；本轮改动仅保存在本地，未提交/未推送 |
+| 2026-12-25 | GRAD-01 | 按 `UI参考/1222收缩版/设计稿要求.md` 与 D-074 搭建 1222 收缩版设计稿基础设施（`assets/ui.css`、`shot.sh`、`measure-height.mjs`、`heights.json`），先交付 3 个核心样本页（`EMP-02`、`EMP-04`、`ADM-03`）确认风格与口径后补齐其余 22 页，完成全量 25 份 HTML 与 25 张 `1440px @2x` PNG 截图并同步本地进度 | 25 份 HTML 与 25 张 `@2x` PNG 全部生成且与 `heights.json` 25 条记录一一对应；`EMP-02`/`EMP-04`/`ADM-03`/`PUB-01`/`LEC-03-章节与视频`/`ADM-06`/`ADM-07` 视觉抽检通过，无文字截断或越界功能；临时压缩包已清理，历史 4 版 UI 参考未改动 | 现有前后端源码（`elp-api/`、`elp-web/`）、数据库设计文档与 `AGENTS.md` 尚未按 D-073/D-074 收缩改造 | 后续可依据 `UI参考/1222收缩版/` 与收缩后前后端文档推进代码与数据库同步；本轮改动仅保存在本地，未提交/未推送 |
+| 2026-12-25 | P0-01～P0-22 | 按 D-075 完成全栈 1222 核心闭环收缩改造：数据库/Alembic `0008_contract_1222_core`（19/188/38/5）、后端 53 操作/12 权限与时钟漂移修复、前端 23 页/24 显式路由与递归多层回复树、部署配置清理与 `AGENTS.md` 同步 | MariaDB 13.0.2 全新/Alembic 0001→0008/旧库 0007→0008 三路径 01/02/03 全过；demo 21 passed；`models_vs_sql.py` 0 差异；OpenAPI 53 操作；`ruff`/`mypy` 0 错误；后端 pytest 402 passed（376+26）+ 真实 MariaDB/Silo/FFmpeg 集成 2 passed；前端 `vue-tsc`/23 文件 271 Vitest/`vite build` 全过；5 镜像目标构建与独立全栈容器闭环（MariaDB+Silo+init+migrate+API+Worker+Nginx）全绿；红线扫描 0 命中；证据见 §10.25 | 浏览器人工视觉/无障碍验收仍待用户执行；历史 E2E 脚本 `api_matrix_20261130.py`/`business_flow_20261130.py` 为旧 81 操作基线，核心闭环由 pytest 404 项与 Vitest 271 项完整覆盖 | 待用户复核并确认提交/推送；推进论文撰写与答辩演示准备 |
 
 历史记录更正（2026-11-27，保留原文不删除）：上表 2026-11-27 第二、三行与 §10.1 中“两份 Word 文档”“两份 DOCX 回读”“DOCX revision 20/15”“两份 Word 设计文档”的表述不准确。在上述历史评审时点，仓库只有一份 Word：`preparation/企业员工学习平台_完整技术方案20261126.docx`；数据库设计只有 Markdown 基线，没有对应 DOCX。本轮已更正 §1、§4 的资产描述，历史周期记录按“不删除历史”规则保留并在此统一更正。后续用户新增并定制 `preparation/毕设16周完整实施手册.docx`，因此当前仓库共有两份 Word；“只有一份 Word”仅适用于上述历史评审时点。
 
@@ -1129,6 +1132,228 @@ Word：V2.7，revision 30，version 401165dd1e741677261cdf3ce4723b06c455a8eefb7e
 - 真实栈：独立项目 `elp-cr16-e2e`（一次性随机凭据、命名卷、端口只绑回环 13307/18001/19000）上 `migrate` 0001→0007、`minio-init`（固定标签 mc）就绪；`business_flow_20261130.py` 14/14 通过（`business-e2e-20261205.md`）；`api_matrix_20261130.py` 85 例覆盖全部 81 个唯一操作，84 通过/1 跳过（`api-matrix-20261205.md`）；外部 AI 实时问答未配置未执行；跑完 `down -v`，开发栈未受影响。
 - 部署：`podman-compose config` exit 0；`podman manifest inspect` 确认 `pgsty/silo` 与 `pgsty/mc` 的 `RELEASE.2026-11-12T00-00-00Z` 标签与正在运行的镜像摘要一致。
 
+### 10.24 1222 收缩版全量 UI 设计稿证据
+- 关联任务：`GRAD-01`（对应决策 `D-074`，承接 `D-073`）
+- 日期：`2026-12-25`
+- 变更文件：`UI参考/1222收缩版/` 下新增 `assets/ui.css`、`shot.sh`、`measure-height.mjs`、`heights.json` 及 25 套 HTML/PNG 设计稿；同步更新 `docs/PROGRESS.md`；`UI参考/` 下既有 4 个历史版本未改动，应用源码与数据库文件未改动。
+- 页面与路由覆盖（23 个独立页面 / 24 条显式路由 → 25 份 HTML + 25 张 `1440px @2x` PNG，高度记录于 `heights.json`）：
+  - 公共与通用（2）：`PUB-01-登录页`（900px）、`COM-01-修改密码页`（900px）
+  - 系统状态（3）：`SYS-01-无权限页`（900px）、`SYS-02-页面不存在`（900px）、`SYS-03-网络异常页`（900px）
+  - 员工端（5）：`EMP-01-学习工作台`（963px）、`EMP-02-课程中心`（1147px）、`EMP-03-课程详情`（1509px）、`EMP-04-课程学习页`（1832px）、`EMP-05-我的学习`（900px）
+  - 讲师端（8，含 `LEC-03` 3 个 Tab）：`LEC-01-教学工作台`（900px）、`LEC-02-我的课程`（900px）、`LEC-03-课程编辑-基本信息`（900px）、`LEC-03-课程编辑-章节与视频`（1081px）、`LEC-03-课程编辑-预览与审核`（900px）、`LEC-04-课程预览`（962px）、`LEC-05-评价与回复管理`（900px）、`LEC-06-课程统计`（900px）
+  - 管理端（7）：`ADM-01-平台工作台`（900px）、`ADM-02-课程审核列表`（900px）、`ADM-03-课程审核详情`（1608px）、`ADM-04-全部课程管理`（900px）、`ADM-05-课程分类管理`（900px）、`ADM-06-评价内容管理`（900px）、`ADM-07-学习数据统计`（943px）
+- 验证结果：
+  - 渲染与高度：`shot.sh` + `measure-height.mjs` 产出 25 份 `.html`、25 张 `1440px @2x`（`--hide-scrollbars`）`.png` 及 25 条 `heights.json` 记录，临时打包文件已删除。
+  - 视觉与口径抽检：已逐页核查 `EMP-02`、`EMP-04`、`ADM-03`、`PUB-01`、`LEC-03-章节与视频`、`ADM-06`、`ADM-07`，确认低密度政务蓝规范、面包屑右侧固定标注 `内部培训 · 权限隔离 · 过程留痕`、深蓝渐变页脚及全部 1222 剔除/保留口径均严格落地。
+- 证据位置：`UI参考/1222收缩版/`、`UI参考/1222收缩版/heights.json`、`UI参考/1222收缩版/设计稿要求.md`。
+- 遗留事项：应用代码（`elp-api/`、`elp-web/`）、数据库文档与 `AGENTS.md` 尚未按 D-073/D-074 同步改造；本轮改动仅保存在本地，未执行 `git commit` / `git push`。
+
+### 10.25 D-075 1222 核心闭环全面收缩改造验证证据（2026-12-25）
+
+```text
+任务 ID：D-075（全栈 1222 核心闭环收缩）
+完成日期：2026-12-25
+权威基准：preparation/吴振禾毕业论文（设计）任务书1222.docx、preparation/吴振禾开题报告1222.docx、1222 收缩版前后端/数据库文档与 UI参考/1222收缩版/（只读未改动）
+1. 数据库与迁移验证（一次性容器 MariaDB 13.0.2，隔离库，未触碰 /Users/woo/container/mariadb）：
+   - Canonical install.sql 连续两遍安装 + 01_smoke.sql + 02_constraints.sql + 03_restore_integrity.sql：全部 PASSED
+   - 基线实测：19 张业务表 / 188 个基础表字段 / 38 个命名触发器 / 5 个视图（排除 alembic_version）
+   - Alembic 全新空库 0001_baseline → 0008_contract_1222_core + 01/03：PASSED
+   - Alembic 旧库 0007_open_comment_replies（26 表）→ 0008_contract_1222_core + 01/03：PASSED
+   - 演示数据 seed_demo.py 两遍幂等（CREATED → ALREADY_PRESENT）+ verify_demo.py OK + test_demo_scripts.py 21 passed
+   - ORM 一致性：python preparation/scripts/test/models_vs_sql.py → 19 表 / 188 字段，差异 0 项
+2. 后端验证（elp-api/，Python 3.14 + uv）：
+   - uv run ruff check .：All checks passed
+   - uv run mypy app：Success: no issues found in 119 source files
+   - OpenAPI 实测：43 条路径 / 53 个核心操作（test_openapi_security.py 断言精确 53 操作且零越界路由）
+   - bash preparation/scripts/test/backend_tests.sh：主集 376 passed（2 skipped）+ 分类专项 26 passed = 402 passed
+   - P0_INTEGRATION=1 uv run pytest -s tests/integration（真实 MariaDB 13.0.2 + Silo + FFmpeg）：2 passed（总计 404 passed）
+   - 修复实测缺陷：app/services/media_queue.py 改用 func.utc_timestamp(6) 统一数据库单时钟，消除宿主与容器毫秒偏移导致的新入队 COVER_EXTRACT 延迟领取
+3. 前端验证（elp-web/，Node.js 26 + Vue 3 + TypeScript + Element Plus + Vitest）：
+   - npm run type-check：0 errors
+   - npm test：23 test files passed (23/23), 271 tests passed (271/271)
+   - npm run build：vite build succeeded（1877 modules transformed）
+   - 显式路由实测：24 条显式核心路由 + `/` 重定向 + 通配 `/404`（含恢复的 /lecturer/comments 与 /admin/comments，零 /profile /quizzes /admin/users）
+4. 任务书 1222 七项核心测试覆盖：
+   (1) 登录认证与首次登录强制改密：test_auth_backend.py / test_p0_flow.py / auth-components.spec.ts / auth-api.spec.ts / router.spec.ts
+   (2) 角色权限与资源归属校验（含越权拦截）：test_permissions.py / test_course_access.py / test_courses.py / test_categories_backend.py / permission.spec.ts / router.spec.ts / app-shell.spec.ts
+   (3) 课程审核与下架/重新上架流转：test_course_audit.py / test_course_readiness.py / test_course_deletion.py / test_courses_idempotency.py / admin-audit-list.spec.ts / admin-course-management.spec.ts / lecturer-course.spec.ts
+   (4) 私有视频按权限播放与未授权拦截：test_video_stream.py / test_video_stream_service.py / test_range_parser.py / test_video_uploads.py / test_p0_flow.py / course-learning.spec.ts / video-upload.spec.ts
+   (5) 学习进度记录、断点续播与按章节/课程汇总：test_learning_sessions.py / test_progress_api.py / test_progress_events.py / test_progress_policy.py / test_learning_dashboard.py / test_p0_recovery.py / progress-sync.spec.ts / learning-dashboard.spec.ts
+   (6) 评价隐藏与恢复（公开列表、多层回复联动、平均评分排除与重计）：02_constraints.sql / test_reviews.py / test_review_replies.py / test_review_moderation.py / comments-1222.spec.ts / course-rating-comments.spec.ts / comment-moderation-inline.spec.ts
+   (7) 学习统计口径（管理员全量、讲师仅本人课程、无完成百分比）：test_statistics_overview.py / test_course_statistics.py / admin-statistics.spec.ts / lecturer-statistics.spec.ts
+5. 部署与容器全栈验证（完全隔离网络与临时容器，已清理，未触碰正式目录与 .env）：
+   - podman-compose config：OK
+   - 5 个 Dockerfile target（database / storage-init / web / api / worker）全部构建成功
+   - 全栈容器闭环实测：MariaDB 13.0.2 ready → Silo storage-init（仅 raw/* 与 covers/*）OK → Alembic migrate（0008_contract_1222_core，19 表/5 视图）OK → API /api/v1/health UP/UP/UP → Nginx /healthz ok + /api/v1/health 代理 UP + SPA 200 → Worker 心跳 RUNNING
+   - 全仓红线扫描（schema/init/elp-api/app/elp-web/src/podman-compose.yml/.env.example/deploy）：0 越界命中
+   - UI参考/ 零修改；未执行 git commit / git push
+```
+
+### 10.26 1222 七项核心功能专项测试用例集与论文测试报告（2026-12-25）
+
+```text
+关联基线：D-075（任务书 1222 七项核心测试专项收口）
+完成日期：2026-12-25
+新增文件：
+- elp-api/tests/test_1222_core_acceptance.py（后端 14 项核心验收用例 BE-01～BE-14）
+- elp-web/tests/unit/core-acceptance-1222.spec.ts（前端 14 项核心验收用例 FE-01～FE-14）
+- docs/evidence/core-test-cases-1222.md（毕业论文用七项核心测试用例与实测报告，28 项前后端一一映射）
+自动化实测结果：
+- 后端专项：DATABASE_URL='mariadb+pymysql://root@127.0.0.1:13306/elp_w3b_test?charset=utf8mb4' uv run pytest -v tests/test_1222_core_acceptance.py → 14 passed（3.23s）
+- 后端全量：bash preparation/scripts/test/backend_tests.sh → 主集 390 passed（2 skipped）+ 分类专项 26 passed = 416 passed（连同 D-075 真实服务集成 2 passed 合计 418 passed）；uv run ruff check . → All checks passed；uv run mypy app → 119 source files 0 errors
+- 前端专项：npx vitest run tests/unit/core-acceptance-1222.spec.ts → 14 passed
+- 前端全量：npm run type-check → 0 errors；npm test → 24 files / 285 passed；npm run build → 1877 modules built
+- 环境清理：一次性测试容器 elp-1222-tc-db 已停止并移除；UI参考/ 零改动；未执行 git commit / git push
+```
+
+### 10.27 Podman 全量前后端与实时全栈全流程 E2E 联调验证（2026-12-25）
+
+```text
+关联基线：D-075 + 1222 七项核心功能全流程验收
+完成日期：2026-12-25
+新增/更新证据：
+- preparation/scripts/e2e/full_flow_1222.py（1222 收缩版 8 阶段全栈 API E2E 闭环脚本）
+- docs/evidence/e2e-full-flow-1222.md / docs/evidence/e2e-full-flow-1222.json
+实测结果：
+1. 数据库与模型一致性（隔离 MariaDB 13.0.2 +00:00 / utf8mb4_0900_ai_ci）：
+   - install.sql + 01_smoke.sql + 02_constraints.sql + 03_restore_integrity.sql 全部 PASSED
+   - models_vs_sql.py：19 表 / 188 字段，差异 0 项
+2. 后端全量与真实服务集成（bash preparation/scripts/test/backend_tests.sh --integration）：
+   - ruff check . / mypy app（119 files）：0 errors
+   - pytest 主集 390 passed + 分类专项 26 passed + 真实 MariaDB/Silo/FFmpeg 集成 2 passed = 418 passed
+3. 前端全量（elp-web/）：
+   - vue-tsc 0 errors；Vitest 24 文件 285 passed；vite build（1877 modules）通过
+4. 实时全栈全流程 API 闭环（Nginx 18080 + Silo 19001 + MariaDB 13.0.2 + Alembic 0008 + FastAPI + FFmpeg Worker）：
+   - full_flow_1222.py 8/8 PASS（E2E-01～E2E-08）：健康检查与 19/5/38/0008 基线、首次强制改密与旧会话吊销、三角色隔离/CSRF/分类启停/空草稿删除、真实 Silo Presigned POST 上传 + FFmpeg 元数据与自动封面提取 + 审核驳回重提通过、Nginx Range 206 播放 + 签名封面 200/304 + 未授权零字节拦截、真实时钟断点续播/幂等/序号冲突/两章汇总与完成不回退、1～10 分评分/多评论/3 层嵌套回复/讲师回复标识/管理员隐藏恢复与平均分联动、管理员全量 vs 讲师本人统计零百分比与下架重上架
+5. 真实浏览器多角色前后端联调（http://127.0.0.1:18080，4 组全通过）：
+   - 登录页与首次强制改密（PUB-01/COM-01）、员工端（EMP-01～EMP-05/SYS-01/SYS-02）、讲师端（LEC-01～LEC-06）、管理端（ADM-01～ADM-07，含评价隐藏/恢复实操）全部通过，零未预期 JS 控制台报错、零未预期业务接口失败、零范围外元素
+6. 环境清理：
+   - 临时容器（elp-ft-* / elp-e2e-*）、临时网络 elp-e2e-1222-net、临时镜像 *:e2e-1222 与临时视频文件均已清理；宿主既有 redis(6379) 与 mariadb(3306) 未受影响；未执行 git commit / git push
+```
+
+### 10.28 1222 收缩版全栈严格审查与五角色全流程闭环验收（2026-12-25）
+
+```text
+关联基线：D-075 + 任务书 1222 六项任务目标全栈严格审查
+完成日期：2026-12-25
+正式报告：docs/evidence/strict-audit-1222-20261225.md
+发现并闭环修复的 4 项问题：
+- AUD-01：补齐 ADM-02（elp-web/src/pages/admin/CourseAuditListView.vue）独立“当前版本”列，与 UI参考/1222收缩版/ADM-02-课程审核列表.html 完全一致
+- AUD-02：在 elp-api/app/db/session.py 增加 SQLAlchemy connect 钩子强制 SET time_zone = '+00:00'，保障接入宿主非 UTC 默认时区 MariaDB 时会话仍严格按 UTC 读写
+- AUD-03：清理 elp-api/app/**/__pycache__/ 下遗留的旧范围外模块 .pyc 字节码
+- AUD-04：移除 elp-web/src/styles/ui.css 残留死代码 .ui-ai 样式块及 3 处过期注释（CourseDetailView.vue / course_access.py / courses.py），修复后全仓红线复扫 0 命中
+全栈实测汇总：
+- 数据库：隔离 MariaDB 13.0.2（+00:00 / utf8mb4_0900_ai_ci）上 install.sql + 01_smoke + 02_constraints 与 Alembic 0001→0008 双路径均 19 表/5 视图/38 触发器；5 项触发器/视图专项全通过；宿主 3306 隔离库建库/迁移/UTC 钩子验证通过并已清理
+- 后端：ruff / mypy（119 files）/ models_vs_sql.py（0 差异）通过；OpenAPI 精确 43 路径 / 53 操作；backend_tests.sh --integration 418 passed（390 + 26 + 2 真实集成）
+- 前端：vue-tsc 0 errors；Vitest 24 文件 285 passed；vite build（1877 modules）通过
+- 实时 5 角色全栈 E2E（admin/lecturer/lecturer2/employee/multi_role + disabled_user + browser_pw）：
+  - API 9 阶段闭环全部 PASS（含停用账号拦截、multi_role 并集权限、LEC-04 预览不计进度/统计、Range 200/206/416、真实时钟进度汇总、隐藏/恢复平均分联动、下架 404 且历史留存、LEC-06/ADM-07 与数据库底表真值 100% 对账）
+  - 真实浏览器全链路 PASS（含 LEC-03 浏览器真实直传 Silo 204 与配额展示、64/40/40px 外壳像素实测、EMP-04 已完成视频从头播与“继续上次位置 00:04”、ADM-02 独立“当前版本”列实测、零控制台 Error 与零非预期 4xx/5xx）
+- 环境清理：临时容器 elp-a-*、网络 elp-audit-net、镜像 *:audit-1222 与 /tmp/elp-audit-clip.mp4 已清理；宿主既有 redis(6379) 与 mariadb(3306) 保持运行未受影响；UI参考/ 零修改；未执行 git commit / git push
+```
+
+### 10.29 过审任务书/开题报告 1222 最终一致性收口（2026-12-30）
+
+```text
+关联基线：任务书 1222 与开题报告 1222 过审后一致性核验与最终收口（确认沿用 D-073 方案 B）
+完成日期：2026-12-30
+变更文件：
+- 新增：docs/部署文档.md（补齐任务书 1222《三、成果形式》第 4 项独立部署文档）
+- 清理：删除历史越界脚本 preparation/scripts/e2e/api_matrix_20261130.py、business_flow_20261130.py 及 preparation/database/demo/seed_local.py，清理 preparation/**/__pycache__
+- 更新：preparation/database/demo/README.md（移除敏感课程/ASR/AI/derived/ 残留描述，对齐 1222 评价隐藏与 Silo 口径）
+- 统一：Dockerfile 与 .env.example 的 UV_IMAGE 统一为 docker.io/astral/uv:latest（与 podman-compose.yml 对齐）
+验证结果：
+- uv run --project elp-api pytest -q preparation/database/demo/tests → 21 passed；ruff check 通过
+- podman-compose config → 通过
+- 全仓外围脚本与部署目录范围外关键词复扫 → 0 越界命中
+- UI参考/ 零修改；未执行 git commit / git push
+```
+
+### 10.30 P0 + P1 架构与代码质量渐进重构证据（2026-12-30）
+
+```text
+关联基线：在任务书 1222 与开题报告 1222 过审范围零扩张前提下完成 P0 + P1 架构演进重构
+完成日期：2026-12-30
+主要变更：
+1. P0-1 全链路 X-Request-ID 贯通：
+   - preparation/deploy/nginx/nginx.conf 与 nginx-tls.conf：反向代理转发 proxy_set_header X-Request-ID $request_id，nginx-tls.conf 同步补齐 elp_safe 结构化脱敏日志格式
+   - elp-api/app/main.py：RequestIdMiddleware 安全采信合规上游 X-Request-ID（^[A-Za-z0-9_-]{8,64}$），非法/注入值自动重置
+   - elp-api/tests/test_http_middleware.py：新增 2 项透传与非法头拒收用例
+2. P0-2 后端路由样板收敛：
+   - 新增 elp-api/app/api/v1/_http.py（NO_STORE / PRIVATE_NO_CACHE / request_id_of / success_json），重构全部 15 个 API 路由模块，消除重复响应包装与 requestId 提取样板
+3. P1-1 后端大服务拆分与语义正名：
+   - 1,082 行 elp-api/app/services/courses.py 拆分为 course_helpers.py（265 行）、course_queries.py（337 行）、course_mutations.py（431 行）、course_deletion.py（78 行），courses.py 收敛为 29 行稳定门面
+   - elp-api/app/services/profile.py 重命名为 elp-api/app/services/current_user.py，同步更新 app/api/v1/users.py
+4. P0-3 前端路由懒加载、Element Plus 按需注册与 Vite 分包：
+   - elp-web/src/router/modules/*.ts 全部 23 个页面改为动态 () => import(...) 懒加载
+   - 新增 elp-web/src/plugins/elementPlus.ts（按需注册 30 个实际使用组件 + ElLoading + ElMessage + zhCn 全局配置）并接入 main.ts
+   - elp-web/vite.config.ts 配置 vendor-vue / vendor-axios / vendor-el-icons / vendor-element-plus 分包：主入口 index.js 从 1,384.07 kB 降至 31.93 kB（gzip 11.19 kB），单页 chunk 1.39～35.18 kB，0 循环分包警告，0 构建超限告警
+5. P0-4 前端高频辅助函数、状态常量与会话守卫收敛：
+   - 新增 elp-web/src/utils/format.ts、src/constants/course.ts、src/composables/useSessionGuard.ts，重构 19 个页面与组件
+6. P1-2 全局 CSS 三层分层与课程编辑页抽离：
+   - 新增 elp-web/src/styles/tokens.css（设计令牌层），main.css（通用布局层）与 ui.css（1222 设计稿对齐层）职责分离
+   - 新增 elp-web/src/components/course/PreviewAuditTab.vue（76 行），从 CourseEditView.vue 抽离“预览与审核”Tab
+全量回归验证：
+- Nginx：nginx.conf 与 nginx-tls.conf 在一次性 nginx:stable-alpine-slim 容器内 nginx -t 均 syntax is ok / test is successful
+- 后端：uv run --frozen ruff check .（All checks passed）、uv run --frozen mypy app（124 source files 0 errors）、models_vs_sql.py（19 表 / 188 字段，0 差异）；一次性隔离 MariaDB 13.0.2（127.0.0.1:13306）执行 bash preparation/scripts/test/backend_tests.sh → 392 passed（2 skipped）+ 26 passed = 418 passed
+- 前端：npm run type-check（0 errors）、npm test（24 文件 / 285 passed）、npm run build（2.49s，0 警告，index.js 31.93 kB）
+- 环境与红线：临时测试容器已全部清理；UI参考/ 零修改；未新增任何范围外功能；未执行 git commit / git push
+```
+
+### 10.31 配置零 `.env` 整合、冗余清理与前后端统一测试入口（2026-12-30）
+
+```text
+关联基线：新设备开箱可部署收口（零 .env 依赖、最小化 deploy 与过期文件清理、前后端统一测试入口）
+完成日期：2026-12-30
+主要变更：
+1. 配置零 .env 整合与注释补全：
+   - 删除仓库根目录 .env（含旧 AI/ASR 废弃密钥）与 .env.example，根目录 ls -a 不再存在 .env* 文件
+   - podman-compose.yml：整合全部容器编排默认值与全新开发/演示默认口令（去除 :?Set ... in .env 卡点），将 MariaDB 与 Silo 挂载切换为跨机器可移植命名卷（mariadb_data / minio_data / worker_tmp），精简与 config.py 重复的业务常量并补全分段中文注释
+   - elp-api/app/core/config.py：移除 env_file=".env"，补齐 7 大配置分区中文注释；生产模式（APP_ENV=production）新增拦截内置开发默认数据库密码与对象存储密钥校验
+   - elp-api/tests/test_config.py：补齐生产拒绝内置开发凭据校验用例（12 项通过）
+2. deploy 与 Dockerfile 极致精简：
+   - 新增 preparation/deploy/common/entrypoint.sh（统一 api / worker / migrate 三合一容器入口）
+   - 精简 preparation/deploy/（13 文件 → 5 个镜像内置核心文件：entrypoint.sh、wait_for_dependencies.py、my.cnf、init.sh、nginx.conf），删除 deploy/{api,worker,backup,web}、rotate-app-password.sh、nginx-tls.conf 及空目录，同步精简 Dockerfile
+3. 无效/过期/冗余文件清理：
+   - 清理 bugs/、docs/P0_PARALLEL_TASKS.md、docs/task-cards/、docs/review-prompts/、docs/evidence/ 下 11 月～12 月初旧版（含 AI/测验/P0 时期）过期报告（保留 1222 三大权威实测证据）
+   - 清理 elp-api/app、elp-api/tests、preparation 下过期 __pycache__（含已删旧测试 .pyc）、根目录重复缓存目录、.DS_Store 与 Office 锁目录；UI参考/ 零修改
+4. 前后端统一测试执行入口（一键全跑 + 清单查看 + 任意文件/单例单独执行）：
+   - 新增 elp-api/run_tests.sh（取代 preparation/scripts/test/backend_tests.sh）：支持无参数一键全量回归（自动按需启停一次性 MariaDB 13.0.2 容器并在结束后自动销毁，拒绝 3306）、--core、--list、--list-cases、--integration、纯内存单测秒级免库执行、分类专项自动路由 elp_w3a_test
+   - 新增 elp-web/run_tests.sh（同步 elp-web/package.json 新增 test:core）：支持无参数一键全量回归（vue-tsc + 24 文件 Vitest + vite build）、--core、--list、--list-cases、指定文件或 -t 关键词单独执行单条用例
+5. 文档同步：更新 docs/部署文档.md、AGENTS.md 与 docs/PROGRESS.md
+全量回归验证：
+- 配置与脚本语法：podman-compose config（零 .env）OK；sh -n / bash -n 全通过；preparation/database/demo/tests 21 passed
+- 后端单例与一键全量：./elp-api/run_tests.sh tests/test_config.py -v（12 passed，0.02s 免库执行）；./elp-api/run_tests.sh 一键全量回归 → ruff All checks passed / mypy 124 files 0 errors / models_vs_sql 19 表 188 字段 0 差异 / pytest 主集 393 passed（2 skipped）+ 分类专项 26 passed = 419 passed，一次性测试容器自动清理
+- 前端单例与一键全量：./elp-web/run_tests.sh tests/unit/core-acceptance-1222.spec.ts -t "FE-01:"（1 passed | 13 skipped）；./elp-web/run_tests.sh 一键全量回归 → vue-tsc 0 errors / Vitest 24 文件 285 passed / vite build 2.44s（0 警告，index.js 31.93 kB）
+- 环境核查：根目录零 .env* 文件；podman ps -a 零残留测试容器；UI参考/ 零修改；未执行 git commit / git push
+```
+
+### 10.32 仓库目录收敛：全面移除 `preparation/` 与 `UI参考/`，统一以 `docs/` 为文档基准（2026-12-30）
+
+```text
+关联基线：目录结构最终收口（不再保留 preparation/ 与 UI参考/，所有设计文档、论文资料与 1222 设计稿统一归入 docs/）
+完成日期：2026-12-30
+主要变更：
+1. 文档与设计稿统一归入 docs/：
+   - docs/design/：迁入 1222 权威三份核心设计文档（前端页面规划、后端API接口设计、数据库设计）
+   - docs/thesis/：迁入任务书 1222、开题报告 1222、12/29 最新版任务书/开题报告、学校规范.doc 与 8 篇 PDF 参考文献；清理旧版 1210/1221/已批注过期草稿
+   - docs/ui-design/：迁入 1222 收缩版 25 套高保真静态设计稿（25 HTML + 25 PNG + assets/ui.css + 设计稿要求.md + heights.json）；淘汰 4 套历史废稿与截图脚本
+   - docs/evidence/：保留 1222 三大实测证据（core-test-cases-1222.md、e2e-full-flow-1222.md/.json、strict-audit-1222-20261225.md）
+2. 运行与工程目录提升至仓库根目录：
+   - database/（原 preparation/database/）：MariaDB canonical SQL、初始化、约束测试与演示种子
+   - deploy/（原 preparation/deploy/）：5 个镜像内置核心运行配置
+   - scripts/（原 preparation/scripts/）：models_vs_sql.py、full_flow_1222.py、demo/{run,reset}_demo.sh
+   - 彻底删除 preparation/ 与 UI参考/ 目录
+3. 路径引用同步更新：
+   - 更新 Dockerfile、elp-api/app/db/sql_baseline.py、elp-api/run_tests.sh、elp-api/tests/{test_baseline_sql,test_db_signal_mapping,test_permissions}.py、elp-api/tests/integration/conftest.py、scripts/test/models_vs_sql.py、scripts/e2e/full_flow_1222.py、scripts/demo/{run,reset}_demo.sh、database/demo/tests/test_demo_scripts.py、database/demo/README.md、database/install.sql、elp-web/src/styles/{tokens,main,ui}.css、AGENTS.md、docs/部署文档.md、.gitignore 与 .dockerignore
+全量回归验证：
+- 残留路径复扫：活跃代码、配置、Dockerfile 与部署文档中 preparation/ 与 UI参考 零命中
+- 编排与演示脚本：podman-compose config OK；sh -n 全通过；database/demo/tests 21 passed + ruff 全通过
+- 后端一键全量（./elp-api/run_tests.sh）：ruff / mypy（124 files）/ scripts/test/models_vs_sql.py（19 表 188 字段 0 差异）/ pytest 419 passed（393 主集 + 26 分类专项，2 skipped），自动启停并清理临时 MariaDB 容器
+- 前端一键全量（./elp-web/run_tests.sh）：vue-tsc 0 errors / Vitest 24 文件 285 passed / vite build 2.57s 零告警
+- 未执行 git commit / git push
+```
+
 ## 11. 证据记录模板
 
 复制以下格式追加到周期记录或任务行，不得只写“已完成”：
@@ -1184,3 +1409,9 @@ Word：V2.7，revision 30，version 401165dd1e741677261cdf3ce4723b06c455a8eefb7e
 | 2026-12-13 | 按 D-069 | 完成「适配最新版」全站视觉适配与回归：27 页设计稿统一外壳、卡片、表格、筛选条、状态页与 AI 面板；修复登录密码框、课程编辑 Tab、封面回退、评分控件、中文分页；新增/更新前端实现与进度记录 | `npm run type-check` 通过；`npm test` 32 文件 367 项全部通过；`npm run build` 通过；本地 mock + Chrome 无头截图核对登录、404、管理员工作台/用户/统计/审核详情、讲师工作台/统计、课程中心/详情/播放、测验中心与答题说明页 | 认证态真实服务与外部 AI 未在本轮重跑；截图仅作本地视觉核对；未提交 Git |
 | 2026-12-13 | 按 D-069 | 完成「适配最新版」UI 改动的一轮代码审查与修复：核对登录/改密/个人中心/测验、讲师端、管理员端、课程学习与统计/AI 抽屉/状态页及共享样式；修复 9 项 Medium（审核操作卡 sticky 遮挡、讲师课程筛选卡无内边距、统计抽屉筛选控件换行、测验统计旧样式叠加、课程中心/课程卡间距与内边距、未评分星标颜色、学习页重复进度请求、课程切换后进度桥未重注册）与 7 项 Low（el-tabs 属性、审核页隐藏标题的可访问性、占位封面对比度、讲师筛选响应式、抽屉按钮间距、目录行点击热区/aria、评分数字控件移动端字号），并将健康检查状态映射为中文；补充课程编辑首屏 Tab、进度应用两项断言 | `npm run type-check` 通过；`npm test` 32 文件 367 项全部通过；`npm run build` 通过；未发现 XSS、令牌持久化、进度百分比或越权契约变更；本地 mock + Chrome 无头截图复核登录、学习工作台/我的学习、讲师课程/统计、管理员统计/审核详情与课程编辑 | 真实服务认证态、外部 AI、Edge/读屏/200% 缩放未在本轮重跑；未提交 Git |
 | 2026-12-15 | 按 D-072 以任务书 1210 为核心验收基线，更新 AGENTS、TASKS 与 PROGRESS：6 项核心目标映射、P1/学习辅助/测验/用户管理/统计明细降为工程扩展、学校进程与成果形式、GRAD-04、评价口径差异；未改代码与既有验收证据 |
+| 2026-12-25 | 按 D-073 完成本地分支推送（7 个分支）、基于任务书 1222 与开题报告 1222 的前后端设计文档同步收缩（保留全员无限多层/多条回复，统一评价隐藏与平均评分口径）、保存课程中心设计稿 `preparation/design-1222/course_center_ui_mockup.jpg` 并登记进度；未改代码，未提交 Git |
+| 2026-12-25 | 按 D-074 完成 `UI参考/1222收缩版/` 全量 25 份 HTML + 25 张 `1440px @2x` PNG 静态设计稿及配套脚本/高度清单，并同步登记至 `docs/PROGRESS.md`（§9、§10、§10.24、§12）；未改应用代码，未提交 Git |
+| 2026-12-25 | 按 D-075 完成全栈 1222 核心闭环收缩改造（数据库 19/188/38/5 + Alembic 0008、后端 53 操作/12 权限/404 项 pytest+集成通过、前端 23 页/24 显式路由/271 项 Vitest+build 通过、5 镜像构建与全栈容器闭环通过、部署配置清理与 `AGENTS.md` 同步）；证据见 §10.25；`UI参考/` 零修改；未提交 Git |
+| 2026-12-30 | 完成过审任务书/开题报告 1222 一致性收口（§10.29）与 P0 + P1 架构重构（§10.30）：贯通 Nginx↔FastAPI `X-Request-ID`、收敛后端 15 路由 `_http.py`、拆分 `courses.py`（1,082→29 行门面+4 子模块）并重命名 `current_user.py`、前端 23 页路由懒加载与 Vite 分包（`index.js` 1,384→31.93 kB 零告警）、收敛 `format.ts`/`course.ts`/`useSessionGuard.ts`、`tokens.css` 三层分层与抽离 `PreviewAuditTab.vue`；Nginx 双配置、后端 418 项 pytest/ruff/mypy/models_vs_sql 与前端 24 文件 285 项 Vitest/vue-tsc/vite build 全部通过；未提交 Git |
+| 2026-12-30 | 完成配置零 `.env` 整合、冗余清理与前后端统一测试入口（§10.31）：移除根目录 `.env`/`.env.example`，整合配置与注释至 `podman-compose.yml`（跨机命名卷 + 开箱默认值）与 `elp-api/app/core/config.py`（生产强校验拦截内置默认口令）；`preparation/deploy/` 精简为 5 个镜像必需核心文件并合并统一 `entrypoint.sh`；清理过期任务卡/旧版证据与缓存垃圾；新增 `elp-api/run_tests.sh` 与 `elp-web/run_tests.sh` 统一测试入口；Compose 校验、演示脚本 21 项、后端 419 项 pytest/静态检查与前端 24 文件 285 项 Vitest/构建全量通过；未提交 Git |
+| 2026-12-30 | 完成仓库目录收敛（§10.32）：将 `preparation/` 与 `UI参考/` 中权威文档、论文资料及 25 套 1222 设计稿统一迁入 `docs/{design,ui-design,thesis,evidence}`，将 `database/`、`deploy/`、`scripts/` 提升至仓库根目录并彻底移除 `preparation/` 与 `UI参考/`；同步更新 Dockerfile、前后端源码/测试、AGENTS.md、部署文档、`.gitignore` 与 `.dockerignore`；全仓活跃路径零残留，Compose、演示脚本 21 项、后端 419 项与前端 285 项回归全通过；未提交 Git |

@@ -1,4 +1,4 @@
-"""讲师评论管理与多条回复契约模型。"""
+"""讲师评论管理与全员多层/多条回复契约模型（1222 核心闭环）。"""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ class ManagementCommentItem(BaseModel):
     id: str
     course: dict[str, str]
     user: CommentUser
+    rating: int | None = None
     content: str
     moderationStatus: Literal["VISIBLE", "HIDDEN"]
     version: int

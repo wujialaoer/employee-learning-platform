@@ -5,7 +5,6 @@ import type {
   CategoryRef,
   CourseCapabilities,
   CourseCoverData,
-  CourseLearningAssistData,
   CourseStatus,
   CourseVideoItem,
   LecturerRef,
@@ -36,14 +35,12 @@ export interface CoursePreviewData {
   categoryId: string
   category: CategoryRef
   summary: string
-  sensitivity: 'NORMAL' | 'SENSITIVE'
   status: CourseStatus
   version: number
   lecturer: LecturerRef
   cover: CourseCoverData
   chapters: PreviewChapter[]
   videos: CourseVideoItem[]
-  learningAssist: CourseLearningAssistData
   auditRecords: PreviewAuditRecord[]
   rejectionReason: string | null
   capabilities: CourseCapabilities

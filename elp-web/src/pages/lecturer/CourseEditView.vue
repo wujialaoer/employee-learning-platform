@@ -22,9 +22,11 @@ import type {
 } from '@/api/management/types'
 import ChapterVideoTab from '@/components/course/ChapterVideoTab.vue'
 import CourseBasicForm from '@/components/course/CourseBasicForm.vue'
-import QuizSettingsTab from '@/components/quiz/QuizSettingsTab.vue'
+import PreviewAuditTab from '@/components/course/PreviewAuditTab.vue'
+import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
 import { PERMISSIONS } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
+import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -45,7 +47,6 @@ const form = reactive<CourseFormValue>({
   title: '',
   categoryId: '',
   summary: '',
-  sensitivity: 'NORMAL',
   lecturerId: '',
 })
 
@@ -54,35 +55,8 @@ const canAssignLecturer = ref(false)
 const submittingReview = ref(false)
 const submitReviewKey = ref(newIdempotencyKey())
 const canSubmitReview = computed(() => detail.value?.capabilities.canSubmit === true)
-const statusLabels: Record<CourseDetailData['status'], string> = {
-  DRAFT: '草稿',
-  PENDING_REVIEW: '待审核',
-  PUBLISHED: '已发布',
-  REJECTED: '已驳回',
-  OFFLINE: '已下架',
-}
-const statusTypes: Record<CourseDetailData['status'], 'info' | 'warning' | 'success' | 'danger'> = {
-  DRAFT: 'info',
-  PENDING_REVIEW: 'warning',
-  PUBLISHED: 'success',
-  REJECTED: 'danger',
-  OFFLINE: 'info',
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
+const statusLabels = COURSE_STATUS_LABELS
+const statusTypes = COURSE_STATUS_TAG_TYPES
 
 function mergeCurrentCategory(current: CategoryData | undefined): void {
   if (!current || categories.value.some((category) => category.id === current.id)) return
@@ -108,7 +82,6 @@ function applyDetail(data: CourseDetailData, preserveDraft: boolean): void {
     form.title = data.title
     form.categoryId = data.categoryId
     form.summary = data.summary
-    form.sensitivity = data.sensitivity
     form.lecturerId = data.lecturer.id
   }
 }
@@ -181,7 +154,6 @@ function syncRoute(): void {
   form.title = ''
   form.categoryId = categories.value[0]?.id ?? ''
   form.summary = ''
-  form.sensitivity = 'NORMAL'
   form.lecturerId = ''
   idempotencyKey.value = newIdempotencyKey()
   createPayloadFingerprint.value = null
@@ -340,7 +312,7 @@ onMounted(async () => {
     <header class="page-heading">
       <div class="page-heading-copy">
         <h1>{{ isCreate ? '创建课程' : '编辑课程' }}</h1>
-        <p class="muted">维护课程基本信息、章节与视频；封面和学习辅助由异步 Worker 处理。</p>
+        <p class="muted">维护课程基本信息、章节与视频；视频元数据与自动封面由异步 Worker 处理。</p>
       </div>
       <div class="page-actions">
         <el-button @click="goList">返回课程列表</el-button>
@@ -400,9 +372,6 @@ onMounted(async () => {
               >
                 {{ statusLabels[detail.status] }}
               </el-tag>
-              <el-tag :type="detail.sensitivity === 'SENSITIVE' ? 'warning' : 'info'" size="small">
-                {{ detail.sensitivity === 'SENSITIVE' ? '敏感' : '普通' }}
-              </el-tag>
             </div>
             <dl class="identity-facts">
               <div><dt>当前版本</dt><dd>{{ detail.version }}</dd></div>
@@ -461,10 +430,14 @@ onMounted(async () => {
           </section>
         </el-tab-pane>
 
-        <el-tab-pane v-if="detail.capabilities.canManageQuiz" label="测验设置">
-          <section class="surface-panel tab-panel quiz-panel">
-            <QuizSettingsTab :course="detail" />
-          </section>
+        <el-tab-pane label="预览与审核">
+          <PreviewAuditTab
+            :course="detail"
+            :can-submit-review="canSubmitReview"
+            :submitting-review="submittingReview"
+            @preview="goPreview"
+            @submit-review="handleSubmitReview"
+          />
         </el-tab-pane>
       </el-tabs>
 
@@ -472,7 +445,7 @@ onMounted(async () => {
         <div class="panel-heading">
           <div>
             <h2>课程基本信息</h2>
-            <p>创建草稿后，可继续维护章节、视频与测验设置。</p>
+            <p>创建草稿后，可继续维护章节、视频并提交审核。</p>
           </div>
         </div>
         <CourseBasicForm
@@ -809,40 +782,6 @@ onMounted(async () => {
   border-radius: var(--elp-radius-sm);
   background: var(--elp-primary);
   color: var(--elp-surface);
-}
-
-.quiz-panel :deep(.quiz-settings) {
-  gap: 16px;
-}
-
-.quiz-panel :deep(.heading h2),
-.quiz-panel :deep(.questions-heading h3),
-.quiz-panel :deep(.question-heading h4) {
-  color: var(--elp-navy);
-}
-
-.quiz-panel :deep(.muted),
-.quiz-panel :deep(.status) {
-  color: var(--elp-muted);
-}
-
-.quiz-panel :deep(.error) {
-  color: var(--elp-danger);
-}
-
-.quiz-panel :deep(.config-form),
-.quiz-panel :deep(.question-item) {
-  border-color: var(--elp-border);
-  border-radius: 14px;
-  background: var(--elp-surface-soft);
-}
-
-.quiz-panel :deep(.config-form input[type='text']),
-.quiz-panel :deep(.config-form textarea) {
-  border-color: var(--elp-border);
-  border-radius: var(--elp-radius-sm);
-  background: var(--elp-surface);
-  color: var(--elp-text);
 }
 
 @media (max-width: 1000px) {
