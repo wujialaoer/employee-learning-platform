@@ -9,7 +9,7 @@ import { listCourses, newIdempotencyKey, deleteCourse } from '@/api/management/c
 import type { CategoryData, CourseListData, CourseStatus, ManagementCourseItem } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
 import { useSessionGuard } from '@/composables/useSessionGuard'
-import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
+import { courseStatusLabel, courseStatusTagType } from '@/constants/course'
 import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
@@ -45,8 +45,6 @@ const statusOptions: Array<{ value: CourseStatus; label: string }> = [
   { value: 'REJECTED', label: '已驳回' },
   { value: 'OFFLINE', label: '已下架' },
 ]
-const statusLabels = COURSE_STATUS_LABELS
-const statusTagTypes = COURSE_STATUS_TAG_TYPES
 
 async function loadCourses(preserveFeedback = false): Promise<void> {
   if (loading.value) return
@@ -256,7 +254,7 @@ onMounted(() => {
           <el-table-column prop="learnerCount" label="学习人数" width="90" />
           <el-table-column label="状态" width="110">
             <template #default="{ row }">
-              <el-tag :type="statusTagTypes[row.status]" size="small">{{ statusLabels[row.status] }}</el-tag>
+              <el-tag :type="courseStatusTagType(row.status)" size="small">{{ courseStatusLabel(row.status) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="更新时间" min-width="170">
@@ -330,7 +328,7 @@ onMounted(() => {
       title="删除草稿课程"
       width="min(480px, 92vw)"
       :close-on-click-modal="!deletingId"
-      @update:model-value="(value) => { if (!value) closeDeleteDialog() }"
+      @update:model-value="(value: boolean) => { if (!value) closeDeleteDialog() }"
     >
       <p>确定删除草稿课程「{{ deleteTarget?.courseTitle }}」吗？</p>
       <p class="muted">仅无章节、视频、审核、学习、评分、评论和媒体任务的空草稿可删除；操作不可撤销。</p>

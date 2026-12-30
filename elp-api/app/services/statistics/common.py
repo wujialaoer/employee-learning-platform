@@ -54,7 +54,16 @@ def query_window(query: StatisticsQuery) -> DateWindow:
     return window(query.date_from, query.date_to)
 
 
-def scoped_courses(scope: StatisticsScope, query: StatisticsQuery) -> tuple[str, dict[str, Any]]:
+def escape_like(value: str) -> str:
+    return value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+
+
+def scoped_courses(
+    scope: StatisticsScope,
+    query: StatisticsQuery,
+    *,
+    keyword: str | None = None,
+) -> tuple[str, dict[str, Any]]:
     clauses: list[str] = []
     params: dict[str, Any] = {}
     if scope.mode == "OWN_COURSES":
@@ -69,6 +78,11 @@ def scoped_courses(scope: StatisticsScope, query: StatisticsQuery) -> tuple[str,
     if query.category_id:
         clauses.append("c.category_id = :filter_category_id")
         params["filter_category_id"] = query.category_id
+    if keyword is not None:
+        stripped = keyword.strip()
+        if stripped:
+            clauses.append("c.title LIKE :keyword ESCAPE '!'")
+            params["keyword"] = f"%{escape_like(stripped)}%"
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     cte = (
         "WITH scoped_courses AS ("

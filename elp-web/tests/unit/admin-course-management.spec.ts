@@ -24,7 +24,6 @@ const PREVIEW = {
   categoryId: 'category-1',
   category: { id: 'category-1', name: '技术', enabled: true },
   summary: '课程简介',
-  sensitivity: 'NORMAL',
   status: 'PENDING_REVIEW',
   version: 2,
   lecturer: { id: 'lecturer-1', displayName: '讲师' },
@@ -35,31 +34,43 @@ const PREVIEW = {
     durationSec: 600, width: 1280, height: 720, status: 'READY', enabled: true, sortOrder: 1,
     version: 0, failureReason: null,
   }],
-  learningAssist: { status: 'FAILED' },
   auditRecords: [],
   rejectionReason: null,
-  capabilities: { canEdit: false, canSubmit: true, canPreview: true, canViewStats: true, canManageQuiz: false },
+  capabilities: { canEdit: false, canSubmit: true, canPreview: true, canViewStats: true },
   validVideoCount: 1,
   completedVideoRecordCount: 0,
   visibleToLearner: false,
   submittedAt: '2026-11-28T00:00:00Z',
   reviewedAt: null,
   publishedAt: null,
-}
+} as const
 const DETAIL: CourseDetailData = {
-  ...PREVIEW,
-  quiz: null,
+  id: PREVIEW.id,
+  title: PREVIEW.title,
+  categoryId: PREVIEW.categoryId,
+  category: { ...PREVIEW.category },
+  summary: PREVIEW.summary,
+  status: PREVIEW.status,
+  version: PREVIEW.version,
+  lecturer: { ...PREVIEW.lecturer },
+  cover: { ...PREVIEW.cover },
+  chapters: PREVIEW.chapters.map((chapter) => ({ ...chapter })),
+  videos: PREVIEW.videos.map((video) => ({ ...video })),
+  rejectionReason: PREVIEW.rejectionReason,
+  capabilities: { ...PREVIEW.capabilities },
+  submittedAt: PREVIEW.submittedAt,
+  reviewedAt: PREVIEW.reviewedAt,
   createdAt: '2026-11-27T00:00:00Z',
   updatedAt: '2026-11-28T00:00:00Z',
 }
 const COURSE = {
-  courseId: 'course-1', courseTitle: '审核课程', status: 'PUBLISHED', sensitivity: 'NORMAL',
+  courseId: 'course-1', courseTitle: '审核课程', status: 'PUBLISHED',
   category: { id: 'category-1', name: '技术', enabled: true },
   lecturer: { id: 'lecturer-1', displayName: '讲师' }, cover: { status: 'PLACEHOLDER', url: null },
   validVideoCount: 1, completedVideoRecordCount: 0, learnerCount: 2,
   submittedAt: '2026-11-28T00:00:00Z', reviewedAt: '2026-11-28T00:00:00Z', rejectionReason: null,
   version: 2, updatedAt: '2026-11-28T00:00:00Z',
-  capabilities: { canEdit: false, canSubmit: true, canPreview: true, canViewStats: true, canManageQuiz: false },
+  capabilities: { canEdit: false, canSubmit: true, canPreview: true, canViewStats: true },
 }
 const CATEGORY = {
   id: 'category-1', name: '技术', sortOrder: 10, enabled: true, courseCount: 2, version: 3,
@@ -132,7 +143,6 @@ describe('admin course audit management', () => {
     const submitted: CourseDetailData = await submitOfflineCourse('course-1', 2, 'submit-key')
 
     expect(decided.createdAt).toBe('2026-11-27T00:00:00Z')
-    expect(decided.quiz).toBeNull()
     expect(submitted.updatedAt).toBe('2026-11-28T00:00:00Z')
     expect(JSON.parse(String(mock.history.post[0]?.data))).toEqual({
       action: 'APPROVE',
@@ -162,7 +172,7 @@ describe('admin course audit management', () => {
     const textarea = dialog.querySelector('textarea')!
     textarea.value = '补充视频'
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
-    dialog.querySelector('input[type="checkbox"]')!.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')!.click()
     await nextTick()
     button(dialog, '确认驳回课程')?.click()
     await until(() => root.textContent?.includes('驳回课程已生效') === true, () => root.textContent ?? '')
@@ -181,7 +191,7 @@ describe('admin course audit management', () => {
     button(root, '审核通过')?.click()
     await nextTick()
     const dialog = root.querySelector('[role="dialog"]')!
-    dialog.querySelector('input[type="checkbox"]')!.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')!.click()
     await nextTick()
     button(dialog, '确认审核通过')?.click()
     await until(() => root.textContent?.includes('chapters.chapter-1.videos.video-1') === true, () => root.textContent ?? '')
@@ -198,7 +208,7 @@ describe('admin course audit management', () => {
     button(root, '审核通过')?.click()
     await nextTick()
     const dialog = root.querySelector('[role="dialog"]')!
-    dialog.querySelector('input[type="checkbox"]')!.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')!.click()
     await nextTick()
     button(dialog, '确认审核通过')?.click()
     await until(() => root.textContent?.includes('课程版本已变化') === true, () => root.textContent ?? '')
@@ -225,7 +235,7 @@ describe('admin course audit management', () => {
     button(root, '重新上架')?.click()
     await nextTick()
     const dialog = root.querySelector('[role="dialog"]')!
-    dialog.querySelector('input[type="checkbox"]')!.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')!.click()
     await nextTick()
     button(dialog, '确认重新上架')?.click()
     await until(() => mock.history.patch.length === 1, () => 'missing republish')
@@ -245,7 +255,7 @@ describe('admin course audit management', () => {
     button(dialog, '确认下架')?.click()
     await nextTick()
     expect(mock.history.patch).toHaveLength(0)
-    dialog.querySelector('input[type="checkbox"]')!.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')!.click()
     await nextTick()
     button(dialog, '确认下架')?.click()
     await until(() => root.textContent?.includes('课程已下架') === true, () => root.textContent ?? '')

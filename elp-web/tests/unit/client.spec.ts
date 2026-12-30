@@ -3,7 +3,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  ApiError,
   apiClient,
   buildLoginRedirectPath,
   clearCsrfToken,
@@ -115,7 +114,7 @@ describe('API client scaffold', () => {
       requestId: 'request-1',
     })
 
-    await expect(apiClient.get('/failure')).rejects.toMatchObject<ApiError>({
+    await expect(apiClient.get('/failure')).rejects.toMatchObject({
       name: 'ApiError',
       code: 'FORBIDDEN',
       message: '无权访问',
@@ -139,7 +138,7 @@ describe('API client scaffold', () => {
       requestId: `request-${status}`,
     })
 
-    await expect(apiClient.get('/temporary-failure')).rejects.toMatchObject<ApiError>({
+    await expect(apiClient.get('/temporary-failure')).rejects.toMatchObject({
       code,
       status,
     })
@@ -170,7 +169,7 @@ describe('unified 401 session expiry', () => {
     })
     mock.onPost('/write-echo').reply(200, { ok: true })
 
-    await expect(apiClient.get('/expired')).rejects.toMatchObject<ApiError>({ code: 'UNAUTHENTICATED' })
+    await expect(apiClient.get('/expired')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
 
     expect(userStore.user).toBeNull()
     expect(userStore.csrfToken).toBe('')
@@ -209,7 +208,7 @@ describe('unified 401 session expiry', () => {
     setCsrfToken('session-token')
     mock.onGet('/expired').reply(401, { code: 'UNAUTHENTICATED', message: '登录状态已失效' })
 
-    await expect(apiClient.get('/expired')).rejects.toMatchObject<ApiError>({ code: 'UNAUTHENTICATED' })
+    await expect(apiClient.get('/expired')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
 
     expect(useUserStore().isAuthenticated).toBe(false)
     expect(replace).not.toHaveBeenCalled()
@@ -226,7 +225,7 @@ describe('unified 401 session expiry', () => {
     mock.onPost('/write-echo').reply(200, { ok: true })
 
     await expect(apiClient.post('/auth/login', { username: 'employee', password: 'wrong' }))
-      .rejects.toMatchObject<ApiError>({ code: 'INVALID_CREDENTIALS' })
+      .rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' })
 
     expect(replace).not.toHaveBeenCalled()
     expect(sessionStorage.getItem('other-app:keep')).toBe('keep')
@@ -246,7 +245,7 @@ describe('unified 401 session expiry', () => {
     mock.onPost('/write-echo').reply(200, { ok: true })
 
     await expect(apiClient.post('/write', { value: 1 }))
-      .rejects.toMatchObject<ApiError>({ code: 'CSRF_TOKEN_INVALID' })
+      .rejects.toMatchObject({ code: 'CSRF_TOKEN_INVALID' })
 
     expect(userStore.isAuthenticated).toBe(true)
     expect(sessionStorage.getItem('elp:learning:sessionKey')).toBe('active-session')
@@ -263,7 +262,7 @@ describe('unified 401 session expiry', () => {
       },
     }
     vi.stubGlobal('window', {
-      location: { pathname: '/profile', search: '', hash: '', replace },
+      location: { pathname: '/courses', search: '', hash: '', replace },
       sessionStorage: unavailableStorage,
       localStorage: unavailableStorage,
     })
@@ -271,10 +270,10 @@ describe('unified 401 session expiry', () => {
     setCsrfToken('session-token')
     mock.onGet('/expired').reply(401, { code: 'UNAUTHENTICATED', message: '登录状态已失效' })
 
-    await expect(apiClient.get('/expired')).rejects.toMatchObject<ApiError>({ code: 'UNAUTHENTICATED' })
+    await expect(apiClient.get('/expired')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
 
     expect(useUserStore().isAuthenticated).toBe(false)
-    expect(replace).toHaveBeenCalledWith('/login?redirect=%2Fprofile')
+    expect(replace).toHaveBeenCalledWith('/login?redirect=%2Fcourses')
   })
 })
 
@@ -283,8 +282,8 @@ describe('login redirect builder', () => {
     expect(buildLoginRedirectPath('/courses?page=2#catalog')).toBe(
       '/login?redirect=%2Fcourses%3Fpage%3D2%23catalog',
     )
-    expect(buildLoginRedirectPath('/change-password?redirect=%2Fprofile')).toBe(
-      '/login?redirect=%2Fprofile',
+    expect(buildLoginRedirectPath('/change-password?redirect=%2Fcourses')).toBe(
+      '/login?redirect=%2Fcourses',
     )
   })
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { decideCourseAudit, getCourseAudit, submitOfflineCourse } from '@/api/admin/course-audit'
@@ -11,7 +11,7 @@ import CoursePreviewDirectory from '@/components/course/CoursePreviewDirectory.v
 import CoursePreviewHeader from '@/components/course/CoursePreviewHeader.vue'
 import CoursePreviewPlayer from '@/components/course/CoursePreviewPlayer.vue'
 import { useSessionGuard } from '@/composables/useSessionGuard'
-import { COURSE_STATUS_LABELS } from '@/constants/course'
+import { courseStatusLabel } from '@/constants/course'
 import { formatDateTime } from '@/utils/format'
 
 type AuditAction = 'APPROVE' | 'REJECT' | 'OFFLINE' | 'REPUBLISH' | 'SUBMIT'
@@ -61,7 +61,6 @@ const auditActionLabels: Record<string, string> = {
   ...actionLabels,
   EDIT: '下架编辑',
 }
-const statusLabels = COURSE_STATUS_LABELS
 
 function newKey(): string {
   return newIdempotencyKey()
@@ -235,7 +234,7 @@ onMounted(() => {
         <div class="panel-heading">
           <div>
             <h2 id="audit-identity-title">审核身份与课程信息</h2>
-            <p>当前状态：{{ statusLabels[preview.status] }} · 课程版本 {{ preview.version }}</p>
+            <p>当前状态：{{ courseStatusLabel(preview.status) }} · 课程版本 {{ preview.version }}</p>
           </div>
           <span class="version-badge">版本 {{ preview.version }}</span>
         </div>
@@ -305,7 +304,7 @@ onMounted(() => {
           <el-table-column prop="operator.displayName" label="操作人" min-width="120" />
           <el-table-column label="状态变化" min-width="180">
             <template #default="{ row }">
-              {{ row.fromStatus ? statusLabels[row.fromStatus] : '—' }} → {{ statusLabels[row.toStatus] }}
+              {{ row.fromStatus ? courseStatusLabel(row.fromStatus) : '—' }} → {{ courseStatusLabel(row.toStatus) }}
             </template>
           </el-table-column>
           <el-table-column prop="courseVersion" label="课程版本" width="100" />

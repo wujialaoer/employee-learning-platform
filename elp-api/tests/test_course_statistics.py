@@ -91,6 +91,13 @@ def test_course_list_sorts_paginates_and_filters(db: Session, actors: ActorFacto
     keyword = admin.client.get(COURSES_URL, params={**date_params(), "keyword": "讲师甲"})
     assert keyword.status_code == 200
     assert keyword.json()["data"]["total"] == 1
+    # AUD-P2-02：LIKE 通配符 `%` / `_` 必须按字面字符转义，不得匹配全表。
+    wildcard = admin.client.get(COURSES_URL, params={"range": "all", "keyword": "%"})
+    assert wildcard.status_code == 200
+    assert wildcard.json()["data"]["total"] == 0
+    underscore = admin.client.get(COURSES_URL, params={"range": "all", "keyword": "_"})
+    assert underscore.status_code == 200
+    assert underscore.json()["data"]["total"] == 0
     all_range = admin.client.get(COURSES_URL, params={"range": "all"})
     assert all_range.status_code == 200
     assert all_range.json()["data"]["total"] == 2

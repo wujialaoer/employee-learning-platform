@@ -14,14 +14,15 @@ from fastapi import FastAPI
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.v1 import files as files_api
 from app.core import security
 from app.core.config import Settings
+from app.services import course_covers as course_covers_service
 from app.services.cover_tokens import issue_cover_token, verify_cover_token
 from app.services.media import covers as covers_service
 from app.services.media.covers import process_cover_job
 from app.services.media_queue import claim_job
 from tests.test_courses_support import (
+    ADMIN,
     EMPLOYEE,
     LECTURER_A,
     LECTURER_B,
@@ -185,6 +186,13 @@ def test_dynamic_cover_etag_304_and_gone(
         secret=security.auth_key(application.state.settings.minio_secret_key),
     )
 
+    closed_streams: list[bool] = []
+
+    class TrackingBody(BytesIO):
+        def close(self) -> None:
+            closed_streams.append(True)
+            super().close()
+
     class FakeS3:
         def head_object(self, *, Bucket: str, Key: str):
             assert (
@@ -196,13 +204,14 @@ def test_dynamic_cover_etag_304_and_gone(
             assert (
                 Bucket == application.state.settings.minio_bucket and Key == "covers/test/cover.jpg"
             )
-            return {"Body": BytesIO(b"jpeg-bytes")}
+            return {"Body": TrackingBody(b"jpeg-bytes")}
 
-    monkeypatch.setattr(files_api, "_s3", lambda _settings: FakeS3())
+    monkeypatch.setattr(course_covers_service, "_s3", lambda _settings: FakeS3())
     path = f"/api/v1/files/course-covers/{token}"
     response = employee.client.get(path)
     assert response.status_code == 200
     assert response.content == b"jpeg-bytes"
+    assert len(closed_streams) == 1
     assert response.headers["cache-control"] == "private, max-age=300, must-revalidate"
     etag = response.headers["etag"]
     assert employee.client.get(path, headers={"If-None-Match": etag}).status_code == 304
@@ -491,3 +500,72 @@ def test_refresh_creates_new_job_after_terminal_failure(actors: Any, db: Session
         text("SELECT status FROM media_jobs WHERE id = :id"), {"id": failed_job_id}
     ).scalar_one()
     assert failed == "FAILED"
+
+
+def test_refresh_offline_course_cover_requires_administrator(actors: Any, db: Session) -> None:
+    """AUD-P1-02：OFFLINE 课程封面刷新仅管理员可操作，讲师返回 403。"""
+    owner = actors.login(LECTURER_A)
+    admin = actors.login(ADMIN)
+    seeded = seed_cover_course(db, status="OFFLINE", curriculum=True)
+    path = f"/api/v1/management/courses/{seeded['courseId']}/cover/refresh"
+
+    assert_error(
+        owner.client.post(path, headers=owner.headers({"Idempotency-Key": "offline-owner"})),
+        403,
+        "FORBIDDEN",
+    )
+    ok_data = assert_ok(
+        admin.client.post(path, headers=admin.headers({"Idempotency-Key": "offline-admin"})),
+        status_code=202,
+    )
+    assert ok_data["status"] == "PENDING"
+
+
+def test_cover_job_ignores_stale_lease_attempt_before_updating_course(
+    db: Session,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AUD-P2-01：封面任务租约过期并被重领后，旧 Worker 不得覆盖 courses 新封面。"""
+    seeded = seed_cover_course(db)
+    db.execute(
+        text(
+            "UPDATE courses SET cover_status = 'READY', cover_object_key = 'covers/newer.jpg',"
+            " source_video_id = :video_id WHERE id = :course_id"
+        ),
+        {"video_id": seeded["videoId"], "course_id": seeded["courseId"]},
+    )
+    db.commit()
+    job_id = seed_media_job(
+        db,
+        course_id=seeded["courseId"],
+        job_type="COVER_EXTRACT",
+        video_id=seeded["videoId"],
+    )
+    job = claim_job(db, settings)
+    assert job is not None and job.id == job_id
+
+    def simulate_lease_takeover(*_args: Any, destination: Path, **_kwargs: Any) -> None:
+        destination.write_bytes(b"video")
+        # 模拟租约到期后被另一个 Worker 重新领取（attempt_count 递增）。
+        db.execute(
+            text("UPDATE media_jobs SET attempt_count = attempt_count + 1 WHERE id = :id"),
+            {"id": job_id},
+        )
+        db.commit()
+
+    class FakeS3:
+        def put_object(self, **_kwargs: Any) -> None:
+            return None
+
+    monkeypatch.setattr(covers_service, "download_object", simulate_lease_takeover)
+    monkeypatch.setattr(covers_service, "_extract", lambda _src, dst: dst.write_bytes(b"\xff\xd8"))
+    monkeypatch.setattr(covers_service, "_client", lambda _settings: FakeS3())
+
+    process_cover_job(db, settings, job)
+
+    cover_key = db.execute(
+        text("SELECT cover_object_key FROM courses WHERE id = :id"),
+        {"id": seeded["courseId"]},
+    ).scalar_one()
+    assert cover_key == "covers/newer.jpg"

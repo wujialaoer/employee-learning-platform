@@ -155,6 +155,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 operation = path_item.get(method.lower())
                 if operation is not None:
                     operation["security"] = [{"SessionCookie": []}]
+        for path_item in schema.get("paths", {}).values():
+            for method, operation in path_item.items():
+                if method not in {"get", "post", "put", "patch", "delete"}:
+                    continue
+                responses = operation.get("responses")
+                if isinstance(responses, dict) and "422" in responses:
+                    responses.pop("422")
+                    responses.setdefault(
+                        "400",
+                        {
+                            "description": "Validation Error (VALIDATION_ERROR)",
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/Envelope_NoneType_"}
+                                }
+                            },
+                        },
+                    )
+        schemas = schema.get("components", {}).get("schemas", {})
+        if isinstance(schemas, dict):
+            schemas.setdefault(
+                "Envelope_NoneType_",
+                {
+                    "title": "ErrorEnvelope",
+                    "type": "object",
+                    "properties": {
+                        "code": {"type": "string", "example": "VALIDATION_ERROR"},
+                        "message": {"type": "string"},
+                        "data": {"type": "null"},
+                        "requestId": {"type": "string"},
+                        "errors": {"type": "array", "items": {"type": "object"}},
+                    },
+                    "required": ["code", "message", "requestId"],
+                },
+            )
+            schemas.pop("HTTPValidationError", None)
+            schemas.pop("ValidationError", None)
         application.openapi_schema = schema
         return schema
 

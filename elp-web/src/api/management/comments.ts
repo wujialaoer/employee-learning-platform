@@ -3,7 +3,6 @@ import type { ApiEnvelope } from '@/api/types'
 import type { CommentReply } from '@/api/comment-types'
 
 import type {
-  ManagementCommentItem,
   ManagementCommentListData,
   ManagementCommentQuery,
 } from './comment-types'

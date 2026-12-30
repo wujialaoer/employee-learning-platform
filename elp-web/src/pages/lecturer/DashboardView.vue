@@ -9,7 +9,7 @@ import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
 import PermissionGate from '@/components/common/PermissionGate.vue'
 import MetricCard from '@/components/statistics/MetricCard.vue'
 import { useSessionGuard } from '@/composables/useSessionGuard'
-import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
+import { courseStatusLabel, courseStatusTagType } from '@/constants/course'
 import { PERMISSIONS } from '@/router/modules/permissions'
 import { formatDateTime } from '@/utils/format'
 
@@ -20,8 +20,6 @@ const loading = ref(false)
 const errorMessage = ref('')
 const statusText = ref('正在加载教学工作台……')
 
-const statusLabels = COURSE_STATUS_LABELS
-const statusTypes = COURSE_STATUS_TAG_TYPES
 const pendingTaskCount = computed(() => {
   const summary = dashboard.value?.summary
   if (!summary) return 0
@@ -159,7 +157,7 @@ onMounted(() => {
           <el-table-column prop="category.name" label="分类" min-width="120" />
           <el-table-column label="状态" width="110">
             <template #default="{ row }">
-              <el-tag :type="statusTypes[row.status]" size="small">{{ statusLabels[row.status] }}</el-tag>
+              <el-tag :type="courseStatusTagType(row.status)" size="small">{{ courseStatusLabel(row.status) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="更新时间" min-width="170">

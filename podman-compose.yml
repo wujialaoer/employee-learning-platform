@@ -113,7 +113,7 @@ services:
       target: api
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
-        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:latest}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.14.0}
     image: ${API_IMAGE:-elp-api:local}
     restart: unless-stopped
     environment: *app-environment
@@ -146,7 +146,7 @@ services:
       target: worker
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
-        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:latest}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.14.0}
     image: ${WORKER_IMAGE:-elp-worker:local}
     restart: unless-stopped
     environment: *app-environment
@@ -170,7 +170,7 @@ services:
       target: api
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
-        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:latest}
+        UV_IMAGE: ${UV_IMAGE:-docker.io/astral/uv:0.14.0}
     image: ${API_IMAGE:-elp-api:local}
     restart: "no"
     environment: *app-environment
@@ -221,7 +221,7 @@ services:
   # 6. 私有对象存储（Silo，兼容 MinIO S3 协议与磁盘格式，仅放行 raw/ 与 covers/）
   # ----------------------------------------------------------------------------
   minio:
-    image: ${SILO_IMAGE:-docker.io/pgsty/silo:latest}
+    image: ${SILO_IMAGE:-docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z}
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -254,7 +254,7 @@ services:
       dockerfile: Dockerfile
       target: storage-init
       args:
-        MC_IMAGE: ${SILO_MC_IMAGE:-docker.io/pgsty/mc:latest}
+        MC_IMAGE: ${SILO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z}
     image: ${SILO_INIT_IMAGE:-elp-init:local}
     restart: "no"
     environment:

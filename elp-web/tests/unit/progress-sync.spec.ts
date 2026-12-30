@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, apiClient } from '@/api/client'
-import { useProgressSync } from '@/composables/useProgressSync'
+import { useProgressSync, type ProgressSnapshot } from '@/composables/useProgressSync'
 import { useUserStore } from '@/stores/user'
 import { ProgressEventQueue } from '@/services/progressQueue'
 import { clearProgressQueue, loadProgressQueue, storeProgressQueue } from '@/storage/progressQueue'
@@ -31,8 +31,8 @@ async function mountSync(state: {
   sessionId: string
   nextSequence: number
   sample: { positionSec: number; watchedDeltaSec: number }
-  onProgress?: ReturnType<typeof vi.fn>
-  onMessage?: ReturnType<typeof vi.fn>
+  onProgress?: (snapshot: ProgressSnapshot) => void
+  onMessage?: (message: string) => void
 }) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -54,8 +54,8 @@ async function mountSync(state: {
     sessionId: state.sessionId,
     nextSequence: state.nextSequence,
     sample: state.sample,
-    onProgress: state.onProgress ?? vi.fn(),
-    onMessage: state.onMessage ?? vi.fn(),
+    onProgress: state.onProgress ?? vi.fn<(snapshot: ProgressSnapshot) => void>(),
+    onMessage: state.onMessage ?? vi.fn<(message: string) => void>(),
   })
   let sync: ReturnType<typeof useProgressSync> | null = null
   const Host = defineComponent({

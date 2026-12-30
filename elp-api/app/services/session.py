@@ -20,7 +20,6 @@ _FORCE_CHANGE_ALLOWED = frozenset(
     {
         ("GET", "/auth/csrf"),
         ("GET", "/users/me"),
-        ("PATCH", "/users/me"),
         ("POST", "/users/me/password"),
         ("POST", "/auth/logout"),
     }

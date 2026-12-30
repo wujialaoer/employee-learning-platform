@@ -71,7 +71,7 @@ def replay(
 ) -> dict[str, Any] | None:
     """返回首次响应快照；过期记录删除后按新请求处理。
 
-    ``lock_row=True`` 使用当前读（FOR UPDATE），供并发重放场景（如测验交卷）
+    ``lock_row=True`` 使用当前读（FOR UPDATE），供并发重放场景（如课程审核决策或提交）
     在资源行锁之后重读已提交的幂等记录，绕过 REPEATABLE READ 旧快照。
     """
     row = _row(db, user_id, path, key, lock_row=lock_row)

@@ -4,9 +4,11 @@ import hmac
 import re
 import secrets
 import threading
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 
 PRE_CSRF_TTL_SECONDS = 900
+PRE_CSRF_REPLAY_MAX_ENTRIES = 10_000
 _PRE_CSRF_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,}\.[0-9]+\.[A-Za-z0-9_-]{43}")
 
 # A configured deployment secret keeps signatures stable across API workers. The random
@@ -59,8 +61,11 @@ def derive_session_csrf(session_token: str, key: bytes) -> str:
 
 
 class _PreCSRFReplayStore:
-    def __init__(self) -> None:
-        self._consumed: dict[str, int] = {}
+    """Process-local one-time pre-CSRF replay guard (single-worker baseline, bounded)."""
+
+    def __init__(self, *, max_entries: int = PRE_CSRF_REPLAY_MAX_ENTRIES) -> None:
+        self._max_entries = max_entries
+        self._consumed: OrderedDict[str, int] = OrderedDict()
         self._lock = threading.Lock()
 
     def is_consumed(self, token: str, now_epoch: int) -> bool:
@@ -75,6 +80,8 @@ class _PreCSRFReplayStore:
             self._purge(now_epoch)
             if key in self._consumed:
                 return False
+            while len(self._consumed) >= self._max_entries:
+                self._consumed.popitem(last=False)
             self._consumed[key] = expires_epoch
             return True
 

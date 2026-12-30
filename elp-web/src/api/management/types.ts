@@ -1,5 +1,6 @@
 export type CourseStatus = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'OFFLINE'
 export type CoverStatus = 'PENDING' | 'READY' | 'PLACEHOLDER'
+export type AuditAction = 'SUBMIT' | 'APPROVE' | 'REJECT' | 'OFFLINE' | 'REPUBLISH' | 'EDIT'
 
 export interface LecturerRef {
   id: string

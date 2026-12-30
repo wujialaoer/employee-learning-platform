@@ -38,7 +38,7 @@ function formatDateTime(value: string | null): string {
 </script>
 
 <template>
-  <section class="course-list" aria-busy="props.loading">
+  <section class="course-list" :aria-busy="props.loading">
     <div v-if="props.loading" class="list-state" role="status">正在加载课程……</div>
     <div v-else-if="props.items.length === 0" class="list-state" role="status">{{ props.emptyText }}</div>
 

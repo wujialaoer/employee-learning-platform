@@ -32,7 +32,7 @@ function meData(overrides: Partial<CurrentUserData> = {}): CurrentUserData {
     displayName: '示例员工',
     status: 'ENABLED',
     roles: [{ code: 'employee', name: '员工' }],
-    permissions: ['profile:self', 'course:learn', 'review:create', 'quiz:take'],
+    permissions: ['profile:self', 'course:learn', 'review:create'],
     mustChangePassword: false,
     version: 1,
     csrfToken: 'restored-token',
@@ -119,7 +119,6 @@ describe('user store session', () => {
       'profile:self',
       'course:learn',
       'review:create',
-      'quiz:take',
     ])
     expect(userStore.sessionRestored).toBe(true)
   })
@@ -220,8 +219,6 @@ describe('user store session', () => {
           'review:moderate',
           'stats:own-courses',
           'stats:all',
-          'quiz:manage:own',
-          'user:manage',
         ],
         homePath: '/admin/dashboard',
       },
@@ -231,18 +228,16 @@ describe('user store session', () => {
           'profile:self',
           'course:learn',
           'review:create',
-          'quiz:take',
           'course:create',
           'course:manage:own',
           'course:reply:own',
           'stats:own-courses',
-          'quiz:manage:own',
         ],
         homePath: '/lecturer/dashboard',
       },
       {
         account: 'employee',
-        permissions: ['profile:self', 'course:learn', 'review:create', 'quiz:take'],
+        permissions: ['profile:self', 'course:learn', 'review:create'],
         homePath: '/employee/dashboard',
       },
       {
@@ -251,12 +246,10 @@ describe('user store session', () => {
           'profile:self',
           'course:learn',
           'review:create',
-          'quiz:take',
           'course:create',
           'course:manage:own',
           'course:reply:own',
           'stats:own-courses',
-          'quiz:manage:own',
         ],
         homePath: '/lecturer/dashboard',
       },
@@ -266,12 +259,10 @@ describe('user store session', () => {
           'profile:self',
           'course:learn',
           'review:create',
-          'quiz:take',
           'course:create',
           'course:manage:own',
           'course:reply:own',
           'stats:own-courses',
-          'quiz:manage:own',
         ],
         homePath: '/lecturer/dashboard',
       },
@@ -301,7 +292,7 @@ describe('user store session', () => {
       }
       if (item.account === 'multi_role') {
         expect(userStore.hasAllPermissions(['course:learn', 'course:manage:own'])).toBe(true)
-        expect(userStore.hasPermission('user:manage')).toBe(false)
+        expect(userStore.hasPermission('course:audit')).toBe(false)
       }
     }
   })

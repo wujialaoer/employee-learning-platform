@@ -1,6 +1,6 @@
 # 企业员工学习平台核心功能测试用例与实测报告（任务书 1222 基线）
 
-> **编制依据**：`preparation/吴振禾毕业论文（设计）任务书1222.docx`、`preparation/吴振禾开题报告1222.docx` 及 1222 收缩版前后端/数据库设计文档  
+> **编制依据**：`docs/thesis/吴振禾毕业论文（设计）任务书1222.docx`、`docs/thesis/吴振禾开题报告1222.docx` 及 `docs/design/` 1222 收缩版前后端/数据库设计文档  
 > **实测日期**：2026-12-25  
 > **适用用途**：毕业论文《系统测试》章节正文表格、答辩验收核对及自动化回归追溯
 
@@ -24,9 +24,9 @@
 | 测试维度 | 执行命令 | 实测结果 | 备注 |
 |---|---|---|---|
 | 后端 1222 七项核心专项测试 | `DATABASE_URL='mariadb+pymysql://root@127.0.0.1:13306/elp_w3b_test?charset=utf8mb4' uv run pytest -v tests/test_1222_core_acceptance.py` | **14 passed**（`BE-01`～`BE-14`） | 覆盖任务书 7 项核心测试正反向场景 |
-| 后端全量主集 + 分类专项 | `bash preparation/scripts/test/backend_tests.sh` | **416 passed**（主集 390 + 分类 26，2 项集成默认跳过） | 隔离 MariaDB 13.0.2（`127.0.0.1:13306`） |
-| 后端真实服务集成测试 | `P0_INTEGRATION=1 uv run pytest -s tests/integration`（D-075 实测） | **2 passed** | 真实 MariaDB + Silo + FFmpeg 全链路 |
-| 后端静态检查与模型一致性 | `uv run ruff check .`、`uv run mypy app`、`python preparation/scripts/test/models_vs_sql.py` | **0 errors / 0 差异** | 119 个源码文件、19 表 / 188 字段完全一致 |
+| 后端全量主集 + 分类专项 | `./elp-api/run_tests.sh` | **416 passed**（主集 390 + 分类 26，2 项集成默认跳过） | 隔离 MariaDB 13.0.2（`127.0.0.1:13306`） |
+| 后端真实服务集成测试 | `./elp-api/run_tests.sh --integration`（D-075 实测） | **2 passed** | 真实 MariaDB + Silo + FFmpeg 全链路 |
+| 后端静态检查与模型一致性 | `uv run ruff check .`、`uv run mypy app`、`python scripts/test/models_vs_sql.py` | **0 errors / 0 差异** | 119 个源码文件、19 表 / 188 字段完全一致 |
 | 前端 1222 七项核心专项测试 | `npx vitest run tests/unit/core-acceptance-1222.spec.ts` | **14 passed**（`FE-01`～`FE-14`） | 覆盖任务书 7 项核心测试页面与交互契约 |
 | 前端全量单元测试与构建 | `npm run type-check`、`npm test`、`npm run build` | **24 文件 285 passed**；`vue-tsc` 0 错；`vite build` 通过 | 1877 个模块完成生产构建 |
 | 数据库安装、约束与演示校验 | `install.sql`×2、`01_smoke.sql`、`02_constraints.sql`、`03_restore_integrity.sql`、`test_demo_scripts.py`（D-075 实测） | **全部 PASSED**；演示脚本 **21 passed** | 全新库与 0007→0008 升级路径一致 |

@@ -53,7 +53,7 @@ const errorMessage = ref('')
 const canRetryLoad = ref(false)
 const syncMessage = ref('正在准备进度同步……')
 const progressBridge = ref<ProgressBridge | null>(null)
-const latestSample = ref<PlaybackSample>({ positionSec: 0, watchedDeltaSec: 0 })
+const latestSample = ref<PlaybackSample>({ videoId: '', positionSec: 0, watchedDeltaSec: 0 })
 let periodicTimer: ReturnType<typeof setInterval> | null = null
 let switchToken = 0
 
@@ -189,7 +189,11 @@ async function loadLearningPage(): Promise<void> {
     initialPosition.value = learningSession.playback.completed
       ? 0
       : learningSession.playback.recommendedStartSec
-    latestSample.value = { positionSec: initialPosition.value, watchedDeltaSec: 0 }
+    latestSample.value = {
+      videoId: currentVideoId.value,
+      positionSec: initialPosition.value,
+      watchedDeltaSec: 0,
+    }
     await progressBridge.value?.setVideo(currentVideoId.value)
     errorMessage.value = ''
   } catch (error) {
@@ -232,7 +236,7 @@ async function switchVideo(videoId: string, seekSec?: number): Promise<void> {
     currentVideoId.value = videoId
     initialPosition.value = seekSec ?? (video.status === 'COMPLETED' ? 0 : video.lastPositionSec)
     playerKey.value += 1
-    latestSample.value = { positionSec: initialPosition.value, watchedDeltaSec: 0 }
+    latestSample.value = { videoId, positionSec: initialPosition.value, watchedDeltaSec: 0 }
     await progressBridge.value?.setVideo(videoId)
     await router.replace({ query: { ...route.query, video: videoId } })
   } finally {
@@ -244,7 +248,11 @@ function continueLastPosition(): void {
   if (!session.value?.playback.resumePositionSec) return
   initialPosition.value = session.value.playback.resumePositionSec
   playerKey.value += 1
-  latestSample.value = { positionSec: initialPosition.value, watchedDeltaSec: 0 }
+  latestSample.value = {
+    videoId: currentVideoId.value,
+    positionSec: initialPosition.value,
+    watchedDeltaSec: 0,
+  }
 }
 
 function openDetail(): void {
@@ -524,7 +532,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--elp-hairline);
 }
 
-/* 侧栏：同一组 Tab（章节目录 / AI 学习） */
+/* 侧栏：课程章节目录 */
 .learning-side-panel {
   min-width: 0;
 }
@@ -549,17 +557,6 @@ onBeforeUnmount(() => {
 
 .sync-bar .ui-hint {
   margin: 0;
-}
-
-/* 右下角实时 AI 问答入口 */
-.ai-launcher {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.ai-launcher:focus-visible {
-  outline: 3px solid var(--elp-primary);
-  outline-offset: 3px;
 }
 
 @keyframes save-pulse {

@@ -183,7 +183,7 @@ describe('CourseComments', () => {
     textarea.value = '作者自回复'
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
     await nextTick()
-    root.querySelector('.comment-reply-form button.primary')?.click()
+    root.querySelector<HTMLElement>('.comment-reply-form button.primary')?.click()
     await until(() => mock.history.post.length === 1, () => root.textContent ?? '')
     expect(JSON.parse(String(mock.history.post[0]?.data))).toEqual({ content: '作者自回复' })
   })

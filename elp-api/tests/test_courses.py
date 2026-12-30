@@ -1,12 +1,11 @@
-"""P0-04B 课程管理后端契约测试（API 设计 §3.1、§3.2、§9.2～§9.4、§9.6、§16）。
+"""P0-04B 课程管理后端契约测试（1222 核心闭环，API 设计 §3.1、§3.2、§9.2～§9.4、§9.6、§16）。
 
 运行在一次性 MariaDB 13.0.2 隔离库 ``elp_w3b_test``（见 ``test_courses_support``）：
-状态机、内容锁、结构冻结与敏感课程 AI 写入拒绝都由真实数据库执行。覆盖范围：
+状态机、内容锁、结构冻结都由真实数据库执行。覆盖范围：
 
 - 五类角色（讲师本人/他人、纯管理员、管理员+讲师、员工）与未登录、CSRF、强制改密；
 - 教学工作台只统计本人课程；管理列表筛选、分页与数量口径；
 - 创建、编辑、详情、预览的归属与状态权限矩阵、乐观锁 ``version``；
-- ``sensitivity`` 在全部响应中出现，敏感课程学习辅助派生 ``DISABLED`` 并清理生成内容；
 - 预览不创建学习会话、不写进度、不计入学习统计；
 - 所有响应都不含课程完成百分比。
 """
@@ -550,7 +549,7 @@ def test_lecturer_creates_draft_with_server_side_defaults(actors: Any, db: Sessi
     )
 
 
-def test_create_validates_title_summary_and_sensitivity(actors: Any, db: Session) -> None:
+def test_create_validates_title_and_summary(actors: Any, db: Session) -> None:
     lecturer = actors.login(LECTURER_A)
     category_id = seed_category(db)
 

@@ -8,29 +8,21 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import boto3
-from botocore.config import Config
 from sqlalchemy import text
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.storage import get_s3_client
 from app.models.media_job import MediaJob
 from app.services.media.ffmpeg import download_object
-from app.services.media_queue import complete_job, fail_job
+from app.services.media_queue import claimed_attempt, complete_job, fail_job
 
 logger = logging.getLogger(__name__)
 
 
 def _client(settings: Settings) -> Any:
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.minio_internal_endpoint,
-        aws_access_key_id=settings.minio_access_key,
-        aws_secret_access_key=settings.minio_secret_key,
-        region_name=settings.minio_region,
-        config=Config(signature_version="s3v4"),
-    )
+    return get_s3_client(settings, public=False)
 
 
 def _context(db: Session, course_id: str) -> tuple[str, int, str, str | None] | None:
@@ -101,15 +93,16 @@ def process_cover_job(db: Session, settings: Settings, job: MediaJob) -> None:
     except InvalidRequestError:
         db.rollback()
         return
+    attempt = claimed_attempt(job)
     course_id = job.course_id
     context = _context(db, course_id)
     if context is None:
-        fail_job(db, job.id, "COURSE_NOT_FOUND", permanent=True)
+        fail_job(db, job.id, "COURSE_NOT_FOUND", permanent=True, attempt_count=attempt)
         return
     first = _first_video(db, course_id)
     if first is None:
-        _placeholder(db, course_id)
-        complete_job(db, job.id)
+        if complete_job(db, job.id, attempt_count=attempt):
+            _placeholder(db, course_id)
         return
 
     video_id, object_key = first
@@ -131,6 +124,33 @@ def process_cover_job(db: Session, settings: Settings, job: MediaJob) -> None:
             Body=cover.read_bytes(),
             ContentType="image/jpeg",
         )
+        # 二阶段行锁（C -> J）：确认租约 attempt 未被回收重领且首有效视频与版本未漂移，
+        # 避免租约过期后的慢 Worker 覆盖新版本的有效封面。
+        locked_course = db.execute(
+            text("SELECT version FROM courses WHERE id = :course_id FOR UPDATE"),
+            {"course_id": course_id},
+        ).first()
+        locked_job = db.execute(
+            text("SELECT status, attempt_count FROM media_jobs WHERE id = :job_id FOR UPDATE"),
+            {"job_id": job.id},
+        ).first()
+        if (
+            locked_course is None
+            or locked_job is None
+            or str(locked_job[0]) != "RUNNING"
+            or int(locked_job[1]) != attempt
+        ):
+            db.rollback()
+            return
+        current_first = _first_video(db, course_id)
+        if (
+            current_first is None
+            or current_first[0] != video_id
+            or int(locked_course[0]) != course_version
+        ):
+            db.rollback()
+            complete_job(db, job.id, attempt_count=attempt)
+            return
         db.execute(
             text(
                 "UPDATE courses SET cover_status = 'READY', cover_object_key = :cover_key,"
@@ -138,12 +158,12 @@ def process_cover_job(db: Session, settings: Settings, job: MediaJob) -> None:
             ),
             {"cover_key": cover_key, "video_id": video_id, "course_id": course_id},
         )
-        complete_job(db, job.id)
+        complete_job(db, job.id, attempt_count=attempt)
     except Exception:
         db.rollback()
         logger.exception("cover_extract_failed", extra={"courseId": course_id, "jobId": job.id})
-        _placeholder(db, course_id)
-        fail_job(db, job.id, "COVER_EXTRACT_FAILED")
+        if fail_job(db, job.id, "COVER_EXTRACT_FAILED", attempt_count=attempt):
+            _placeholder(db, course_id)
     finally:
         if temporary is not None:
             temporary.cleanup()

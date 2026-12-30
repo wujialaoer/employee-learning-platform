@@ -6,12 +6,11 @@ from dataclasses import dataclass
 from io import RawIOBase
 from typing import IO, Any, cast
 
-import boto3
 from botocore.client import ClientError
-from botocore.config import Config
 from botocore.response import StreamingBody
 
 from app.core.config import Settings
+from app.core.storage import get_s3_client
 from app.models.video import Video
 from app.services.range_parser import ByteRange, InvalidRange, parse_range
 from app.services.session import AuthError
@@ -71,14 +70,7 @@ def _discard(source: StreamingBody, length: int) -> None:
 
 
 def _client(settings: Settings) -> Any:
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.minio_internal_endpoint,
-        aws_access_key_id=settings.minio_access_key,
-        aws_secret_access_key=settings.minio_secret_key,
-        region_name=settings.minio_region,
-        config=Config(signature_version="s3v4"),
-    )
+    return get_s3_client(settings, public=False)
 
 
 def _etag(video: Video) -> str:

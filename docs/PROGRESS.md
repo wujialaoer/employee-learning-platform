@@ -1354,6 +1354,42 @@ Word：V2.7，revision 30，version 401165dd1e741677261cdf3ce4723b06c455a8eefb7e
 - 未执行 git commit / git push
 ```
 
+### 10.33 1222 全栈深度审计 17 项整改（P0 + P1 + P2 + P3）与仓库卫生收口验证证据（2026-12-30）
+
+```text
+关联任务：C1222-04（全栈深度架构/安全/质量审计 17 项全面整改 + 仓库清理）
+完成日期：2026-12-30
+整改范围（全部 17 项 P0～P3 闭环 + 经确认的仓库卫生清理）：
+1. P0 阻断修复（AUD-P0-01）：
+   - 修复 elp-web/package.json type-check 脚本为 `vue-tsc -p tsconfig.app.json --noEmit && vue-tsc -p tsconfig.node.json --noEmit`，使类型检查从 0 文件恢复为全量 1,622 文件覆盖
+   - 逐项修复暴露的全部 80 项前端 TypeScript / 模板缺陷（含 CourseList.vue `:aria-busy` 静态字符串绑定 Bug、useProgressSync `shallowRef` 类实例解包、`AuditAction` 导出与表格状态辅助函数、CourseLearnView `PlaybackSample.videoId` 与死样式 `.ai-launcher` 清理、`QueuedProgressEvent.sequenceBaseEventId`、`RestoreSessionResult` 异步返回标注、`firstFieldError` 泛型放宽，以及 14 份测试文件的过期范围外字段/Vitest v4 签名修复）
+2. P1 高危修复（AUD-P1-01～04）：
+   - AUD-P1-01：elp-api/app/services/auth.py 拆分账号限流（5 次/300s）与企业 NAT IP 限流（60 次/300s），并为 LoginRateLimiter 与 elp-api/app/core/security.py `_PreCSRFReplayStore` 补齐 `OrderedDict` `10,000` 容量 LRU/FIFO 驱逐上限
+   - AUD-P1-02：从 elp-api/app/api/v1/files.py 抽离 elp-api/app/services/course_covers.py；补齐 `OFFLINE` 课程封面刷新仅管理员可操作（讲师返回 403）、并发 `NOT EXISTS` 改查同版本活跃任务防 500、封面响应流 `finally: body.close()`
+   - AUD-P1-03：切换 elp-api/pyproject.toml 与 elp-api/uv.lock（588 处）为 HTTPS 阿里云 PyPI 源（`uv lock --check --offline` 通过），切换 elp-web/.npmrc 为 `https://registry.npmmirror.com`
+   - AUD-P1-04：移除 elp-api/app/services/session.py `_FORCE_CHANGE_ALLOWED` 残留的 `("PATCH", "/users/me")`
+3. P2 中等加固（AUD-P2-01～07）：
+   - AUD-P2-01：elp-api/app/services/media/covers.py 补齐二阶段 `C -> J` 行锁与 `claimed_attempt` 校验，阻断租约过期慢 Worker 覆盖新封面
+   - AUD-P2-02：将统计课程列表关键词筛选移入 elp-api/app/services/statistics/common.py `scoped_courses()`，新增 `ESCAPE '!'` 字面通配符转义并移除 CTE 字符串 `.replace()` 拼接
+   - AUD-P2-03：在 Dockerfile、podman-compose.yml 与 docs/部署文档.md 将 `:latest` 锁定为经 `podman manifest inspect` 核验的多架构 OCI 标签：`astral/uv:0.14.0`、`pgsty/silo:RELEASE.2026-12-16T00-00-00Z`、`pgsty/mc:RELEASE.2026-12-16T00-00-00Z`
+   - AUD-P2-04：deploy/nginx/nginx.conf（server 与 `/api/v1/` 双块）补齐 `Permissions-Policy` 与 `Content-Security-Policy`
+   - AUD-P2-05：POST `/management/courses` 声明 `status_code=201`；elp-api/app/main.py `custom_openapi()` 将 FastAPI 默认 `422` 统一替换为 `400 VALIDATION_ERROR` 信封
+   - AUD-P2-06/07：按任务书 1222 权威基线重写 docs/TASKS.md，同步更新 docs/design/、docs/evidence/ 与 AGENTS.md，消除全部 `preparation/` 与 `UI参考/` 过期引用
+4. P3 优化与仓库卫生清理（AUD-P3-01～05）：
+   - 移除不可达的 elp-web/src/pages/ScaffoldView.vue 与 elp-web/src/api/health.ts（根路由保留空渲染组件兼容守卫）
+   - 清理 elp-api/app/services/object_cleanup.py `derivedObjectKeys` 残留、idempotency.py/test_courses.py/router.spec.ts/permission.spec.ts/client.spec.ts 过期范围外引用
+   - 新增 elp-api/app/core/storage.py `@lru_cache` S3 客户端复用工厂并接入全部 7 处对象存储调用方
+   - elp-api/app/db/sql_baseline.py 补齐触发器 `--` 行注释归一化，实现 `install.sql` 与 `alembic upgrade head` 触发器正文逐字节一致
+   - 更新 .gitignore（补 `elp-web/dist/`、`*.tsbuildinfo`）与 .dockerignore（补 `.workbuddy-ai`、`.zcode`、`*.tsbuildinfo`）；按用户确认删除重名 docs/thesis/吴振禾{毕业论文（设计）任务书,开题报告}.docx、根目录未跟踪 开题报告撰写提示词.md、.workbuddy-ai/、.zcode/ 及各级 .DS_Store 与工具缓存（跳过 *.mp4 演示视频；docs/ui-design/ 零修改）
+全栈回归验证：
+- 前端（./elp-web/run_tests.sh）：`vue-tsc -p tsconfig.app.json --noEmit && vue-tsc -p tsconfig.node.json --noEmit` 检查 1,622 文件 0 错误；Vitest 24/24 文件 **285 passed**；`vite build` 2.64s 零告警（`index.js` 31.79 kB）
+- 后端（./elp-api/run_tests.sh）：`uv sync --frozen` 通过；`ruff check .` All checks passed；`mypy app` 126 源文件 0 错误；`scripts/test/models_vs_sql.py` 19 表 / 188 字段 0 差异；pytest 主集 **396 passed** + 分类专项 **26 passed**
+- 真实服务集成测试（一次性 MariaDB 13.0.2 + Silo RELEASE.2026-12-16T00-00-00Z + FFmpeg）：`tests/integration` **2 passed**（后端合计 **424 passed**，0 失败）
+- 数据库双路径逐字节等价与约束（一次性 MariaDB 13.0.2）：`install.sql`×2、`01_smoke.sql`、`02_constraints.sql`、`03_restore_integrity.sql` 全过；`install.sql` 与 `alembic upgrade head`（0001→0008）19 表 / 188 字段 / 38 触发器（含完整 ACTION_STATEMENT）/ 5 视图 100% 逐字节一致；`database/demo/tests` **21 passed**
+- Nginx 与 Compose：一次性 Nginx 容器 `nginx -t` 通过，实测 `/` 与 `/assets/app.js` 均返回全部 5 项安全头（含 CSP 与 Permissions-Policy）；`podman-compose config` 通过
+- 环境与隔离：宿主机运行中的 `mariadb`/`redis`/`memcached`/`databus-redis` 容器零触碰，临时测试容器已全部销毁，未执行 `git commit` / `git push`
+```
+
 ## 11. 证据记录模板
 
 复制以下格式追加到周期记录或任务行，不得只写“已完成”：
@@ -1415,3 +1451,4 @@ Word：V2.7，revision 30，version 401165dd1e741677261cdf3ce4723b06c455a8eefb7e
 | 2026-12-30 | 完成过审任务书/开题报告 1222 一致性收口（§10.29）与 P0 + P1 架构重构（§10.30）：贯通 Nginx↔FastAPI `X-Request-ID`、收敛后端 15 路由 `_http.py`、拆分 `courses.py`（1,082→29 行门面+4 子模块）并重命名 `current_user.py`、前端 23 页路由懒加载与 Vite 分包（`index.js` 1,384→31.93 kB 零告警）、收敛 `format.ts`/`course.ts`/`useSessionGuard.ts`、`tokens.css` 三层分层与抽离 `PreviewAuditTab.vue`；Nginx 双配置、后端 418 项 pytest/ruff/mypy/models_vs_sql 与前端 24 文件 285 项 Vitest/vue-tsc/vite build 全部通过；未提交 Git |
 | 2026-12-30 | 完成配置零 `.env` 整合、冗余清理与前后端统一测试入口（§10.31）：移除根目录 `.env`/`.env.example`，整合配置与注释至 `podman-compose.yml`（跨机命名卷 + 开箱默认值）与 `elp-api/app/core/config.py`（生产强校验拦截内置默认口令）；`preparation/deploy/` 精简为 5 个镜像必需核心文件并合并统一 `entrypoint.sh`；清理过期任务卡/旧版证据与缓存垃圾；新增 `elp-api/run_tests.sh` 与 `elp-web/run_tests.sh` 统一测试入口；Compose 校验、演示脚本 21 项、后端 419 项 pytest/静态检查与前端 24 文件 285 项 Vitest/构建全量通过；未提交 Git |
 | 2026-12-30 | 完成仓库目录收敛（§10.32）：将 `preparation/` 与 `UI参考/` 中权威文档、论文资料及 25 套 1222 设计稿统一迁入 `docs/{design,ui-design,thesis,evidence}`，将 `database/`、`deploy/`、`scripts/` 提升至仓库根目录并彻底移除 `preparation/` 与 `UI参考/`；同步更新 Dockerfile、前后端源码/测试、AGENTS.md、部署文档、`.gitignore` 与 `.dockerignore`；全仓活跃路径零残留，Compose、演示脚本 21 项、后端 419 项与前端 285 项回归全通过；未提交 Git |
+| 2026-12-30 | 完成全栈深度审计 17 项全面整改与仓库卫生收口（§10.33）：修复前端 `vue-tsc` 0 文件检查门禁与全部 80 项类型/模板缺陷；拆分登录限流账号/NAT IP 阈值并加容量上限；抽离 `course_covers.py` 并修复 `OFFLINE` 权限、并发重查与流关闭；切换 PyPI/npm 为 HTTPS 源并移除强制改密白名单残留 `PATCH /users/me`；加固封面二阶段行锁、统计 `LIKE` 转义、S3 连接池复用、OpenAPI `201`/`400` 对齐、触发器注释逐字节归一化、Nginx CSP/Permissions-Policy 与多架构容器标签锁定；重写 `docs/TASKS.md` 并清理重名文档、死页面、本地工具残留与缓存；全栈回归（后端 424 passed + 前端 1,622 文件 `vue-tsc` 0 错 / 285 passed / build + MariaDB 逐字节等价 + 演示 21 passed + Nginx 头实测）全绿；未提交 Git |

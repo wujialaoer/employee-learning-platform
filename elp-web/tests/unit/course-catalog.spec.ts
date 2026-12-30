@@ -22,7 +22,6 @@ const COURSE_ID = '10000000-0000-4000-8000-000000000001'
 const COURSE: CourseCatalogItem = {
   id: COURSE_ID,
   title: 'Python 入门',
-  sensitivity: 'NORMAL',
   summary: '课程简介',
   category: { id: 'category-1', name: '技术基础' },
   lecturer: { id: 'lecturer-1', displayName: '示例讲师' },
@@ -32,7 +31,6 @@ const COURSE: CourseCatalogItem = {
   learnerCount: 5,
   averageRating: 4.5,
   ratingCount: 2,
-  quizEnabled: false,
   learning: {
     status: 'IN_PROGRESS',
     completedVideoCount: 1,
@@ -41,15 +39,13 @@ const COURSE: CourseCatalogItem = {
     nextVideoId: 'video-2',
     action: 'CONTINUE',
   },
-  learningAssist: { status: 'PENDING' },
-  capabilities: { canLearn: true, canViewDetail: true, canRate: true, canComment: true, canTakeQuiz: false },
+  capabilities: { canLearn: true, canViewDetail: true, canRate: true, canComment: true },
 }
 
 const DETAIL: CourseDetailData = {
   course: {
     id: COURSE_ID,
     title: COURSE.title,
-    sensitivity: 'NORMAL',
     summary: COURSE.summary,
     category: COURSE.category,
     lecturer: COURSE.lecturer,
@@ -73,9 +69,7 @@ const DETAIL: CourseDetailData = {
       ],
     },
   ],
-  quiz: null,
-  learningAssist: { status: 'PENDING' },
-  viewerCapabilities: { canLearn: true, canRate: true, canComment: true, canReplyComments: true, canTakeQuiz: false, canManageCourse: false },
+  viewerCapabilities: { canLearn: true, canRate: true, canComment: true, canReplyComments: true, canManageCourse: false },
 }
 
 function envelope<T>(data: T) {

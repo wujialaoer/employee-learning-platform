@@ -47,7 +47,6 @@ const COURSE_ITEM: ManagementCourseItem = {
   courseId: COURSE_ID,
   courseTitle: '示例课程',
   status: 'DRAFT',
-  sensitivity: 'NORMAL',
   category: { id: CATEGORY.id, name: CATEGORY.name, enabled: true },
   lecturer: { id: LECTURER_ID, displayName: '示例讲师' },
   cover: { status: 'PENDING', url: '/api/v1/files/course-covers/placeholder' },
@@ -64,7 +63,6 @@ const COURSE_ITEM: ManagementCourseItem = {
     canSubmit: false,
     canPreview: true,
     canViewStats: true,
-    canManageQuiz: false,
   },
 }
 
@@ -74,7 +72,6 @@ const DETAIL: CourseDetailData = {
   categoryId: CATEGORY.id,
   category: COURSE_ITEM.category,
   summary: '课程简介',
-  sensitivity: 'NORMAL',
   lecturer: COURSE_ITEM.lecturer,
   status: 'DRAFT',
   version: 2,
@@ -82,8 +79,6 @@ const DETAIL: CourseDetailData = {
   cover: COURSE_ITEM.cover,
   chapters: [],
   videos: [],
-  learningAssist: { status: 'PENDING' },
-  quiz: null,
   capabilities: COURSE_ITEM.capabilities,
   submittedAt: null,
   reviewedAt: null,
@@ -316,7 +311,7 @@ describe('management course API', () => {
   it('sends the create idempotency key and returns course detail', async () => {
     mock.onPost(COURSES_URL).reply(201, envelope(DETAIL))
     const result = await createCourse(
-      { title: '示例课程', categoryId: CATEGORY.id, summary: '课程简介', sensitivity: 'NORMAL' },
+      { title: '示例课程', categoryId: CATEGORY.id, summary: '课程简介' },
       'course-key',
     )
 
@@ -678,7 +673,7 @@ describe('chapter and video editing', () => {
     await nextTick()
     clickButton('保存章节')
     await until(() => changed.mock.calls.length === 1, () => `changed=${changed.mock.calls.length}`)
-    const chapterRequest = mock.history.patch.find((entry) => entry.url.endsWith(`/chapters/${CHAPTER.id}`))
+    const chapterRequest = mock.history.patch.find((entry) => entry.url?.endsWith(`/chapters/${CHAPTER.id}`))
     expect(JSON.parse(String(chapterRequest?.data))).toEqual({
       title: '第一章 基础', sortOrder: 2, enabled: false, version: 4,
     })
@@ -690,7 +685,7 @@ describe('chapter and video editing', () => {
     await nextTick()
     clickButton('保存视频')
     await until(() => changed.mock.calls.length === 2, () => `changed=${changed.mock.calls.length}`)
-    const videoRequest = mock.history.patch.find((entry) => entry.url.endsWith(`/videos/${VIDEO.id}`))
+    const videoRequest = mock.history.patch.find((entry) => entry.url?.endsWith(`/videos/${VIDEO.id}`))
     expect(JSON.parse(String(videoRequest?.data))).toEqual({
       title: '第一节 更新', sortOrder: 3, enabled: false, version: 7,
     })
@@ -730,7 +725,7 @@ describe('chapter and video editing', () => {
     await fill(`chapter-sort-${CHAPTER.id}`, '2')
     clickButton('保存章节')
     await until(() => changed.mock.calls.length === 1, () => `changed=${changed.mock.calls.length}`)
-    const requests = mock.history.patch.filter((entry) => entry.url.endsWith(`/chapters/${CHAPTER.id}`))
+    const requests = mock.history.patch.filter((entry) => entry.url?.endsWith(`/chapters/${CHAPTER.id}`))
     expect(JSON.parse(String(requests[1]?.data))).toEqual({
       title: '学习后仍可改标题', sortOrder: 2, version: 4,
     })

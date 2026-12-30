@@ -86,3 +86,9 @@ def test_openapi_matches_1222_53_core_operations(client) -> None:
         for marker in forbidden_markers:
             assert marker not in path, f"forbidden scope-out route present: {method} {path}"
     assert ("PATCH", "/api/v1/users/me") not in ops
+    # AUD-P2-05：POST /management/courses 声明 201，且所有操作不残留 FastAPI 默认 422 校验错误。
+    create_responses = schema["paths"]["/api/v1/management/courses"]["post"]["responses"]
+    assert "201" in create_responses
+    for method, path in ops:
+        responses = schema["paths"][path][method.lower()].get("responses", {})
+        assert "422" not in responses, f"stale FastAPI 422 schema on {method} {path}"

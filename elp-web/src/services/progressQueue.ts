@@ -40,12 +40,10 @@ function videoKey(courseId: string, videoId: string): string {
   return `${courseId}:${videoId}`
 }
 
-type SequencedProgressEvent = QueuedProgressEvent & {
-  sequenceBaseEventId?: string
-}
+type SequencedProgressEvent = QueuedProgressEvent
 
 function sequenceBaseEventId(event: QueuedProgressEvent): string | undefined {
-  return (event as SequencedProgressEvent).sequenceBaseEventId
+  return event.sequenceBaseEventId
 }
 
 function cleanSample(sample: { positionSec: number; watchedDeltaSec: number }) {

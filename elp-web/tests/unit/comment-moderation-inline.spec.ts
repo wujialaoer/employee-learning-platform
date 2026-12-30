@@ -127,7 +127,7 @@ describe('course comments inline moderation', () => {
     if (!reason) throw new Error('missing reason input')
     reason.value = '内容违规'
     reason.dispatchEvent(new Event('input', { bubbles: true }))
-    dialog.querySelector('input[type="checkbox"]')?.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')?.click()
     await nextTick()
 
     buttonByText(dialog, '隐藏评论')?.click()
@@ -163,7 +163,7 @@ describe('course comments inline moderation', () => {
     if (!reason) throw new Error('missing reason input')
     reason.value = '申诉通过'
     reason.dispatchEvent(new Event('input', { bubbles: true }))
-    dialog.querySelector('input[type="checkbox"]')?.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')?.click()
     await nextTick()
     buttonByText(dialog, '恢复评论')?.click()
     await until(() => mock.history.post.length === 1, () => JSON.stringify(mock.history.post))
@@ -196,7 +196,7 @@ describe('course comments inline moderation', () => {
     if (!reason) throw new Error('missing reason input')
     reason.value = '违规'
     reason.dispatchEvent(new Event('input', { bubbles: true }))
-    dialog.querySelector('input[type="checkbox"]')?.click()
+    dialog.querySelector<HTMLElement>('input[type="checkbox"]')?.click()
     await nextTick()
     buttonByText(dialog, '隐藏评论')?.click()
     await until(() => root.textContent?.includes('处置版本已变化') === true, () => root.textContent ?? '')

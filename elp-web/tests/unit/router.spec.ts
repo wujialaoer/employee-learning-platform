@@ -19,7 +19,7 @@ function failure(code: string) {
   return { code, message: '请求失败', data: null, requestId: 'req_test_router_fail' }
 }
 
-/** API §3.1 角色权限并集口径的种子权限表（与后端 `permissions_for_roles` 同口径）。 */
+/** API §3.1 角色权限并集口径的种子权限表（与后端 `permissions_for_roles` 同口径，1222 12 项核心权限）。 */
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: [
     'profile:self',
@@ -30,21 +30,17 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'review:moderate',
     'stats:own-courses',
     'stats:all',
-    'quiz:manage:own',
-    'user:manage',
   ],
   lecturer: [
     'profile:self',
     'course:learn',
     'review:create',
-    'quiz:take',
     'course:create',
     'course:manage:own',
     'course:reply:own',
     'stats:own-courses',
-    'quiz:manage:own',
   ],
-  employee: ['profile:self', 'course:learn', 'review:create', 'quiz:take'],
+  employee: ['profile:self', 'course:learn', 'review:create'],
 }
 
 function union(...codes: string[]): string[] {
@@ -434,15 +430,15 @@ describe('router guard', () => {
       expect(router.currentRoute.value.query.redirect).toBe('/employee/dashboard')
     })
 
-    it('redirects a registered P1 quiz deep link to the change-password page', async () => {
+    it('redirects course catalog deep links to the change-password page', async () => {
       seedAccount('employee', { mustChangePassword: true })
       const router = createAppRouter(createMemoryHistory())
 
-      await router.push('/quizzes')
+      await router.push('/courses')
       await router.isReady()
 
       expect(router.currentRoute.value.path).toBe('/change-password')
-      expect(router.currentRoute.value.query.redirect).toBe('/quizzes')
+      expect(router.currentRoute.value.query.redirect).toBe('/courses')
     })
 
     it('keeps /change-password and public status pages reachable', async () => {

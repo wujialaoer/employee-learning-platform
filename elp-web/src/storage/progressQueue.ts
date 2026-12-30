@@ -5,6 +5,7 @@ export interface QueuedProgressEvent {
   videoId: string
   payload: SaveVideoProgressPayload
   queuedAt: string
+  sequenceBaseEventId?: string
   deferred?: { positionSec: number; watchedDeltaSec: number }
 }
 
@@ -29,6 +30,10 @@ function isQueuedEvent(value: unknown): value is QueuedProgressEvent {
     && Number.isFinite(payload.positionSec)
     && Number.isFinite(payload.watchedDeltaSec)
     && typeof payload.clientOccurredAt === 'string'
+    && (
+      event.sequenceBaseEventId === undefined
+      || typeof event.sequenceBaseEventId === 'string'
+    )
     && (
       event.deferred === undefined
       || (

@@ -9,15 +9,14 @@ from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
-import boto3
 from botocore.client import ClientError
-from botocore.config import Config
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.security import utc_now
+from app.core.storage import get_s3_client
 from app.models.chapter import CourseChapter
 from app.models.course import Course
 from app.models.media_job import MediaJob
@@ -57,14 +56,7 @@ class UploadWriteResult:
 
 
 def _s3_client(settings: Settings, *, public: bool) -> Any:
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.minio_public_endpoint if public else settings.minio_internal_endpoint,
-        aws_access_key_id=settings.minio_access_key,
-        aws_secret_access_key=settings.minio_secret_key,
-        region_name=settings.minio_region,
-        config=Config(signature_version="s3v4"),
-    )
+    return get_s3_client(settings, public=public)
 
 
 def _video_data(video: Video) -> VideoData:

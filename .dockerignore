@@ -1,5 +1,7 @@
 .git
 .idea
+.workbuddy-ai
+.zcode
 .DS_Store
 **/.DS_Store
 **/node_modules
@@ -9,6 +11,7 @@
 **/.pytest_cache
 **/.ruff_cache
 **/.mypy_cache
+**/*.tsbuildinfo
 docs
 scripts
 backups

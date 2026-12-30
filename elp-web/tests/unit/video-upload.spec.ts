@@ -5,7 +5,6 @@ import { apiClient } from '@/api/client'
 import {
   completeUpload,
   initializeUpload,
-  MediaUploadError,
   uploadToMinio,
 } from '@/api/media/upload'
 import type { UploadData } from '@/api/media/types'
@@ -152,6 +151,6 @@ describe('MinIO FormData upload', () => {
     const xhr = FakeXHR.instances[0]
     if (!xhr) throw new Error('missing XHR')
     xhr.respond(status)
-    await expect(pending).rejects.toMatchObject<Partial<MediaUploadError>>({ code })
+    await expect(pending).rejects.toMatchObject({ code })
   })
 })

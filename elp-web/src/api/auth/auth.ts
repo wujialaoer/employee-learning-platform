@@ -383,9 +383,9 @@ export function validatePasswordChangeInput(value: {
 }
 
 /** 首个错误字段标签，用于状态区提示并把焦点定位到第一个错误。 */
-export function firstFieldError(errors: Record<string, string | undefined>): string | undefined {
+export function firstFieldError<T extends object>(errors: T): (keyof T & string) | undefined {
   const entry = Object.entries(errors).find(([, message]) => typeof message === 'string' && message.length > 0)
-  return entry ? entry[0] : undefined
+  return entry ? (entry[0] as keyof T & string) : undefined
 }
 
 export function fieldLabel(field: string): string {

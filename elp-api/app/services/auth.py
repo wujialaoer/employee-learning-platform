@@ -6,7 +6,7 @@ import math
 import secrets
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Iterable
 from typing import Literal, cast
 
@@ -29,7 +29,9 @@ from app.services.session import (
 )
 
 LOGIN_RATE_LIMIT_ATTEMPTS = 5
+LOGIN_RATE_LIMIT_IP_ATTEMPTS = 60
 LOGIN_RATE_LIMIT_WINDOW_SECONDS = 300
+RATE_LIMIT_MAX_ENTRIES = 10_000
 
 logger = logging.getLogger(__name__)
 
@@ -79,35 +81,59 @@ _DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
 
 
 class LoginRateLimiter:
-    """Process-local account and IP limiter for the current single-worker baseline."""
+    """Process-local account and IP limiter for the current single-worker baseline.
+
+    Separates account-level (default 5/300s) and IP-level (default 60/300s) limits
+    so a single employee mistyping a password behind a corporate NAT does not lock out
+    other employees sharing the same egress IP, while bounding map size via LRU eviction.
+    """
 
     def __init__(
         self,
         *,
         max_attempts: int = LOGIN_RATE_LIMIT_ATTEMPTS,
+        max_ip_attempts: int = LOGIN_RATE_LIMIT_IP_ATTEMPTS,
         window_seconds: int = LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+        max_entries: int = RATE_LIMIT_MAX_ENTRIES,
     ) -> None:
-        self._max_attempts = max_attempts
+        self._max_account_attempts = max_attempts
+        self._max_ip_attempts = max_ip_attempts
         self._window_seconds = window_seconds
-        self._attempts: dict[str, deque[float]] = {}
+        self._max_entries = max_entries
+        self._attempts: OrderedDict[str, deque[float]] = OrderedDict()
         self._lock = threading.Lock()
 
     def check(self, username: str, client_ip: str) -> int | None:
         checked_at = time.monotonic()
-        keys = (f"account:{username.casefold()}", f"ip:{client_ip}")
+        checks = (
+            (f"account:{username.casefold()}", self._max_account_attempts),
+            (f"ip:{client_ip}", self._max_ip_attempts),
+        )
         with self._lock:
             self._purge(checked_at)
             blocked_until = 0.0
-            for key in keys:
-                attempts = self._attempts.setdefault(key, deque())
-                while attempts and attempts[0] <= checked_at - self._window_seconds:
-                    attempts.popleft()
-                if len(attempts) >= self._max_attempts:
+            for key, limit in checks:
+                attempts = self._attempts.get(key)
+                if attempts is not None:
+                    while attempts and attempts[0] <= checked_at - self._window_seconds:
+                        attempts.popleft()
+                    if not attempts:
+                        del self._attempts[key]
+                        attempts = None
+                if attempts is not None and len(attempts) >= limit:
                     blocked_until = max(blocked_until, attempts[0] + self._window_seconds)
             if blocked_until:
                 return max(1, math.ceil(blocked_until - checked_at))
-            for key in keys:
-                self._attempts[key].append(checked_at)
+            for key, _ in checks:
+                attempts = self._attempts.get(key)
+                if attempts is None:
+                    while len(self._attempts) >= self._max_entries:
+                        self._attempts.popitem(last=False)
+                    attempts = deque()
+                    self._attempts[key] = attempts
+                else:
+                    self._attempts.move_to_end(key)
+                attempts.append(checked_at)
         return None
 
     def record_success(self, username: str, client_ip: str) -> None:
@@ -123,6 +149,8 @@ class LoginRateLimiter:
                     # 弹出最近一次 check 记录（近似本次成功请求）；空 deque 防御用 suppress。
                     with contextlib.suppress(IndexError):
                         attempts.pop()
+                    if not attempts:
+                        del self._attempts[key]
 
     def clear(self) -> None:
         with self._lock:

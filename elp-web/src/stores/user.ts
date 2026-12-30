@@ -163,7 +163,7 @@ export const useUserStore = defineStore('user', {
           ? { status: 'authenticated', user: this.user }
           : { status: 'unauthenticated' }
 
-      const promise = (async () => {
+      const promise = (async (): Promise<RestoreSessionResult> => {
         try {
           const response = await apiClient.get<ApiEnvelope<CurrentUserData>>(ME_PATH, {
             signal: controller.signal,

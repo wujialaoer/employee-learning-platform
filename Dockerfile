@@ -15,9 +15,9 @@
 ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim-bookworm
 ARG NODE_IMAGE=docker.io/library/node:26-alpine
 ARG NGINX_IMAGE=docker.io/library/nginx:stable-alpine-slim
-ARG UV_IMAGE=docker.io/astral/uv:latest
+ARG UV_IMAGE=docker.io/astral/uv:0.14.0
 ARG MARIADB_IMAGE=docker.io/library/mariadb:13.0.2
-ARG MC_IMAGE=docker.io/pgsty/mc:latest
+ARG MC_IMAGE=docker.io/pgsty/mc:RELEASE.2026-12-16T00-00-00Z
 
 ## ---------- 1. 前端构建阶段：TypeScript 类型检查 + Vite 生产分包构建 ----------
 FROM ${NODE_IMAGE} AS web-build

@@ -24,7 +24,7 @@ export const coreRoutes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'scaffold',
-    component: () => import('@/pages/ScaffoldView.vue'),
+    component: { render: () => null },
     meta: { public: true },
   },
   {

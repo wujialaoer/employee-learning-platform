@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import { getAdminDashboard } from '@/api/admin/dashboard'
 import type { AdminDashboardData } from '@/api/admin/dashboard'
 import { useSessionGuard } from '@/composables/useSessionGuard'
-import { AUDIT_ACTION_LABELS, COURSE_STATUS_LABELS } from '@/constants/course'
+import { auditActionLabel, COURSE_STATUS_LABELS } from '@/constants/course'
 import { PERMISSIONS } from '@/router/modules/permissions'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
@@ -21,7 +21,6 @@ const displayName = computed(
   () => userStore.user?.displayName || userStore.user?.username || '管理员',
 )
 
-const actionLabels = AUDIT_ACTION_LABELS
 const statusLabels: Record<string, string> = COURSE_STATUS_LABELS
 /** 状态分布条的展示行：宽度为相对最大值的数量占比，不是课程完成百分比。 */
 const distributionRows = computed(() => {
@@ -168,7 +167,7 @@ onMounted(() => {
                   <template #default="{ row }">{{ row.lecturer?.displayName || '—' }}</template>
                 </el-table-column>
                 <el-table-column label="动作" width="100">
-                  <template #default="{ row }">{{ actionLabels[row.action] }}</template>
+                  <template #default="{ row }">{{ auditActionLabel(row.action) }}</template>
                 </el-table-column>
                 <el-table-column label="状态变化" min-width="160">
                   <template #default="{ row }">

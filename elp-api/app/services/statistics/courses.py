@@ -27,7 +27,7 @@ def list_course_statistics(
 ) -> CourseStatisticsListData:
     scope = resolve_scope(current)
     dates = query_window(query)
-    cte, params = _scoped_courses(scope, query)
+    cte, params = scoped_courses(scope, query, keyword=query.keyword)
     all_time = dates.utc_from is None or dates.utc_to is None
     if not all_time:
         params.update({"from": dates.utc_from, "to": dates.utc_to})
@@ -112,22 +112,6 @@ def list_course_statistics(
         pageSize=page_size,
         totalPages=(total + page_size - 1) // page_size if total else 0,
     )
-
-
-def _scoped_courses(scope: Any, query: CourseStatisticsQuery) -> tuple[str, dict[str, Any]]:
-    cte, params = scoped_courses(scope, query)
-    if not query.keyword:
-        return cte, params
-    condition = "c.title LIKE :keyword"
-    if " WHERE" in cte:
-        cte = cte.replace(")", f" AND {condition})", 1)
-    else:
-        cte = cte.replace(
-            "JOIN course_categories cat ON cat.id = c.category_id",
-            "JOIN course_categories cat ON cat.id = c.category_id WHERE " + condition,
-        )
-    params["keyword"] = f"%{query.keyword.strip()}%"
-    return cte, params
 
 
 def _ranking(row: Any) -> CourseRanking:

@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { ApiError, apiClient, setCsrfToken } from '@/api/client'
@@ -71,7 +71,7 @@ export function useProgressSync(context: ComputedRef<ProgressSyncContext>) {
   const status = ref<ProgressSyncStatus>('IDLE')
   const message = ref('进度已就绪')
   const pendingCount = ref(0)
-  const queue = ref<ProgressEventQueue | null>(null)
+  const queue = shallowRef<ProgressEventQueue | null>(null)
   const nextSequences = ref<Record<string, number>>({})
   const progressVersions = ref<Record<string, number>>({})
   const sampleVersions = ref<Record<string, number>>({})

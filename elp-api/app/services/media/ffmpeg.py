@@ -8,10 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import boto3
-from botocore.config import Config
-
 from app.core.config import Settings
+from app.core.storage import get_s3_client
 
 
 class MediaMetadataError(RuntimeError):
@@ -26,15 +24,12 @@ class VideoMetadata:
     codec: str
 
 
+def _client(settings: Settings) -> Any:
+    return get_s3_client(settings, public=False)
+
+
 def download_object(settings: Settings, *, key: str, destination: Path) -> None:
-    client = boto3.client(
-        "s3",
-        endpoint_url=settings.minio_internal_endpoint,
-        aws_access_key_id=settings.minio_access_key,
-        aws_secret_access_key=settings.minio_secret_key,
-        region_name=settings.minio_region,
-        config=Config(signature_version="s3v4"),
-    )
+    client = _client(settings)
     response = client.get_object(Bucket=settings.minio_bucket, Key=key)
     body = response["Body"]
     destination.parent.mkdir(parents=True, exist_ok=True)

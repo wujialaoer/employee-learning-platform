@@ -310,6 +310,7 @@ def test_login_rate_limit_applies_to_account_and_ip(
     client: TestClient,
     db: Session,
     roles: dict[str, Role],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seed_user(db, roles, username="employee")
     seed_user(db, roles, username="lecturer", role_codes=("lecturer",))
@@ -319,12 +320,14 @@ def test_login_rate_limit_applies_to_account_and_ip(
         _, response = login(client, password="WrongPass123")
         assert_error(response, 401, "INVALID_CREDENTIALS")
 
+    # 账号阈值（5 次/300s）命中：同 IP 与跨 IP 均拦截该账号。
     _, response = login(client)
     assert_error(response, 429, "RATE_LIMITED")
     assert response.headers["retry-after"]
 
+    # 企业 NAT 场景：同 IP 阈值（60 次/300s）远高于单账号阈值，其他正常员工不被误锁。
     _, response = login(client, username="lecturer")
-    assert_error(response, 429, "RATE_LIMITED")
+    assert response.status_code == 200
 
     with TestClient(
         application,
@@ -335,6 +338,22 @@ def test_login_rate_limit_applies_to_account_and_ip(
         assert_error(response, 429, "RATE_LIMITED")
 
         _, response = login(other_ip_client, username="other")
+        assert response.status_code == 200
+
+    # IP 阈值命中时拦截同 IP 的后续登录，同时不影响其他 IP。
+    login_rate_limiter.clear()
+    monkeypatch.setattr(login_rate_limiter, "_max_ip_attempts", 6)
+    for idx in range(6):
+        _, response = login(client, username=f"unknown-{idx}", password="WrongPass123")
+        assert_error(response, 401, "INVALID_CREDENTIALS")
+    _, response = login(client, username="other")
+    assert_error(response, 429, "RATE_LIMITED")
+    with TestClient(
+        application,
+        base_url="https://testserver",
+        client=("203.0.113.11", 50002),
+    ) as clean_ip_client:
+        _, response = login(clean_ip_client, username="other")
         assert response.status_code == 200
 
 
@@ -720,6 +739,14 @@ def test_force_change_password_whitelist(
     db: Session,
     roles: dict[str, Role],
 ) -> None:
+    from app.services.session import _FORCE_CHANGE_ALLOWED
+
+    assert set(_FORCE_CHANGE_ALLOWED) == {
+        ("GET", "/auth/csrf"),
+        ("GET", "/users/me"),
+        ("POST", "/users/me/password"),
+        ("POST", "/auth/logout"),
+    }
     seed_user(db, roles, must_change_password=True)
     _, response = login(client)
     csrf_token = response.json()["data"]["csrfToken"]
@@ -801,6 +828,21 @@ def test_login_rate_limiter_record_success_does_not_accumulate() -> None:
         assert limiter.check("user-b", "10.0.0.2") is None
     retry_after = limiter.check("user-b", "10.0.0.2")
     assert retry_after is not None and retry_after >= 1
+
+
+def test_login_rate_limiter_and_replay_store_enforce_capacity_bounds() -> None:
+    """AUD-P1-01：内存限流表与预登录 CSRF 防重放表均有容量上限，防扫描 OOM。"""
+    limiter = LoginRateLimiter(
+        max_attempts=5, max_ip_attempts=60, window_seconds=300, max_entries=6
+    )
+    for i in range(20):
+        assert limiter.check(f"user-{i}", f"10.0.0.{i}") is None
+    assert len(limiter._attempts) <= 6
+
+    store = security._PreCSRFReplayStore(max_entries=5)
+    for i in range(12):
+        assert store.consume(f"token-{i}", expires_epoch=9_999_999_999, now_epoch=100)
+    assert len(store._consumed) <= 5
 
 
 def _request_with_headers(headers: list[tuple[bytes, bytes]], client: tuple[str, int]) -> object:

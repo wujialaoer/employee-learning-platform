@@ -29,3 +29,15 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   REPUBLISH: '重新上架',
   EDIT: '下架编辑',
 }
+
+export function courseStatusLabel(status: CourseStatus): string {
+  return COURSE_STATUS_LABELS[status]
+}
+
+export function courseStatusTagType(status: CourseStatus): CourseStatusTagType {
+  return COURSE_STATUS_TAG_TYPES[status]
+}
+
+export function auditActionLabel(action: AuditAction): string {
+  return AUDIT_ACTION_LABELS[action]
+}

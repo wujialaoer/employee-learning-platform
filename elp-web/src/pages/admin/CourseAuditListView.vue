@@ -8,7 +8,7 @@ import { getEnabledCategories } from '@/api/management/courses'
 import type { CategoryData, CourseListData } from '@/api/management/types'
 import CourseCoverImage from '@/components/course/CourseCoverImage.vue'
 import { useSessionGuard } from '@/composables/useSessionGuard'
-import { COURSE_STATUS_LABELS, COURSE_STATUS_TAG_TYPES } from '@/constants/course'
+import { courseStatusLabel, courseStatusTagType } from '@/constants/course'
 import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
@@ -34,8 +34,6 @@ const statusOptions: Array<{ value: CourseAuditStatus; label: string }> = [
   { value: 'REJECTED', label: '已驳回' },
   { value: 'OFFLINE', label: '已下架' },
 ]
-const statusLabels = COURSE_STATUS_LABELS
-const statusTagTypes = COURSE_STATUS_TAG_TYPES
 
 async function loadAudits(): Promise<void> {
   if (loading.value) return
@@ -184,7 +182,7 @@ onMounted(() => {
               </el-table-column>
               <el-table-column label="状态" width="110">
                 <template #default="{ row }">
-                  <el-tag :type="statusTagTypes[row.status]">{{ statusLabels[row.status] }}</el-tag>
+                  <el-tag :type="courseStatusTagType(row.status)">{{ courseStatusLabel(row.status) }}</el-tag>
                 </template>
               </el-table-column>
               <el-table-column label="审核时间" min-width="170">

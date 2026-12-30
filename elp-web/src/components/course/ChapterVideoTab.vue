@@ -6,7 +6,7 @@ import { describeManagementError } from '@/api/management/courses'
 import type { CourseChapterItem, CourseDetailData, CourseVideoItem } from '@/api/management/types'
 import type { ApiEnvelope } from '@/api/types'
 import { createChapter, deleteChapter, deleteVideo } from '@/api/media/upload'
-import type { ChapterWriteData, CurriculumDeleteData } from '@/api/media/types'
+import type { ChapterWriteData } from '@/api/media/types'
 import VideoProcessingStatus from '@/components/course/VideoProcessingStatus.vue'
 import VideoUploadPanel from '@/components/course/VideoUploadPanel.vue'
 

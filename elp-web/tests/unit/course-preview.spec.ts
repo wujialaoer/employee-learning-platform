@@ -24,7 +24,6 @@ const PREVIEW: CoursePreviewData = {
   categoryId: '20000000-0000-4000-8000-000000000001',
   category: { id: '20000000-0000-4000-8000-000000000001', name: '技术基础', enabled: true },
   summary: '课程简介',
-  sensitivity: 'NORMAL',
   status: 'DRAFT',
   version: 0,
   lecturer: { id: '10000000-0000-4000-8000-000000000002', displayName: '示例讲师' },
@@ -47,7 +46,6 @@ const PREVIEW: CoursePreviewData = {
       failureReason: null,
     },
   ],
-  learningAssist: { status: 'PENDING' },
   auditRecords: [],
   rejectionReason: null,
   capabilities: {
@@ -55,7 +53,6 @@ const PREVIEW: CoursePreviewData = {
     canSubmit: false,
     canPreview: true,
     canViewStats: true,
-    canManageQuiz: false,
   },
   validVideoCount: 1,
   completedVideoRecordCount: 0,
@@ -159,7 +156,7 @@ describe('course preview', () => {
     expect(video?.getAttribute('aria-label')).toBe('预览视频：视频一')
     const requested = mock.history.get.map((entry) => entry.url)
     expect(requested).toEqual([PREVIEW_URL])
-    expect(requested.some((url) => /learning-sessions|progress|statistics|comments|rating/.test(url))).toBe(false)
+    expect(requested.some((url) => typeof url === 'string' && /learning-sessions|progress|statistics|comments|rating/.test(url))).toBe(false)
   })
 
   it('shows a clear state for a non-ready video instead of a player', async () => {

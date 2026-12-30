@@ -195,6 +195,66 @@ def select_create_table_statements(table_names: Sequence[str]) -> list[str]:
     return selected
 
 
+def _strip_sql_line_comments(statement: str) -> str:
+    """按 mariadb CLI 默认去注释口径剔除语句内引号外的 `-- ...` 注释，保证触发器正文一致。"""
+    out: list[str] = []
+    quote: str | None = None
+    in_block = False
+    i = 0
+    length = len(statement)
+    while i < length:
+        ch = statement[i]
+        nxt = statement[i + 1] if i + 1 < length else ""
+        if in_block:
+            out.append(ch)
+            if ch == "*" and nxt == "/":
+                out.append(nxt)
+                i += 2
+                in_block = False
+            else:
+                i += 1
+            continue
+        if quote is not None:
+            out.append(ch)
+            if ch == "\\" and quote in {"'", '"'}:
+                if nxt:
+                    out.append(nxt)
+                i += 2
+                continue
+            if ch == quote:
+                if nxt == quote:
+                    out.append(nxt)
+                    i += 2
+                    continue
+                quote = None
+            i += 1
+            continue
+        if ch in {"'", '"', "`"}:
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            in_block = True
+            out.extend((ch, nxt))
+            i += 2
+            continue
+        if ch == "-" and nxt == "-" and (i + 2 == length or statement[i + 2].isspace()):
+            # 与 mariadb CLI 默认 --skip-comments 对齐：跳过 `-- ...` 注释文本，保留行首缩进与换行。
+            while i < length and statement[i] != "\n":
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out).strip()
+
+
+def _normalize_statement(statement: str) -> str:
+    if TRIGGER_STATEMENT.search(statement) is not None and "CREATE" in statement[:32].upper():
+        return _strip_sql_line_comments(statement)
+    return statement
+
+
 def execute_trigger_replacements(
     connection: Connection, trigger_names: Sequence[str]
 ) -> None:
@@ -208,7 +268,7 @@ def execute_trigger_replacements(
     connection.exec_driver_sql("SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci")
     connection.exec_driver_sql("SET time_zone = '+00:00'")
     for statement in statements:
-        connection.exec_driver_sql(statement)
+        connection.exec_driver_sql(_normalize_statement(statement))
     logger.info(
         "sql_baseline_triggers_applied",
         extra={
@@ -230,7 +290,7 @@ def execute_baseline(connection: Connection) -> None:
             raise FileNotFoundError(f"SQL baseline file is missing: {sql_file}")
         statements = list(split_sql_statements(sql_file.read_text(encoding="utf-8")))
         for statement in statements:
-            connection.exec_driver_sql(statement)
+            connection.exec_driver_sql(_normalize_statement(statement))
         logger.info(
             "sql_baseline_file_applied",
             extra={"file": relative_path, "statements": len(statements)},

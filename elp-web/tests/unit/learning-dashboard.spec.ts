@@ -24,14 +24,12 @@ const ITEM: MyLearningItem = {
   cover: { status: 'PENDING', url: '/api/v1/files/course-covers/placeholder' },
   lecturer: { id: 'lecturer-1', displayName: '示例讲师' },
   category: { id: 'category-1', name: '技术基础' },
-  sensitivity: 'NORMAL',
   status: 'IN_PROGRESS',
   completedVideoCount: 1,
   totalVideoCount: 2,
   lastLearnedAt: '2026-11-28T00:00:00Z',
   nextVideoId: 'video-2',
   action: 'CONTINUE',
-  learningAssist: { status: 'PENDING' },
 }
 
 const DASHBOARD: LearningDashboardData = {

@@ -55,7 +55,7 @@ def read_courses(
     return _success_json(data, _request_id(request))
 
 
-@router.post("/management/courses", response_model=Envelope[CourseDetailData])
+@router.post("/management/courses", response_model=Envelope[CourseDetailData], status_code=201)
 def create_course(
     request: Request,
     payload: CreateCourseRequest,

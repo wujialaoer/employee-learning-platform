@@ -62,12 +62,6 @@ async function mountApp(permissions: string[], path = '/admin/dashboard', authen
   return { root: host, userStore, router }
 }
 
-function buttonByText(text: string): HTMLButtonElement | undefined {
-  return [...(host?.querySelectorAll('button') ?? [])].find(
-    (button) => button.textContent?.trim().includes(text),
-  )
-}
-
 function navLinkByText(text: string): HTMLAnchorElement | undefined {
   return [...(host?.querySelectorAll<HTMLAnchorElement>('a.nav-link') ?? [])].find(
     (link) => link.textContent?.trim() === text,
@@ -149,17 +143,18 @@ describe('App shell authentication and navigation', () => {
   it('keeps only the account menu as a dropdown in the top bar', async () => {
     await mountApp(['course:manage:own', 'course:audit'])
     const account = host?.querySelector<HTMLButtonElement>('button[aria-label="打开账号菜单"]')
+    expect(account).not.toBeNull()
+    if (!account) throw new Error('missing account menu button')
 
-    expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
     expect(host?.querySelector('.nav-dropdown-trigger')).toBeNull()
     expect(navLinkByText('我的课程')).toBeDefined()
     expect(navLinkByText('课程审核')).toBeDefined()
-    expect(account?.getAttribute('aria-haspopup')).toBe('menu')
-    expect(account?.getAttribute('aria-expanded')).toBe('false')
+    expect(account.getAttribute('aria-haspopup')).toBe('menu')
+    expect(account.getAttribute('aria-expanded')).toBe('false')
 
-    account?.click()
+    account.click()
     await vi.waitFor(() => expect(account.getAttribute('aria-expanded')).toBe('true'))
-    account?.click()
+    account.click()
     await vi.waitFor(() => expect(account.getAttribute('aria-expanded')).toBe('false'))
   })
 

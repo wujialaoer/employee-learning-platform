@@ -299,7 +299,7 @@ describe('LoginForm', () => {
 
   it('blocks submit until the input passes validation and never calls the login API', async () => {
     mock.onGet(CSRF_URL).reply(200, CSRF_OK)
-    const root = open(LoginForm)
+    open(LoginForm)
     await waitCsrfCalls(1)
 
     submit()

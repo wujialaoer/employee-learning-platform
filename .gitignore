@@ -246,4 +246,6 @@ database/demo/tests/*
 !database/demo/tests/*.py
 elp-api/.venv/
 elp-web/node_modules/
+elp-web/dist/
+*.tsbuildinfo
 .qoder-office-docx-locks/

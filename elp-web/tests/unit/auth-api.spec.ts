@@ -13,7 +13,7 @@ import {
 } from '@/api/auth/auth'
 import type { AuthUserData } from '@/api/auth/types'
 import { DEFAULT_HOME_PATH } from '@/api/auth/redirect'
-import { ApiError, apiClient, setCsrfToken } from '@/api/client'
+import { apiClient, setCsrfToken } from '@/api/client'
 import { useUserStore } from '@/stores/user'
 import type { UserSummary } from '@/stores/user'
 
@@ -185,7 +185,7 @@ describe('GET /auth/csrf', () => {
     mock.onGet(CSRF_URL).reply(200, envelope({ csrfToken: '', expiresAt: '2026-11-26T08:15:00Z' }))
     const userStore = useUserStore()
 
-    await expect(fetchCsrfToken(userStore)).rejects.toMatchObject<ApiError>({ code: 'CSRF_TOKEN_MISSING' })
+    await expect(fetchCsrfToken(userStore)).rejects.toMatchObject({ code: 'CSRF_TOKEN_MISSING' })
     expect(userStore.user).toBeNull()
   })
 })
@@ -235,7 +235,7 @@ describe('POST /auth/login', () => {
     const userStore = useUserStore()
 
     const pendingLogin = login({ username: 'employee', password: 'Passw0rd!' }, userStore)
-    const pendingAssertion = expect(pendingLogin).rejects.toMatchObject<ApiError>({
+    const pendingAssertion = expect(pendingLogin).rejects.toMatchObject({
       code: 'SESSION_SUPERSEDED',
     })
     await vi.waitFor(() => expect(requests(LOGIN_URL)).toHaveLength(1))
@@ -275,7 +275,7 @@ describe('POST /auth/login', () => {
     })
     const userStore = useUserStore()
 
-    await expect(login({ username: 'employee', password: 'Passw0rd!' }, userStore)).rejects.toMatchObject<ApiError>({
+    await expect(login({ username: 'employee', password: 'Passw0rd!' }, userStore)).rejects.toMatchObject({
       code: 'CSRF_TOKEN_INVALID',
     })
 
@@ -286,17 +286,17 @@ describe('POST /auth/login', () => {
 
   it('surfaces credential and disabled errors unchanged for the form layer', async () => {
     mock.onPost(LOGIN_URL).reply(401, { code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' })
-    await expect(login({ username: 'employee', password: 'wrong' })).rejects.toMatchObject<ApiError>({
+    await expect(login({ username: 'employee', password: 'wrong' })).rejects.toMatchObject({
       code: 'INVALID_CREDENTIALS',
     })
 
     mock.onPost(LOGIN_URL).reply(403, { code: 'ACCOUNT_DISABLED', message: 'Account is disabled' })
-    await expect(login({ username: 'employee', password: 'Passw0rd!' })).rejects.toMatchObject<ApiError>({
+    await expect(login({ username: 'employee', password: 'Passw0rd!' })).rejects.toMatchObject({
       code: 'ACCOUNT_DISABLED',
     })
 
     mock.onPost(LOGIN_URL).reply(429, { code: 'RATE_LIMITED', message: 'Too many login attempts' })
-    await expect(login({ username: 'employee', password: 'Passw0rd!' })).rejects.toMatchObject<ApiError>({
+    await expect(login({ username: 'employee', password: 'Passw0rd!' })).rejects.toMatchObject({
       code: 'RATE_LIMITED',
     })
 
@@ -307,7 +307,7 @@ describe('POST /auth/login', () => {
     setCsrfToken('pre-login-token')
     mock.onPost(LOGIN_URL).reply(401, { code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' })
 
-    await expect(login({ username: 'employee', password: 'wrong' })).rejects.toMatchObject<ApiError>({
+    await expect(login({ username: 'employee', password: 'wrong' })).rejects.toMatchObject({
       code: 'INVALID_CREDENTIALS',
     })
 
@@ -373,7 +373,7 @@ describe('POST /users/me/password', () => {
 
     await expect(
       changePassword({ currentPassword: 'wrong', newPassword: 'NewPassw0rd' }, userStore),
-    ).rejects.toMatchObject<ApiError>({ code: 'VALIDATION_ERROR' })
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
 
     expect(userStore.user?.mustChangePassword).toBe(true)
     expect(requests(PASSWORD_URL)).toHaveLength(1)

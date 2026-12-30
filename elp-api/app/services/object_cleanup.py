@@ -6,15 +6,14 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import boto3
 from botocore.client import ClientError
-from botocore.config import Config
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.security import utc_now
+from app.core.storage import get_s3_client
 from app.services.media_cleanup import write_operation_log
 
 # 封面对象"先写对象后提交 DB"窗口的保护阈值：10 分钟内的新封面不按孤儿清理。
@@ -28,14 +27,7 @@ _REGISTRATION_ACTIONS = (
 
 
 def _client(settings: Settings) -> Any:
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.minio_internal_endpoint,
-        aws_access_key_id=settings.minio_access_key,
-        aws_secret_access_key=settings.minio_secret_key,
-        region_name=settings.minio_region,
-        config=Config(signature_version="s3v4"),
-    )
+    return get_s3_client(settings, public=False)
 
 
 def cleanup_expired_uploads(db: Session, settings: Settings) -> int:
@@ -178,7 +170,7 @@ def _logged_cleanup_keys(db: Session) -> dict[str, datetime]:
     """返回仍待清理的登记键及其最近一次登记时间。
 
     成功清理和失效日志都绑定到具体登记代次；旧代次的成功记录不得抑制同键后续
-    重新登记，否则敏感课程第二次切换后将永久残留重新生成的 derived 对象。
+    重新登记，避免对象被重新登记清理时误判为已完成。
     """
     confirmed: set[tuple[str, datetime]] = set()
     for value in db.execute(
@@ -219,9 +211,6 @@ def _logged_cleanup_keys(db: Session) -> dict[str, datetime]:
         raw = detail.get("rawObjectKey")
         if isinstance(raw, str):
             candidates.append(raw)
-        derived = detail.get("derivedObjectKeys", [])
-        if isinstance(derived, list):
-            candidates.extend(key for key in derived if isinstance(key, str))
         for key in candidates:
             if (key, registered_at) in confirmed:
                 continue
